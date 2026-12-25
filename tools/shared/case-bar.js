@@ -20,7 +20,7 @@
     ocr: ['ocr', 'Text Reader', [IMG, /\.pdf$/i], '#file'], autobolt: ['autobolt', 'AutoBolt', [IMG], 'input[type=file][accept="image/*"]'], geolocator: ['geolocator', 'Geolocator', [IMG], '#imageUpload'],
     skyline: ['skyline', 'Skyline Finder', [IMG], '#file'], videologue: ['videologue', 'Videologue', [VID], '#file'], transcriber: ['transcribe', 'HRC Transcribe', [AUD, VID], '#file'],
     censorama: ['censorama', 'Censorama', [VID], '#file'], jepajepa: ['jepajepa', 'Jepa! Jepa!', [IMG, VID], '#file'], translate: ['translate', 'HRC Translate', [/\.(pdf|docx|txt)$/i], '#file'],
-    'b-rag': ['b-rag', 'B-RAG', [DOC], '#file'], embedscape: ['embedscape', 'EmbedScape', [/\.(csv|tsv|xlsx?|ndjson|jsonl|txt|md|pdf|json)$/i], '#file'], events: ['events', 'Event Data Explorer', [/\.(csv|tsv)$/i], '#file'],
+    'b-rag': ['b-rag', 'B-RAG', [DOC], '#file'], embedscape: ['embedscape', 'EmbedScape', [/\.(csv|tsv|xlsx?|ndjson|jsonl|txt|md|pdf|json)$/i, IMG, VID, AUD], '#file'], events: ['events', 'Event Data Explorer', [/\.(csv|tsv)$/i], '#file'],
     surfer: ['surfer', 'Schuim Surfer', [/\.(ndjson|jsonl|csv)$/i], '#file-input'], hrcshare: ['hrcshare', 'HRC Share', [/./], '#fileInput']
   };
   const NAMES = { queryforge: 'QueryForge', kiln: 'Kiln', 'ch-ch-changes': 'Ch-Ch-Changes', case: 'Case file', ...Object.fromEntries(Object.entries(TOOLS).map(([k, v]) => [k, v[1]])) };

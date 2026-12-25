@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>EmbedScape | Investigations Lab</title>
 <script src="../shared/kit-context.js" data-tool="embedscape" defer></script>
-  <meta name="description" content="Map a collection of texts by meaning and search it, in the browser. The texts never leave the device.">
+  <meta name="description" content="Map texts, photos, sound and video together by what they are about, in the browser. The files never leave the device.">
   <link rel="stylesheet" href="../shared/toolkit.css">
   <link rel="stylesheet" href="./style.css">
 </head>
@@ -31,24 +31,25 @@
   <section class="screen wrap" id="scr-in" tabindex="-1">
     <div class="imp">
       <div>
-        <h1>Map a collection of texts by what they mean</h1>
-        <p class="lede">Texts about the same thing end up close together, even in different languages. Search them by meaning, and see which topics are there. Your files stay on this device.</p>
+        <h1>See what belongs together in a mixed pile of material</h1>
+        <p class="lede">Drop in posts, documents, photos, recordings and video. EmbedScape links the items that are about the same thing, across languages and across media, and shows the network. Your files stay on this device.</p>
         <div class="drop" id="drop">
           <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M8 4h12l6 6v20H8z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M20 4v6h6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M17 26V15m-4.5 4.5L17 15l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
-          <strong>Drop a spreadsheet or documents here</strong>
+          <strong>Drop files or a folder here, of any mix</strong>
           <span class="muted">or</span>
           <button class="btn pri" type="button" id="pick">Choose files</button>
-          <input type="file" id="file" multiple accept=".csv,.tsv,.xlsx,.xls,.ndjson,.jsonl,.txt,.md,.pdf,.json" hidden>
+          <input type="file" id="file" multiple accept=".csv,.tsv,.xlsx,.xls,.ndjson,.jsonl,.txt,.md,.pdf,.json,image/*,audio/*,video/*,.mkv,.opus" hidden>
         </div>
         <p class="imp-msg" id="impMsg" role="alert" hidden></p>
         <dl class="formats">
-          <div><dt>Spreadsheet</dt><dd>CSV, TSV or Excel with a header row and one text per row.</dd></div>
-          <div><dt>Social media export</dt><dd>NDJSON from Zeeschuimer, with the post text and account picked out.</dd></div>
-          <div><dt>Documents</dt><dd>Plain text or PDF files, split into passages of a paragraph or so.</dd></div>
-          <div><dt>Saved map</dt><dd>A .json file saved from this tool, which opens without embedding again.</dd></div>
+          <div><dt>Posts and tables</dt><dd>CSV, TSV or Excel with one text per row, or NDJSON from Zeeschuimer.</dd></div>
+          <div><dt>Documents</dt><dd>Plain text or PDF, split into passages. Scanned pages are read as pictures.</dd></div>
+          <div><dt>Photos</dt><dd>JPEG, PNG, WebP, GIF, AVIF or BMP. Each photo is one point.</dd></div>
+          <div><dt>Sound and video</dt><dd>Anything this browser can play. A long file becomes several points.</dd></div>
+          <div><dt>Saved map</dt><dd>A .json file saved from this tool.</dd></div>
         </dl>
-        <p class="hint jepa">For images and video, use <a href="../jepajepa/">Jepa! Jepa!</a></p>
-        <details class="fmt-d"><summary>What gets downloaded, and what is kept</summary><p>The first map fetches the program code from jsDelivr and the model, multilingual E5 small (about 135 MB), from Hugging Face; the browser keeps both. Opening an Excel file also fetches a spreadsheet reader from cdn.sheetjs.com. None of them receives your texts.</p></details>
+        <p class="hint jepa">To search only pictures and video frame by frame, use <a href="../jepajepa/">Jepa! Jepa!</a></p>
+        <details class="fmt-d"><summary>What gets downloaded, and what is kept</summary><p>The first map fetches the program code from jsDelivr and the model, EmbeddingGemma 2, from Hugging Face: about 207 MB for text, 109 MB more if there are photos or video, and 189 MB more if there is sound. The browser keeps them. Opening an Excel file also fetches a spreadsheet reader from cdn.sheetjs.com. None of them receives your files.</p></details>
       </div>
       <aside class="imp-side">
         <p class="eyebrow">Try it without your own material</p>
@@ -58,7 +59,7 @@
           <span class="muted">Synthetic sentences written for this tool in English, Spanish, French and Arabic about floods, elections, hospitals and football. On a good map the topics separate and the languages mix.</span>
           <span class="go">Use this sample</span>
         </button>
-        <p class="hint">PDFs need real text in them. A scanned page is only a picture, and this tool cannot read it.</p>
+        <p class="hint">Photos, sound and video need a recent Chrome or Edge on a computer with a graphics card to go quickly. Text works anywhere.</p>
       </aside>
     </div>
   </section>
@@ -73,29 +74,13 @@
         <p class="note" id="ckNote" hidden></p>
         <details class="mapping" id="colsBox">
           <summary>Columns (detected automatically)</summary>
-          <div class="cols">
-            <label class="fld"><span>Text to map</span><select id="textCol"></select></label>
-            <label class="fld"><span>Name shown for each point</span><select id="labelCol"></select></label>
-            <label class="fld"><span>Link to the original</span><select id="linkCol"></select></label>
-          </div>
-          <p class="hint">Changing the text column updates the checks above.</p>
+          <div id="colsList"></div>
         </details>
-        <details class="mapping">
-          <summary>Preview of the first 100 rows</summary>
-          <div class="tbl-wrap prev" id="preview"></div>
-        </details>
+        <p class="row"><button class="btn" type="button" id="moreBtn">Add more files</button></p>
+        <p class="imp-msg" role="alert" hidden></p>
       </div>
       <div class="rev-side">
-        <p class="hint" id="modelNote">The model reads about 100 languages and looks at roughly the first 400 words of each text.</p>
-        <details class="fsec">
-          <summary class="fsec-h">More options: clusters and speed</summary>
-          <div class="opts">
-            <label class="fld"><span>Number of clusters</span><input type="number" id="k" value="5" min="2" max="12" aria-describedby="kHint"></label>
-            <p class="hint" id="kHint">Clusters are a reading aid, so try a few values and see which grouping holds up.</p>
-            <label class="fld"><span>Texts per batch</span><input type="number" id="batch" value="16" min="1" max="64" aria-describedby="bHint"></label>
-            <p class="hint" id="bHint">Lower this if the browser runs out of memory on long texts.</p>
-          </div>
-        </details>
+        <p class="hint" id="modelNote"></p>
         <button class="btn pri lg" type="button" id="buildBtn">Build the map</button>
         <div id="prog" hidden>
           <p class="hint" id="progText"></p>
@@ -109,14 +94,27 @@
   <!-- 3. Work -->
   <section class="screen" id="scr-work" tabindex="-1" hidden>
     <div class="exp">
-      <aside class="side" data-phone="Clusters, tags and saving" aria-label="Clusters, tags and saving">
+      <aside class="side" data-phone="Groups, tags and saving" aria-label="Groups, tags and saving">
         <div class="fsec">
-          <h3 class="fsec-h">Clusters <span class="cnt" id="clCnt"></span></h3>
-          <div class="cl" id="clList"></div>
+          <h3 class="fsec-h">Groups <span class="cnt" id="clCnt"></span></h3>
+          <div class="grps" id="clList"></div>
+        </div>
+        <div class="fsec" id="medSec">
+          <h3 class="fsec-h">Media</h3>
+          <div class="cl" id="medList"></div>
+        </div>
+        <div class="fsec">
+          <h3 class="fsec-h">Show</h3>
+          <div class="seg" role="group" aria-label="Colour points by">
+            <button type="button" data-color="group" class="on" aria-pressed="true">Group</button>
+            <button type="button" data-color="medium" aria-pressed="false">Medium</button>
+            <button type="button" data-color="tag" aria-pressed="false">Tag</button>
+          </div>
+          <label class="chk"><input type="checkbox" id="lines" checked> Draw the links</label>
         </div>
         <details class="fsec" id="tagSec">
           <summary class="fsec-h">Tags <span class="cnt" id="selCnt">0 selected</span></summary>
-          <p class="hint">Shift-click points on the map, or select the search matches, then name a tag for them.</p>
+          <p class="hint">Shift-click points on the map, or select the search results, then name a tag for them.</p>
           <form class="qrow" id="tagForm">
             <input type="text" id="tagInput" placeholder="Tag name" aria-label="Tag name" list="tagNames">
             <datalist id="tagNames"></datalist>
@@ -124,21 +122,23 @@
             <button class="btn" type="button" id="untagBtn">Remove</button>
           </form>
           <p class="row"><button class="lnk" type="button" id="clearSel">Clear the selection</button></p>
-          <div class="seg" role="group" aria-label="Colour points by">
-            <button type="button" data-color="cluster" class="on" aria-pressed="true">Colour by cluster</button>
-            <button type="button" data-color="tag" aria-pressed="false">Colour by tag</button>
-          </div>
           <div class="cl" id="tagList"></div>
         </details>
-        <div class="fsec">
+        <div class="fsec saves">
           <h3 class="fsec-h">Save</h3>
           <button class="btn" type="button" id="saveBtn">Save this map</button>
-          <button class="btn" type="button" id="csvBtn">Download as a spreadsheet (.csv)</button>
-          <p class="hint">The .json file holds the full texts, the coordinates and your tags, so treat it like the original material.</p>
+          <button class="btn" type="button" id="csvBtn">Download the items (.csv)</button>
+          <button class="btn" type="button" id="linksBtn">Download the links (.csv)</button>
+          <p class="hint">A saved map holds the full texts and small copies of the pictures, so treat it like the original material.</p>
         </div>
       </aside>
       <main class="main">
         <p class="headline" id="headline"></p>
+        <details class="rule"><summary>How the links were counted</summary>
+          <div id="rule"></div>
+          <p class="hint" id="ruleNote"></p>
+          <p class="hint">Two items are linked when each is among the other's ten closest of its medium, and closer than pairs get in a scrambled copy of the collection. What all photos, or all texts in one language, have in common is taken out first, so that items are not linked for their form. A group is made of links that held in at least 80% of 20 reruns, each on a random 80% of the items.</p>
+        </details>
         <form class="qrow find" id="qForm" role="search">
           <label class="sr" for="q">Search by meaning</label>
           <input type="search" id="q" placeholder="Search by meaning, for example: hospital without medicine" autocomplete="off">
@@ -146,24 +146,24 @@
         </form>
         <div class="mapres">
         <section class="card">
-          <header class="card-h"><div><h3>Map of the collection</h3><p class="sub">Drag to pan and scroll to zoom. Click a point to read it, and shift-click to select it.</p></div></header>
-          <div class="mapwrap"><div id="deck" class="map" role="img" aria-label="Scatter map of the texts. Use the search results and the cluster list to reach the points by keyboard."></div></div>
+          <header class="card-h"><div><h3>Network</h3><p class="sub">Drag to pan and scroll to zoom. Click a point to open it and see its links, and shift-click to select it. The eight largest groups have colours, smaller ones are dark grey, and pale points are in no group.</p></div></header>
+          <div class="mapwrap"><div id="deck" class="map" role="img" aria-label="Network map of the items. Use the search results and the group list to reach the points by keyboard."></div></div>
         </section>
         <section class="card found" aria-label="Search results">
-          <div class="card-h"><div><h3>Closest texts</h3><p class="sub" id="resSum" aria-live="polite"></p></div></div>
+          <div class="card-h"><div><h3>Closest items</h3><p class="sub" id="resSum" aria-live="polite"></p></div></div>
           <div class="found-b">
-            <label class="fld thr"><span>Show the closest <span class="val" id="thVal">20</span></span>
-              <input type="range" id="th" min="5" max="100" step="5" value="20" aria-describedby="thHint"></label>
+            <label class="fld thr"><span>Show the closest <span class="val" id="thVal">10</span></span>
+              <input type="range" id="th" min="5" max="50" step="5" value="10" aria-describedby="thHint"></label>
             <ol class="res" id="results"></ol>
             <p class="row" id="resTools" hidden>
               <button class="lnk" type="button" id="selRes">Select these for tagging</button>
               <button class="lnk" type="button" id="clearQ">Clear the search</button>
             </p>
-            <p class="hint" id="thHint">There is always a closest text, even when nothing is about your search. Compare the scores. Texts in the language of the search score a little higher.</p>
+            <p class="hint" id="thHint">There is always a closest item, even when nothing is about your search. Compare scores within one medium only: texts always score higher than photos.</p>
           </div>
         </section>
         </div>
-        <p class="note">Texts that sit close together are alike; the distance between clusters means little. A cluster is a lead to read, not a finding. The map is laid out with UMAP and grouped with k-means from multilingual E5 small embeddings, and the same file always gives the same map.</p>
+        <p class="note">A link means that the model puts two items unusually close, not that they have the same source or that one is about the other. Read, look and listen before you rely on it.</p>
       </main>
     </div>
   </section>
@@ -173,18 +173,20 @@
   <form method="dialog" class="d-x"><button class="btn ghost sm" aria-label="Close">Close</button></form>
   <h3 id="dTitle"></h3>
   <p class="hint" id="dMeta"></p>
+  <div class="d-media" id="dMedia"></div>
   <div class="d-text" id="dText" dir="auto"></div>
+  <p class="hint" id="dAlso"></p>
   <p id="dLink"></p>
   <p class="row">
-    <button class="btn" type="button" id="dSimilar">Find similar texts</button>
+    <button class="btn" type="button" id="dSimilar">Find similar items</button>
     <button class="btn" type="button" data-kit-save>Save to case</button>
     <button class="btn" type="button" id="dSelect">Select for tagging</button>
   </p>
+  <div id="dNear"></div>
 </dialog>
 <div id="dropov"><div>Drop the files to read them</div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/umap-js@1.4.0/lib/umap-js.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/deck.gl@9.4.1/dist.min.js"></script>
 <script type="module" src="./app.js"></script>
 </body>

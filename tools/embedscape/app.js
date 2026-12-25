@@ -1,10 +1,15 @@
-/* EmbedScape: map a text collection by meaning. Flow: bring in -> check -> map. */
-const { Deck, ScatterplotLayer, OrthographicView } = window.deck;
-const MODEL = 'Xenova/multilingual-e5-small';
+/* EmbedScape: a network of texts, pictures, sound and video by what they are about. Flow: bring in -> check -> map.
+   The method is in graph.js and network.js, the model in worker.js and model.js. */
+import { MODEL, REVISION, MODEL_NAME, DIM, SIZE } from './model.js';
+import { canStream, streamAudioWindows, wholeFileWindows } from '../transcribe/audio-extractor.js';
+const { Deck, ScatterplotLayer, LineLayer, IconLayer, OrthographicView } = window.deck;
 const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/build';
 const SHEETJS = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs';
-const SEED = 42;
-const LONG = 2000; // characters; E5 reads 512 tokens, roughly this much text
+const LONG = 24000;                         // characters, roughly the 8,000 tokens the model reads
+const SOUND_PART = 30, VIDEO_PART = 20;     // seconds that become one point
+const FRAMES = 4;                           // pictures looked at in each part of a video
+const MEDIA = ['text', 'photo', 'sound', 'video'];
+const WORD = { text: ['text', 'texts'], photo: ['photo', 'photos'], sound: ['sound clip', 'sound clips'], video: ['video part', 'video parts'] };
 
 const $ = (s) => document.querySelector(s);
 const fN = (n) => n.toLocaleString('en-US');
@@ -24,19 +29,17 @@ function h(tag, attrs = {}, ...kids) {
 const put = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k != null));
 const status = (t) => ($('#status').textContent = t || '');
 
-// Seeded PRNG so the same file gives the same map.
-function rng(seed) {
-  return () => {
-    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+
+const count = (n, m) => plural(n, ...WORD[m]);
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const tick = () => new Promise((r) => setTimeout(r));
 
 /* ---------- state ---------- */
-let S = null; // { name, kind, rows, fields, col, sheetNote, docNote, items, vecs, xy, cl, ex, tags, sel, hits, colorBy, hideCl, tagOn, v }
-let deckgl = null, view = null, fitView = null, W = null, wh = {}, cancelled = false, focusI = -1;
+// S: { name, tables, docs, shots, clips, notes, items, vecs, net, tags, sel, hits, focus, colorBy, hide, tagOn, v }
+// An item: { medium, text, label, link, file, page, t0, t1, thumb, also } where `also` lists word-for-word or file-for-file repeats.
+let S = null;
+const files = new Map();                    // the files of this visit, so a clip can be played; the browser does not keep them
+let deckgl = null, view = null, fitView = null, run = 0, hoverI = -1;
 
 /* ---------- screens ---------- */
 function show(id) {
@@ -45,18 +48,20 @@ function show(id) {
   for (const b of $('#nav').children) {
     b.classList.toggle('on', b.dataset.go === id);
     b.setAttribute('aria-current', b.dataset.go === id ? 'page' : 'false');
-    b.disabled = b.dataset.go === 'work' && !S?.xy;
+    b.disabled = (b.dataset.go === 'work' && !S?.net) || (b.dataset.go === 'check' && !!S?.opened);
   }
   $('.skip').href = '#scr-' + id;
   $('#dsName').textContent = S?.name || '';
 }
 $('#nav').addEventListener('click', (e) => e.target.dataset.go && show(e.target.dataset.go));
-$('#brand').addEventListener('click', () => { stopWorker(); S = null; show('in'); });
+$('#brand').addEventListener('click', () => { stop(); S = null; files.clear(); show('in'); });
 
 /* ---------- bring in ---------- */
-function impMsg(t, err) { const m = $('#impMsg'); m.hidden = !t; m.textContent = t || ''; m.className = 'imp-msg' + (err ? ' err' : ''); }
-$('#pick').addEventListener('click', () => $('#file').click());
-$('#file').addEventListener('change', (e) => { readFiles([...e.target.files]); e.target.value = ''; });
+function impMsg(t, err) { for (const m of document.querySelectorAll('.imp-msg')) { m.hidden = !t; m.textContent = t || ''; m.classList.toggle('err', !!err); } }
+let adding = false;
+$('#pick').addEventListener('click', () => { adding = false; $('#file').click(); });
+$('#moreBtn').addEventListener('click', () => { adding = true; $('#file').click(); });
+$('#file').addEventListener('change', (e) => { readFiles([...e.target.files], adding); e.target.value = ''; });
 $('#sampleBtn').addEventListener('click', async () => {
   const r = await fetch('./sample-multilingual.csv');
   readFiles([new File([await r.blob()], 'sample-multilingual.csv', { type: 'text/csv' })]);
@@ -65,55 +70,89 @@ let dragN = 0;
 addEventListener('dragenter', (e) => { e.preventDefault(); dragN++; document.body.classList.add('dragging'); });
 addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; document.body.classList.remove('dragging'); } });
 addEventListener('dragover', (e) => e.preventDefault());
-addEventListener('drop', (e) => { e.preventDefault(); dragN = 0; document.body.classList.remove('dragging'); readFiles([...e.dataTransfer.files]); });
+// A dropped folder is read with everything in it.
+async function dropped(dt) {
+  const entries = [...dt.items].map((x) => x.webkitGetAsEntry?.()).filter(Boolean), out = [];
+  if (!entries.some((e) => e.isDirectory)) return [...dt.files];
+  const walk = async (e) => {
+    if (e.isFile) return out.push(await new Promise((ok, no) => e.file(ok, no)));
+    const rd = e.createReader();
+    for (;;) { const l = await new Promise((ok, no) => rd.readEntries(ok, no)); if (!l.length) break; for (const x of l) await walk(x); }
+  };
+  for (const e of entries) await walk(e);
+  return out.filter((f) => !f.name.startsWith('.'));
+}
+addEventListener('drop', async (e) => { e.preventDefault(); dragN = 0; document.body.classList.remove('dragging'); const more = !$('#scr-check').hidden; readFiles(await dropped(e.dataTransfer), more); });
 
 const ext = (f) => (f.name.match(/\.([^.]+)$/)?.[1] || '').toLowerCase();
-async function readFiles(files) {
-  if (!files.length) return;
-  const docs = files.filter((f) => ['txt', 'md', 'pdf'].includes(ext(f)));
-  const table = files.find((f) => !docs.includes(f));
-  show('in');
-  try {
-    if (table) {
-      impMsg('Reading ' + table.name + '…');
-      const e = ext(table);
-      if (e === 'json') return await loadSession(table);
-      if (['xlsx', 'xls'].includes(e)) await readSheet(table);
-      else if (['ndjson', 'jsonl'].includes(e)) readPosts(table.name, await table.text());
-      else if (['csv', 'tsv'].includes(e)) await readCsv(table);
-      else throw new Error('This tool reads CSV, TSV, Excel, NDJSON, plain text, PDF and its own saved .json maps.');
-      if (files.length > 1) S.sheetNote = [S.sheetNote, `Only ${table.name} was read; open the other files separately.`].filter(Boolean).join(' ');
-    } else await readDocs(docs);
-    impMsg('');
-    review();
-  } catch (err) {
-    impMsg(`${table?.name || 'The files'} could not be read. ${err.message || ''}`, true);
+const IS = {
+  photo: (f) => (/^image\//.test(f.type) || /^(jpe?g|png|gif|webp|bmp|avif)$/.test(ext(f))) && !/^(svg|heic|heif|tiff?)$/.test(ext(f)),
+  video: (f) => /^video\//.test(f.type) || /^(mp4|m4v|mov|webm|mkv|ogv)$/.test(ext(f)),
+  sound: (f) => /^audio\//.test(f.type) || /^(mp3|m4a|wav|ogg|oga|opus|flac|aac)$/.test(ext(f)),
+};
+const fresh = () => ({ name: '', tables: [], docs: [], shots: [], clips: [], notes: [], net: null });
+const note = (t) => S.notes.push(t);
+// Two files can have the same name in different folders; the second becomes "name (2)".
+function register(f) { let key = f.name, i = 1; while (files.has(key) && files.get(key) !== f) key = `${f.name} (${++i})`; files.set(key, f); return key; }
+
+let reading = false;
+async function readFiles(list, add) {
+  if (!list.length || reading) return;
+  reading = true; stop();
+  const before = S;
+  if (list.length === 1 && ext(list[0]) === 'json') {
+    try { impMsg('Reading ' + list[0].name + '…'); await loadMap(list[0]); } catch (err) { S = before; impMsg(`${list[0].name} could not be read. ${err.message || ''}`, true); }
+    reading = false; return;
   }
+  if (!add || !S?.name) { S = fresh(); files.clear(); show('in'); }
+  S.net = null;
+  const bad = [], odd = [];
+  for (const [i, f] of list.entries()) {
+    impMsg(list.length > 1 ? `Reading file ${fN(i + 1)} of ${fN(list.length)}: ${f.name}` : `Reading ${f.name}…`);
+    const e = ext(f);
+    try {
+      if (['csv', 'tsv'].includes(e)) await readCsv(f);
+      else if (['xlsx', 'xls'].includes(e)) await readSheet(f);
+      else if (['ndjson', 'jsonl'].includes(e)) readPosts(f.name, await f.text());
+      else if (['txt', 'md', 'pdf'].includes(e)) await readDoc(f, e);
+      else if (IS.photo(f)) S.shots.push({ file: f, name: register(f) });
+      else if (IS.video(f)) await readClip(f, 'video');
+      else if (IS.sound(f)) await readClip(f, 'sound');
+      else odd.push(f.name);
+    } catch (err) { bad.push(`${f.name} (${String(err.message || err).replace(/\.$/, '')})`); }
+  }
+  reading = false;
+  if (bad.length) note(`${plural(bad.length, 'file')} could not be read and ${bad.length === 1 ? 'is' : 'are'} left out: ${bad.slice(0, 5).join('; ')}${bad.length > 5 ? '; and others' : ''}.`);
+  if (odd.length) note(`${plural(odd.length, 'file')} of a kind this tool does not read ${odd.length === 1 ? 'was' : 'were'} left out: ${odd.slice(0, 5).join(', ')}${odd.length > 5 ? ' and others' : ''}.`);
+  const all = [...S.tables, ...S.docs, ...S.shots, ...S.clips];
+  if (!all.length) { const t = S.notes.join(' '); S = before?.name && add ? before : null; if (!S) show('in'); return impMsg(t || 'Nothing in it could be read.', true); }
+  const names = [...new Set([...S.tables.map((t) => t.name), ...S.docs.map((d) => d.document), ...S.shots.map((f) => f.name), ...S.clips.map((c) => c.name)])];
+  S.name = names.length === 1 ? names[0] : plural(names.length, 'file');
+  impMsg('');
+  review();
 }
 
-function newSet(name, kind, rows, fields) {
-  S = { name, kind, rows, fields, col: {}, sheetNote: '', docNote: '', xy: null };
-}
+function addTable(name, rows, fields) { const t = { name, rows, fields, col: {} }; guessCols(t); S.tables.push(t); }
 function readCsv(file) {
-  return new Promise((ok, bad) => Papa.parse(file, {
+  return new Promise((ok, no) => Papa.parse(file, {
     header: true, skipEmptyLines: 'greedy',
     complete: (r) => {
-      if (!r.data.length) return bad(new Error('It has no rows below the header.'));
-      newSet(file.name, 'table', r.data, r.meta.fields || Object.keys(r.data[0]));
-      if (r.errors.length) S.sheetNote = `${plural(r.errors.length, 'row')} had formatting problems and may be incomplete.`;
+      if (!r.data.length) return no(new Error('it has no rows below the header'));
+      addTable(file.name, r.data, r.meta.fields || Object.keys(r.data[0]));
+      if (r.errors.length) note(`${plural(r.errors.length, 'row')} of ${file.name} had formatting problems and may be incomplete.`);
       ok();
     },
-    error: bad,
+    error: no,
   }));
 }
 async function readSheet(file) {
-  const XLSX = await import(SHEETJS);
-  const wb = XLSX.read(await file.arrayBuffer());
-  const ws = wb.Sheets[wb.SheetNames[0]];
-  const rows = XLSX.utils.sheet_to_json(ws, { defval: '', raw: false });
-  if (!rows.length) throw new Error('Its first sheet has no rows below the header.');
-  newSet(file.name, 'table', rows, Object.keys(rows[0]));
-  if (wb.SheetNames.length > 1) S.sheetNote = `Only the first sheet, ${wb.SheetNames[0]}, was read. The file has ${wb.SheetNames.length} sheets.`;
+  const XLSX = await import(SHEETJS), wb = XLSX.read(await file.arrayBuffer());
+  let got = 0;
+  for (const s of wb.SheetNames) {
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[s], { defval: '', raw: false });
+    if (rows.length) { got++; addTable(wb.SheetNames.length > 1 ? `${file.name}, ${s}` : file.name, rows, Object.keys(rows[0])); }
+  }
+  if (!got) throw new Error('it has no rows below the header');
 }
 
 // Zeeschuimer NDJSON: pick out the post text, account and counts for Twitter/X, TikTok and Instagram.
@@ -167,10 +206,9 @@ function flattenPost(row) {
 function readPosts(name, text) {
   let bad = 0;
   const rows = text.split('\n').filter((l) => l.trim()).map((l) => { try { return flattenPost(JSON.parse(l)); } catch { bad++; return null; } }).filter(Boolean);
-  if (!rows.length) throw new Error('No line in it is valid JSON.');
-  const fields = [...new Set(rows.flatMap(Object.keys))];
-  newSet(name, 'table', rows, fields);
-  if (bad) S.sheetNote = `${plural(bad, 'line')} could not be read as JSON and ${bad === 1 ? 'was' : 'were'} skipped.`;
+  if (!rows.length) throw new Error('no line in it is valid JSON');
+  addTable(name, rows, [...new Set(rows.flatMap(Object.keys))]);
+  if (bad) note(`${plural(bad, 'line')} of ${name} could not be read as JSON and ${bad === 1 ? 'was' : 'were'} skipped.`);
 }
 
 // Split text into passages of roughly a paragraph, breaking at sentence ends.
@@ -184,42 +222,48 @@ function chunk(t, max = 1200) {
   out.push(cur);
   return out.map((s) => s.trim()).filter(Boolean);
 }
-async function readDocs(files) {
-  const rows = []; let scanned = 0, pdfjs = null;
-  for (const f of files) {
-    const pages = [];
-    if (ext(f) === 'pdf') {
-      pdfjs ??= await import(`${PDFJS}/pdf.min.mjs`);
-      pdfjs.GlobalWorkerOptions.workerSrc = `${PDFJS}/pdf.worker.min.mjs`;
-      const pdf = await pdfjs.getDocument({ data: await f.arrayBuffer() }).promise;
-      for (let i = 1; i <= pdf.numPages; i++) {
-        const t = (await (await pdf.getPage(i)).getTextContent()).items.map((x) => x.str + (x.hasEOL ? ' ' : '')).join('').replace(/\s+/g, ' ').trim();
-        if (!t) scanned++;
-        pages.push([i, [t]]);
-      }
-    } else {
-      const t = (await f.text()).replace(/\r\n?/g, '\n');
-      let paras = t.split(/\n\s*\n/);
-      if (paras.length === 1) paras = t.split('\n'); // one text per line
-      pages.push(['', paras.map((p) => p.replace(/\s+/g, ' ').trim())]);
-    }
-    for (const [page, paras] of pages) {
-      let n = 0;
-      for (const p of paras) for (const c of chunk(p)) {
-        n++;
-        rows.push({ source: `${f.name}${page ? ' p. ' + page : ''} #${n}`, document: f.name, page, passage: n, text: c });
-      }
-    }
+async function readDoc(f, e) {
+  const put = (page, paras) => { let n = 0; for (const p of paras) for (const c of chunk(p)) S.docs.push({ label: `${f.name}${page ? ' p. ' + page : ''} #${++n}`, document: f.name, page, text: c }); };
+  if (e !== 'pdf') {
+    const t = (await f.text()).replace(/\r\n?/g, '\n');
+    let paras = t.split(/\n\s*\n/);
+    if (paras.length === 1) paras = t.split('\n'); // one text per line
+    const had = S.docs.length;
+    put('', paras.map((p) => p.replace(/\s+/g, ' ').trim()));
+    if (S.docs.length === had) throw new Error('it is empty');
+    return;
   }
-  if (!rows.length) throw new Error('No text was found in them. Scanned PDFs contain only pictures of text.');
-  newSet(files.length === 1 ? files[0].name : plural(files.length, 'document'), 'docs', rows, ['source', 'document', 'page', 'passage', 'text']);
-  S.docCount = files.length;
-  if (scanned) S.docNote = `${plural(scanned, 'PDF page')} had no text layer, probably because they are scans, and were left out.`;
+  const pdf = await openPdf(f); let scans = 0;
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const t = (await (await pdf.getPage(i)).getTextContent()).items.map((x) => x.str + (x.hasEOL ? ' ' : '')).join('').replace(/\s+/g, ' ').trim();
+    if (t) put(i, [t]); else { S.shots.push({ file: f, name: register(f), page: i }); scans++; }
+  }
+  if (scans) note(`${plural(scans, 'page')} of ${f.name} ${scans === 1 ? 'has' : 'have'} no text layer, probably because ${scans === 1 ? 'it is a scan' : 'they are scans'}. ${scans === 1 ? 'It is' : 'They are'} read as ${scans === 1 ? 'a picture' : 'pictures'}. Text Reader can turn scans into text first.`);
+}
+let pdfjs = null;
+async function openPdf(f) {
+  pdfjs ??= await import(`${PDFJS}/pdf.min.mjs`);
+  pdfjs.GlobalWorkerOptions.workerSrc = `${PDFJS}/pdf.worker.min.mjs`;
+  return pdfjs.getDocument({ data: await f.arrayBuffer() }).promise;
+}
+function readClip(f, medium) {
+  return new Promise((ok, no) => {
+    const v = document.createElement(medium === 'video' ? 'video' : 'audio'), url = URL.createObjectURL(f), end = (fn, x) => { clearTimeout(to); URL.revokeObjectURL(url); fn(x); };
+    const to = setTimeout(() => end(no, new Error('this browser cannot play it')), 15000);
+    v.preload = 'metadata';
+    v.onerror = () => end(no, new Error('this browser cannot play it'));
+    v.onloadedmetadata = () => {
+      const seconds = v.duration;
+      if (medium === 'video' && !v.videoWidth) return end(no, new Error('this browser cannot play it'));
+      S.clips.push({ file: f, name: register(f), medium, seconds: isFinite(seconds) ? seconds : 0 }); end(ok);
+    };
+    v.src = url;
+  });
 }
 
 /* ---------- check ---------- */
-function guessCols() {
-  const sample = S.rows.slice(0, 300), f = S.fields;
+function guessCols(t) {
+  const sample = t.rows.slice(0, 300), f = t.fields;
   const vals = (c) => sample.map((r) => String(r[c] ?? '').trim()).filter(Boolean);
   let text = '', best = 0;
   for (const c of f) {
@@ -228,8 +272,8 @@ function guessCols() {
     if (score > best) { best = score; text = c; }
   }
   const link = f.find((c) => { const v = vals(c); return v.length && v.filter((x) => /^https?:\/\//i.test(x)).length / v.length > 0.8; }) || '';
-  const label = S.kind === 'docs' ? 'source' : f.find((c) => c !== text && /^(title|headline|name|label|username|author|id)$/i.test(c)) || '';
-  S.col = { text, label, link };
+  const label = f.find((c) => c !== text && /^(title|headline|name|label|username|author|id)$/i.test(c)) || '';
+  t.col = { text: text || f[0], label, link };
 }
 
 const SCRIPTS = ['Latin', 'Arabic', 'Cyrillic', 'Greek', 'Hebrew', 'Devanagari', 'Bengali', 'Han', 'Hangul', 'Thai', 'Ethiopic', 'Georgian', 'Armenian', 'Tamil']
@@ -258,273 +302,370 @@ function langOf(t) {
   return lang;
 }
 
+
+// Every text of the collection, repeats folded into one item so that copies cannot pass for a group.
+function textItems() {
+  const by = new Map(); let empty = 0, repeats = 0;
+  const add = (x) => {
+    if (!x.text) return empty++;
+    const had = by.get(x.text);
+    if (had) { repeats++; had.also.push({ label: x.label, link: x.link || '' }); for (const t of x.tags || []) had.tags.push(t); return; }
+    by.set(x.text, { medium: 'text', link: '', also: [], tags: [], ...x });
+  };
+  for (const t of S.tables) t.rows.forEach((r, i) => add({
+    text: String(r[t.col.text] ?? '').trim(), label: (t.col.label && String(r[t.col.label] ?? '').trim()) || `${S.tables.length > 1 ? t.name + ', ' : ''}row ${i + 1}`,
+    link: t.col.link ? String(r[t.col.link] ?? '') : '', file: t.name, tags: Array.isArray(r[OLD_TAGS]) ? [...r[OLD_TAGS]] : [],
+  }));
+  for (const d of S.docs) add({ text: d.text, label: d.label, file: d.document, page: d.page || null });
+  return { items: [...by.values()], empty, repeats };
+}
+const OLD_TAGS = '\u0000tags';              // tags carried over from a map made with the earlier model
+
+const partsOf = (c) => Math.max(1, Math.round(c.seconds / (c.medium === 'video' ? VIDEO_PART : SOUND_PART)));
+const mediaIn = () => MEDIA.filter((m) => (m === 'text' ? S.texts.items.length : m === 'photo' ? S.shots.length : m === 'video' ? S.clips.some((c) => c.medium === 'video') : S.clips.length));
+
 function review() {
-  if (!S.col.text) guessCols();
-  const opt = (sel, val, none) => put(sel, none && h('option', { value: '' }, none), S.fields.map((c) => h('option', { value: c, selected: c === val }, c)));
-  opt($('#textCol'), S.col.text);
-  opt($('#labelCol'), S.col.label, 'Row number');
-  opt($('#linkCol'), S.col.link, 'None');
+  const opt = (t, key, none) => h('select', { onchange: (e) => { t.col[key] = e.target.value; renderChecks(); } }, none && h('option', { value: '' }, none), t.fields.filter((c) => c !== OLD_TAGS).map((c) => h('option', { value: c, selected: c === t.col[key] }, c)));
+  put($('#colsList'), S.tables.map((t) => h('div', {}, S.tables.length > 1 && h('p', { class: 'colname' }, t.name), h('div', { class: 'cols' },
+    h('label', { class: 'fld' }, h('span', {}, 'Text'), opt(t, 'text')),
+    h('label', { class: 'fld' }, h('span', {}, 'Name shown for each point'), opt(t, 'label', 'Row number')),
+    h('label', { class: 'fld' }, h('span', {}, 'Link to the original'), opt(t, 'link', 'None'))))));
+  $('#colsBox').hidden = !S.tables.length;
   renderChecks();
-  renderPreview();
   show('check');
   $('#scr-check').focus();
 }
-['textCol', 'labelCol', 'linkCol'].forEach((id) => $('#' + id).addEventListener('change', (e) => {
-  S.col[id.replace('Col', '')] = e.target.value;
-  renderChecks();
-}));
 
-function renderChecks() {
-  const n = S.rows.length, tc = S.col.text;
-  const texts = S.rows.map((r) => String(r[tc] ?? '').trim());
-  const full = texts.filter(Boolean);
-  const empty = n - full.length, long = full.filter((t) => t.length > LONG).length;
-  const dup = full.length - new Set(full).size;
-  const langs = {};
-  for (const t of full.slice(0, 5000)) { const l = langOf(t); langs[l] = (langs[l] || 0) + 1; }
-  const sampled = Math.min(full.length, 5000);
-  const mix = Object.entries(langs).sort((a, b) => b[1] - a[1]).map(([k, c]) => `${k} ${pct(c, sampled)}`).join(', ');
-  const L = [];
+async function renderChecks() {
+  S.texts = textItems();
+  const { items, empty, repeats } = S.texts, L = [], vids = S.clips.filter((c) => c.medium === 'video'), snd = S.clips.filter((c) => c.medium === 'sound');
   const ck = (st, t) => L.push(h('li', { class: 'ck ' + st }, h('span', { class: 'ic', 'aria-hidden': 'true' }, st === 'ok' ? '✓' : st === 'warn' ? '!' : '✕'),
     h('span', {}, h('span', { class: 'sr' }, st === 'ok' ? 'Fine: ' : st === 'warn' ? 'Warning: ' : 'Problem: '), t)));
-  if (S.kind === 'docs') ck('ok', `${plural(S.docCount, 'document')} split into ${plural(n, 'passage')}, which become ${plural(n, 'point')} on the map.`);
-  else ck('ok', `${plural(n, 'row')} and ${plural(S.fields.length, 'column')} read. The text to map is in the column ${tc}.`);
-  if (S.sheetNote) ck('warn', S.sheetNote);
-  if (S.docNote) ck('warn', S.docNote);
-  if (empty) ck(empty === n ? 'bad' : 'warn', `${plural(empty, 'row')} (${pct(empty, n)}) ${empty === 1 ? 'has' : 'have'} no text and will be left off the map.`);
-  else if (S.kind !== 'docs') ck('ok', 'Every row has text.');
-  if (full.length && full.length < 5) ck('bad', 'The map needs at least five texts.');
-  if (long) ck('warn', `${plural(long, 'text')} ${long === 1 ? 'is' : 'are'} longer than about 400 words. The model only reads the start of each, so the rest does not affect where it sits.`);
-  if (dup) ck('warn', `${plural(dup, 'text')} ${dup === 1 ? 'repeats' : 'repeat'} another word for word. Repeats sit on top of each other on the map.`);
-  if (full.length) ck('ok', `Languages, roughly${sampled < full.length ? ' (first 5,000 texts)' : ''}: ${mix}.`);
+  const secs = (l) => clock(l.reduce((a, c) => a + c.seconds, 0)), vp = vids.reduce((a, c) => a + partsOf(c), 0), sp = snd.reduce((a, c) => a + partsOf(c), 0);
+  if (S.tables.length) ck('ok', S.tables.map((t) => `${plural(t.rows.length, 'row')} read from ${t.name}, with the text in the column ${t.col.text}.`).slice(0, 6).join(' '));
+  if (S.docs.length) ck('ok', `${plural(new Set(S.docs.map((d) => d.document)).size, 'document')} split into ${plural(S.docs.length, 'passage')}.`);
+  if (S.shots.length) ck('ok', `${count(S.shots.length, 'photo')}, each one point.`);
+  if (vids.length) ck('ok', `${plural(vids.length, 'video')}, ${secs(vids)} in all: one point for every ${VIDEO_PART} seconds of picture, about ${fN(vp)}, and one for every ${SOUND_PART} seconds of its sound.`);
+  if (snd.length) ck('ok', `${plural(snd.length, 'recording')}, ${secs(snd)} in all: one point for every ${SOUND_PART} seconds, about ${fN(sp)}.`);
+  for (const t of S.notes) ck('warn', t);
+  if (empty) ck('warn', `${plural(empty, 'row')} ${empty === 1 ? 'has' : 'have'} no text and will be left out.`);
+  if (repeats) ck('warn', `${plural(repeats, 'text')} ${repeats === 1 ? 'repeats' : 'repeat'} another word for word. Repeats become one point that lists its copies, so they cannot pass for a group.`);
+  const long = items.filter((x) => x.text.length > LONG).length;
+  if (long) ck('warn', `${plural(long, 'text')} ${long === 1 ? 'is' : 'are'} longer than the model can read, and only the start of ${long === 1 ? 'it' : 'each'} counts.`);
+  if (items.length) {
+    const langs = {}; for (const t of items.slice(0, 5000)) { const l = langOf(t.text); langs[l] = (langs[l] || 0) + 1; }
+    ck('ok', `Languages, roughly${items.length > 5000 ? ' (first 5,000 texts)' : ''}: ${Object.entries(langs).sort((a, b) => b[1] - a[1]).map(([k, c]) => `${k} ${pct(c, Math.min(items.length, 5000))}`).join(', ')}.`);
+  }
+  const total = items.length + S.shots.length + vp + sp;
+  if (total < 20) ck('bad', 'There are too few items to tell links from chance. The map needs at least 20.');
   put($('#checks'), L);
-  $('#ckTitle').textContent = `${S.name}: ${plural(full.length, 'text')} to map`;
-  const note = $('#ckNote');
-  note.hidden = !(full.length > 3000);
-  note.textContent = `Embedding runs on this computer's processor, so ${fN(full.length)} texts will take a while; you can keep working in other tabs.`;
-  $('#buildBtn').disabled = full.length < 5;
-  $('#colsBox').hidden = S.kind === 'docs';
-}
-function renderPreview() {
-  const cols = S.fields.slice(0, 12);
-  put($('#preview'), h('table', {},
-    h('thead', {}, h('tr', {}, h('th', { class: 'num' }, '#'), cols.map((c) => h('th', {}, c)))),
-    h('tbody', {}, S.rows.slice(0, 100).map((r, i) => h('tr', {}, h('td', { class: 'num' }, String(i + 1)),
-      cols.map((c) => h('td', {}, h('div', { class: 'clamp' }, String(r[c] ?? '')))))))));
+  $('#ckTitle').textContent = `${S.name}: ${S.clips.length ? 'about ' : ''}${plural(total, 'point')}`;
+  $('#buildBtn').disabled = total < 20;
+  const media = mediaIn(), mb = SIZE.text + (media.some((m) => m === 'photo' || m === 'video') ? SIZE.photo : 0) + (media.includes('sound') ? SIZE.sound : 0);
+  const gpu = !!(await navigator.gpu?.requestAdapter().catch(() => null));
+  $('#modelNote').textContent = `The first time, the browser downloads the parts of ${MODEL_NAME} this collection needs, about ${mb} MB, and keeps them. ${gpu ? "It runs on this computer's graphics card." : 'This browser gives no access to a graphics card, so the processor does the work.'}`;
+  const slow = !gpu && media.length > (media.includes('text') ? 1 : 0), n = $('#ckNote');
+  n.hidden = !slow; n.textContent = 'Photos, sound and video take several seconds each on the processor. With many of them, use a recent Chrome or Edge on a computer with a graphics card, or try a part of the collection first.';
 }
 
 /* ---------- build ---------- */
-function stopWorker() { W?.terminate(); W = null; wh = {}; }
-function worker() {
+let W = null, N = null, calls = new Map(), callId = 0, onDownload = null;
+function stop() { run++; W?.terminate(); N?.terminate(); W = N = null; for (const c of calls.values()) c.no(new Error('stopped')); calls.clear(); resetBuild(); }
+function ask(needs, batch) {
   if (!W) {
     W = new Worker('./worker.js', { type: 'module' });
-    W.onmessage = ({ data }) => wh[data.type]?.(data);
-    W.onerror = (e) => wh.error?.({ message: e.message || 'The model worker failed to start.' });
+    W.onmessage = ({ data }) => {
+      if (data.type === 'download') return onDownload?.(data);
+      const c = calls.get(data.id); if (!c) return;
+      calls.delete(data.id); data.type === 'vecs' ? c.ok(data.vecs) : c.no(new Error(data.message));
+    };
+    W.onerror = (e) => { for (const c of calls.values()) c.no(new Error(e.message || 'The model could not start.')); calls.clear(); };
   }
-  return W;
+  return new Promise((ok, no) => {
+    const id = ++callId; calls.set(id, { ok, no });
+    W.postMessage({ id, needs, batch }, batch.flatMap((b) => [...(b.frames || []).map((f) => f.data.buffer), ...(b.audio ? [b.audio.buffer] : [])]));
+  });
 }
-const mb = (b) => Math.round(b / 1e6);
 function prog(p, t) {
   $('#progText').textContent = t;
   $('#progFill').style.width = p + '%';
   $('.prog').setAttribute('aria-valuenow', Math.round(p));
 }
+function resetBuild() { $('#buildBtn').disabled = false; $('#moreBtn').disabled = false; $('#prog').hidden = true; $('#cancelBtn').hidden = false; }
+$('#cancelBtn').addEventListener('click', stop);
 
-$('#buildBtn').addEventListener('click', () => {
-  const { text, label, link } = S.col;
-  S.items = S.rows.map((r, i) => ({ text: String(r[text] ?? '').trim(), label: label ? String(r[label] ?? '') : `Row ${i + 1}`, link: link ? String(r[link] ?? '') : '' })).filter((x) => x.text);
-  const k = Math.max(2, Math.min(12, parseInt($('#k').value) || 5));
-  const batch = Math.max(1, Math.min(64, parseInt($('#batch').value) || 16));
-  const N = S.items.length, t0 = performance.now();
-  S.vecs = []; cancelled = false;
-  $('#buildBtn').disabled = true; $('#prog').hidden = false;
-  prog(1, 'Starting the model…');
-  wh = {
-    download: (d) => prog((40 * d.loaded) / d.total, `Downloading the model: ${mb(d.loaded)} of ${mb(d.total)} MB. This happens once.`),
-    batch: (d) => { S.vecs.push(...d.vecs); prog(40 + (45 * d.done) / N, `Embedding ${fN(d.done)} of ${fN(N)} texts…`); },
-    done: async () => {
-      S.secs = (performance.now() - t0) / 1000;
-      try { await layout(k); } catch (err) { return wh.error(err); }
-      if (cancelled) return;
-      resetBuild(); openMap();
-    },
-    error: (d) => { resetBuild(); stopWorker(); prog(0, `The map could not be built. ${d.message}`); $('#prog').hidden = false; $('#cancelBtn').hidden = true; },
+function draw(src, w, h0, max) {
+  const s = Math.min(1, max / Math.max(w, h0)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(h0 * s));
+  c.getContext('2d', { willReadFrequently: true }).drawImage(src, 0, 0, c.width, c.height);
+  return c;
+}
+const pixels = (c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height); return { data: d.data, width: d.width, height: d.height }; };
+const small = (c) => draw(c, c.width, c.height, 160).toDataURL('image/jpeg', 0.75);
+const sha = async (f) => (crypto.subtle ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('') : `${f.name}|${f.size}`);
+
+// Everything that is not text, one item at a time, so that only the item at hand is in memory.
+async function* mediaItems(skip) {
+  const seen = new Map(); let pdf = null, pdfOf = null;
+  for (const f of S.shots) {
+    try {
+      let c;
+      if (f.page) {
+        if (pdfOf !== f.file) { pdf = await openPdf(f.file); pdfOf = f.file; }
+        const p = await pdf.getPage(f.page), v0 = p.getViewport({ scale: 1 }), v = p.getViewport({ scale: 1200 / Math.max(v0.width, v0.height) });
+        c = document.createElement('canvas'); c.width = v.width; c.height = v.height;
+        await p.render({ canvasContext: c.getContext('2d'), canvas: c, viewport: v }).promise;
+      } else {
+        const key = await sha(f.file);
+        if (seen.has(key)) { seen.get(key).also.push({ label: f.name, link: '' }); continue; }
+        const b = await createImageBitmap(f.file); c = draw(b, b.width, b.height, 1024); b.close();
+        const item = { medium: 'photo', text: '', label: f.name, link: '', file: f.name, thumb: small(c), also: [], tags: [] };
+        seen.set(key, item); yield { item, input: { medium: 'photo', frames: [pixels(c)] } }; continue;
+      }
+      yield { item: { medium: 'photo', text: '', label: `${f.name} p. ${f.page}`, link: '', file: f.name, page: f.page, thumb: small(c), also: [], tags: [] }, input: { medium: 'photo', frames: [pixels(c)] } };
+    } catch (err) { skip(f.name, err); }
+  }
+  for (const c of S.clips) {
+    const base = { text: '', link: '', file: c.name, also: [], tags: [] };
+    if (c.medium === 'video') try { yield* videoParts(c, base); } catch (err) { skip(c.name, err); }
+    try { yield* soundParts(c, base, skip); } catch (err) { if (c.medium === 'sound') skip(c.name, err); } // many videos have no sound
+  }
+}
+async function* videoParts(c, base) {
+  const v = document.createElement('video'), url = URL.createObjectURL(c.file);
+  v.muted = true; v.preload = 'auto';
+  const on = (ev, ms, go) => new Promise((ok, no) => { const to = setTimeout(() => no(new Error('reading took too long')), ms); v.addEventListener(ev, () => { clearTimeout(to); ok(); }, { once: true }); v.onerror = () => { clearTimeout(to); no(new Error('this browser cannot play it')); }; go(); });
+  try {
+    await on('loadeddata', 20000, () => { v.src = url; });
+    const dur = isFinite(v.duration) ? v.duration : c.seconds, parts = partsOf({ ...c, seconds: dur }), len = dur / parts;
+    for (let p = 0; p < parts; p++) {
+      const frames = []; let thumb = '';
+      for (let i = 0; i < FRAMES; i++) {
+        const t = Math.min(dur - 0.05, (p + (i + 0.5) / FRAMES) * len);
+        await on('seeked', 8000, () => { v.currentTime = Math.max(0, t); });
+        const cv = draw(v, v.videoWidth, v.videoHeight, 640); thumb ||= small(cv); frames.push(pixels(cv));
+      }
+      yield { item: { ...base, medium: 'video', label: `${c.name} ${clock(p * len)}`, t0: p * len, t1: (p + 1) * len, thumb, also: [], tags: [] }, input: { medium: 'video', frames, seconds: len } };
+    }
+  } finally { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); }
+}
+async function* soundParts(c, base, skip) {
+  let got = 0;
+  const read = async function* (windows) {
+    for await (const w of windows) {
+      if (w.meta) continue;
+      got++;
+      const a = w.audio; let peak = 0; for (let i = 0; i < a.length; i++) peak = Math.max(peak, Math.abs(a[i]));
+      // Quiet recordings count: only a part with no signal at all is left out, and the page says so.
+      if (peak < 0.0003) { skip(`${c.name} ${clock(w.offsetSec)}`, 'no sound in it'); continue; }
+      if (a.length < 8000 && w.offsetSec > 0) continue; // the last half second of a longer file
+      yield { item: { ...base, medium: 'sound', label: `${c.name} ${clock(w.offsetSec)}${c.medium === 'video' ? ' (sound)' : ''}`, t0: w.offsetSec, t1: w.offsetSec + a.length / 16000, also: [], tags: [] }, input: { medium: 'sound', audio: a } };
+    }
   };
-  worker().postMessage({ type: 'embed', texts: S.items.map((x) => x.text), batch });
-});
-$('#cancelBtn').addEventListener('click', () => { cancelled = true; stopWorker(); resetBuild(); });
-function resetBuild() { $('#buildBtn').disabled = false; $('#prog').hidden = true; $('#cancelBtn').hidden = false; }
-
-// k-means++ on the unit vectors, seeded. Returns cluster per point, renumbered so 0 is the largest.
-function kMeans(X, k, R) {
-  const n = X.length, d = X[0].length;
-  const dist = (a, b) => { let s = 0; for (let j = 0; j < d; j++) { const t = a[j] - b[j]; s += t * t; } return s; };
-  const C = [X[Math.floor(R() * n)].slice()];
-  while (C.length < k) {
-    const D = X.map((x) => Math.min(...C.map((c) => dist(x, c))));
-    let r = R() * D.reduce((a, b) => a + b, 0), i = 0;
-    while (i < n - 1 && (r -= D[i]) > 0) i++;
-    C.push(X[i].slice());
-  }
-  const A = new Array(n).fill(-1);
-  for (let it = 0; it < 60; it++) {
-    let moved = 0;
-    for (let i = 0; i < n; i++) {
-      let b = 0, bd = Infinity;
-      for (let j = 0; j < k; j++) { const t = dist(X[i], C[j]); if (t < bd) { bd = t; b = j; } }
-      if (A[i] !== b) { A[i] = b; moved++; }
-    }
-    for (let j = 0; j < k; j++) {
-      const m = X.filter((_, i) => A[i] === j);
-      if (m.length) C[j] = C[j].map((_, p) => m.reduce((a, x) => a + x[p], 0) / m.length);
-    }
-    if (!moved) break;
-  }
-  const order = [...Array(k).keys()].map((j) => [j, A.filter((a) => a === j).length]).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
-  const re = new Map(order.map((j, r) => [j, r]));
-  return { A: A.map((a) => re.get(a)), C: order.map((j) => C[j]) };
+  if (canStream(c.file)) try { yield* read(streamAudioWindows(c.file, { windowSeconds: SOUND_PART })); return; } catch (err) { if (got) throw err; }
+  yield* read(wholeFileWindows(c.file, { windowSeconds: SOUND_PART }));
 }
 
-async function layout(k) {
-  const R = rng(SEED), n = S.vecs.length;
-  prog(86, 'Grouping the texts into clusters…');
-  await new Promise((r) => setTimeout(r, 30));
-  const { A, C } = kMeans(S.vecs, Math.min(k, n), R);
-  S.cl = A;
-  const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
-  S.ex = C.map((c, j) => { let b = -1, bs = -2; A.forEach((a, i) => { if (a === j) { const s = dot(S.vecs[i], c); if (s > bs) { bs = s; b = i; } } }); return b; });
-  const u = new UMAP.UMAP({ nComponents: 2, nNeighbors: Math.min(15, n - 1), minDist: 0.1, random: R });
-  const epochs = u.initializeFit(S.vecs);
-  for (let e = 0; e < epochs; e++) {
-    if (cancelled) return;
-    u.step();
-    if (e % 20 === 0) { prog(88 + (12 * e) / epochs, 'Laying out the map…'); await new Promise((r) => setTimeout(r)); }
+const minutes = (ms) => (ms < 90000 ? `about ${Math.max(5, Math.round(ms / 5000) * 5)} seconds` : `about ${Math.round(ms / 60000)} minutes`);
+$('#buildBtn').addEventListener('click', build);
+async function build() {
+  stop();
+  const me = run, live = () => me === run, texts = S.texts.items, needs = mediaIn(), lost = [];
+  $('#buildBtn').disabled = $('#moreBtn').disabled = true; $('#prog').hidden = false; prog(1, 'Starting the model…');
+  try {
+    onDownload = (d) => live() && prog((25 * d.loaded) / d.total, `Downloading the model: ${Math.round(d.loaded / 1e6)} of ${Math.round(d.total / 1e6)} MB. This happens once.`);
+    await ask(needs, []);
+    const items = [], vecs = [], keep = (x, v) => { items.push(x); vecs.push(v); };
+    const nMedia = S.shots.length + S.clips.reduce((a, c) => a + partsOf(c) + (c.medium === 'video' ? Math.round(c.seconds / SOUND_PART) : 0), 0);
+    // Texts of like length go together, so short ones do not wait for long ones; the order on the map stays that of the file.
+    const order = texts.map((_, i) => i).sort((a, b) => texts[a].text.length - texts[b].text.length), tv = new Array(texts.length);
+    let chars = 0, t0 = performance.now(); const all = texts.reduce((a, x) => a + x.text.length + 40, 0);
+    for (let i = 0; i < order.length;) {
+      let j = i + 1; const len = () => texts[order[j]].text.length * (j - i + 1);
+      while (j < order.length && j - i < 16 && len() < 6000) j++;
+      const ix = order.slice(i, j), v = await ask(needs, ix.map((k) => ({ medium: 'text', text: texts[k].text.slice(0, LONG) })));
+      if (!live()) return;
+      ix.forEach((k, a) => { tv[k] = v[a]; chars += texts[k].text.length + 40; });
+      i = j;
+      prog(25 + ((nMedia ? 20 : 55) * chars) / all, `Reading text ${fN(i)} of ${fN(texts.length)}${i > 40 ? `, ${minutes(((performance.now() - t0) / chars) * (all - chars))} left` : ''}`);
+    }
+    texts.forEach((x, i) => keep(x, tv[i]));
+    let m = 0; t0 = performance.now();
+    for await (const { item, input } of mediaItems((name, err) => lost.push(`${name} (${err.message || err})`))) {
+      if (!live()) return;
+      m++; prog(25 + (texts.length ? 20 : 0) + (texts.length ? 35 : 55) * Math.min(1, m / nMedia), `Reading ${item.label}${m > 3 && m < nMedia ? `, ${minutes(((performance.now() - t0) / (m - 1)) * (nMedia - m + 1))} left` : ''}`);
+      let v; try { [v] = await ask(needs, [input]); } catch (err) { if (!live()) return; lost.push(`${item.label} (${err.message})`); continue; }
+      keep(item, v);
+    }
+    if (!live()) return;
+    if (items.length < 20) throw new Error(`Only ${plural(items.length, 'item')} could be read, and the map needs at least 20.${lost.length ? ' Not read: ' + lost.slice(0, 3).join('; ') + '.' : ''}`);
+    const X = new Float32Array(items.length * DIM); vecs.forEach((v, i) => X.set(v, i * DIM));
+    const net = await network(X, items);
+    if (!live()) return;
+    Object.assign(S, { items, vecs: X, net, lost, tags: new Map() });
+    items.forEach((x, i) => { for (const t of x.tags || []) { if (!S.tags.has(t)) S.tags.set(t, new Set()); S.tags.get(t).add(i); } delete x.tags; });
+    resetBuild(); initWork(); openMap();
+  } catch (err) {
+    if (!live()) return;
+    stop(); prog(0, `The map could not be built. ${err.message}`); $('#prog').hidden = false; $('#cancelBtn').hidden = true;
   }
-  S.xy = u.getEmbedding();
-  initWork();
 }
+function network(X, items) {
+  const media = items.map((x) => x.medium), kinds = items.map((x) => (x.medium === 'text' ? 'text:' + langOf(x.text) : x.medium));
+  return new Promise((ok, no) => {
+    N = new Worker('./network.js');
+    N.onmessage = ({ data }) => { if (data.type === 'progress') return prog(80 + data.p / 5, data.text + '…'); N.terminate(); N = null; data.type === 'done' ? ok(data.net) : no(new Error(data.message)); };
+    N.onerror = (e) => no(new Error(e.message || 'The network could not be worked out.'));
+    N.postMessage({ X, n: media.length, d: DIM, media, kinds });
+  });
+}
+
 function initWork() {
-  S.tags ??= new Map(); S.sel = new Set(); S.hits = null; S.qvec = null;
-  S.colorBy = 'cluster'; S.hideCl = new Set(); S.tagOn = new Set(); S.v = 0;
+  S.tags ??= new Map(); S.sel = new Set(); S.hits = null; S.qvec = null; S.focus = -1; S.group = -1;
+  S.colorBy = 'group'; S.hide = new Set(); S.tagOn = new Set(); S.v = 0; S.lines = true;
+  S.near = S.items.map(() => []);
+  S.net.links.forEach(([a, b, s], e) => { S.near[a].push({ i: b, s, held: S.net.held[e] }); S.near[b].push({ i: a, s, held: S.net.held[e] }); });
+  for (const l of S.near) l.sort((x, y) => y.s - x.s);
+  S.media = MEDIA.filter((m) => S.items.some((x) => x.medium === m));
+  $('#q').value = ''; put($('#results')); $('#resSum').textContent = ''; $('#resTools').hidden = true;
 }
 
 /* ---------- map ---------- */
-const EXTRA = ['#4b5d16', '#00838f', '#9e5a00', '#5c6bc0'];
-let PAL = [], INK = [0, 0, 0], ACC = [200, 16, 46], OTHER = [152, 162, 169];
+const COLOURED = 8;                         // the largest groups get a colour of their own; more would not be told apart
+let PAL = [], INK = [0, 0, 0], ACC = [200, 16, 46], OTHER = [152, 162, 169], REST = [75, 85, 99];
 const rgb = (hex) => { const m = hex.trim().replace('#', ''); return [0, 2, 4].map((i) => parseInt(m.slice(i, i + 2), 16)); };
 function readColors() {
   const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n);
-  PAL = [...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => v('--s' + i)), ...EXTRA].map(rgb);
-  INK = rgb(v('--ink')); ACC = rgb(v('--accent')); OTHER = rgb(v('--other'));
+  PAL = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => rgb(v('--s' + i)));
+  INK = rgb(v('--ink')); ACC = rgb(v('--accent')); OTHER = rgb(v('--other')); REST = rgb(v('--ink-2'));
 }
-const clColor = (c) => PAL[c % PAL.length];
+const groupColor = (g) => (g < 0 ? OTHER : g < COLOURED ? PAL[g] : REST);
 const tagNames = () => [...S.tags.keys()];
-const tagColor = (t) => PAL[tagNames().indexOf(t) % PAL.length];
-const visible = (i) => !S.hideCl.has(S.cl[i]) && (!S.tagOn.size || [...S.tagOn].some((t) => S.tags.get(t)?.has(i)));
+const tagColor = (t) => { const i = tagNames().indexOf(t); return i < COLOURED ? PAL[i] : REST; };
 const firstTag = (i) => tagNames().find((t) => S.tags.get(t).has(i));
+const visible = (i) => !S.hide.has(S.items[i].medium) && (!S.tagOn.size || [...S.tagOn].some((t) => S.tags.get(t)?.has(i)));
+const colorOf = (i) => (S.colorBy === 'tag' ? (firstTag(i) ? tagColor(firstTag(i)) : OTHER) : S.colorBy === 'medium' ? PAL[MEDIA.indexOf(S.items[i].medium)] : groupColor(S.net.group[i]));
 
-function layer() {
-  const hit = S.hits ? new Set(S.hits.map((x) => x.i)) : null;
-  const data = S.xy.map((_, i) => i).filter(visible);
-  return new ScatterplotLayer({
-    id: 'pts', data, pickable: true, stroked: true, radiusUnits: 'pixels', lineWidthUnits: 'pixels',
-    getPosition: (i) => S.xy[i],
-    getRadius: (i) => (i === focusI ? 9 : hit?.has(i) ? 6 : 4),
-    getFillColor: (i) => {
-      const t = S.colorBy === 'tag' ? firstTag(i) : null;
-      const c = S.colorBy === 'tag' ? (t ? tagColor(t) : OTHER) : clColor(S.cl[i]);
-      return [...c, hit && !hit.has(i) ? 45 : 235];
-    },
-    getLineColor: (i) => (S.sel.has(i) ? [...ACC, 255] : i === focusI || hit?.has(i) ? [...INK, 255] : [0, 0, 0, 0]),
-    getLineWidth: (i) => (S.sel.has(i) || i === focusI ? 2 : hit?.has(i) ? 1 : 0),
-    updateTriggers: { getRadius: S.v, getFillColor: S.v, getLineColor: S.v, getLineWidth: S.v },
-  });
+function layers() {
+  const { xy, group, links } = S.net, hits = S.hits && new Set(S.hits), n0 = S.focus >= 0 ? new Set([S.focus, ...S.near[S.focus].map((x) => x.i)]) : null;
+  const lit = (i) => (n0 ? n0.has(i) : hits ? hits.has(i) : S.group >= 0 ? group[i] === S.group : true);
+  const data = S.items.map((_, i) => i).filter(visible), shown = new Set(data), pics = data.filter((i) => S.items[i].thumb), thumbs = pics.length <= 600;
+  const upd = S.v, line = S.lines || n0 ? links.filter(([a, b]) => shown.has(a) && shown.has(b) && (n0 ? a === S.focus || b === S.focus : S.lines)) : [];
+  const size = (i) => (i === S.focus ? 9 : hits?.has(i) ? 6 : group[i] < 0 ? 3 : 4.5);
+  return [
+    new LineLayer({ id: 'links', data: line, widthUnits: 'pixels', getWidth: n0 ? 1.5 : 1, getSourcePosition: (l) => xy[l[0]], getTargetPosition: (l) => xy[l[1]],
+      getColor: ([a, b]) => (n0 ? [...INK, 200] : lit(a) && lit(b) ? [...REST, 70] : [...REST, 14]), updateTriggers: { getColor: upd, getWidth: upd } }),
+    new ScatterplotLayer({ id: 'pts', data, pickable: true, stroked: true, radiusUnits: 'pixels', lineWidthUnits: 'pixels', getPosition: (i) => xy[i], getRadius: (i) => (thumbs && S.items[i].thumb ? 15 : size(i)),
+      getFillColor: (i) => [...colorOf(i), lit(i) ? 235 : 40], getLineColor: (i) => (S.sel.has(i) ? [...ACC, 255] : i === S.focus || hits?.has(i) ? [...INK, 255] : [255, 255, 255, lit(i) ? 255 : 0]),
+      getLineWidth: (i) => (S.sel.has(i) || i === S.focus ? 2 : 0.75), updateTriggers: { getRadius: upd, getFillColor: upd, getLineColor: upd, getLineWidth: upd } }),
+    thumbs && pics.length && new IconLayer({ id: 'pics', data: pics, getPosition: (i) => xy[i], sizeUnits: 'pixels', getSize: 23, getIcon: (i) => ({ id: String(i), url: S.square[i], width: 64, height: 64 }), getColor: (i) => [255, 255, 255, lit(i) ? 255 : 60], updateTriggers: { getColor: upd } }),
+  ].filter(Boolean);
 }
-function redraw() { S.v++; deckgl?.setProps({ layers: [layer()] }); renderSide(); }
+function redraw() { S.v++; deckgl?.setProps({ layers: layers() }); renderSide(); }
 
-function openMap() {
+// Square cut-outs of the thumbnails for the map.
+async function squares() {
+  S.square ??= {};
+  const l = S.items.map((x, i) => [x.thumb, i]).filter(([t, i]) => t && !S.square[i]);
+  if (l.length > 600) return;
+  await Promise.all(l.map(([t, i]) => new Promise((ok) => {
+    const im = new Image(); im.onerror = ok; im.onload = () => { const c = document.createElement('canvas'), s = Math.min(im.width, im.height); c.width = c.height = 64; c.getContext('2d').drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, 64, 64); S.square[i] = c.toDataURL('image/jpeg', 0.8); ok(); }; im.src = t;
+  })));
+}
+async function openMap() {
   show('work');
   $('#scr-work').focus();
-  readColors();
-  renderHeadline();
+  readColors(); renderHeadline(); renderSide();
+  await squares();
   requestAnimationFrame(() => {
-    const box = $('#deck'), xs = S.xy.map((p) => p[0]), ys = S.xy.map((p) => p[1]);
-    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const zoom = Math.log2(Math.min(box.clientWidth / ((x1 - x0) * 1.15 || 1), box.clientHeight / ((y1 - y0) * 1.15 || 1)));
+    const box = $('#deck'), xy = S.net.xy, at = (j, q) => { const v = xy.map((p) => p[j]).sort((a, b) => a - b); return v[Math.round(q * (v.length - 1))]; };
+    const [x0, x1, y0, y1] = [at(0, 0), at(0, 1), at(1, 0), at(1, 1)];
+    const zoom = Math.log2(Math.min(box.clientWidth / ((x1 - x0) * 1.12 || 1), box.clientHeight / ((y1 - y0) * 1.12 || 1)));
     fitView = view = { target: [(x0 + x1) / 2, (y0 + y1) / 2, 0], zoom };
     deckgl?.finalize();
     deckgl = new Deck({
-      parent: box, views: new OrthographicView({ flipY: false }), initialViewState: fitView, controller: true, layers: [layer()],
+      parent: box, views: new OrthographicView({ flipY: false }), initialViewState: fitView, controller: true, layers: layers(),
       onViewStateChange: ({ viewState }) => { view = viewState; },
       getCursor: ({ isHovering, isDragging }) => (isDragging ? 'grabbing' : isHovering ? 'pointer' : 'grab'),
-      getTooltip: ({ object }) => object != null && { text: `${S.items[object].label}\n${clip(S.items[object].text, 140)}`, style: { maxWidth: '320px', whiteSpace: 'pre-wrap', fontSize: '13px', fontFamily: 'var(--sans)', background: 'var(--ink)', color: 'var(--bg)', borderRadius: '6px', padding: '6px 8px' } },
+      getTooltip: ({ object }) => typeof object === 'number' && { text: `${S.items[object].label}${S.items[object].text ? '\n' + clip(S.items[object].text, 140) : ''}\n${plural(S.near[object].length, 'link')}`, style: { maxWidth: '320px', whiteSpace: 'pre-wrap', fontSize: '13px', fontFamily: 'var(--sans)', background: 'var(--ink)', color: 'var(--bg)', borderRadius: '6px', padding: '6px 8px' } },
       onClick: (info, ev) => {
-        if (info.object == null) return;
         const i = info.object, src = ev?.srcEvent || {};
+        if (typeof i !== 'number') { if (S.focus >= 0) { S.focus = -1; redraw(); } return; }
         if (src.shiftKey || src.metaKey || src.ctrlKey) { S.sel.has(i) ? S.sel.delete(i) : S.sel.add(i); redraw(); }
-        else openDetail(i);
+        else { S.focus = i; redraw(); openDetail(i); }
       },
     });
     const cv = box.querySelector('canvas');
-    if (cv) { cv.tabIndex = 0; cv.setAttribute('aria-label', `Scatter map of ${fN(S.items.length)} texts. Arrow keys pan and plus and minus zoom; use the search results and cluster list to reach single texts.`); }
-    renderSide();
+    if (cv) { cv.tabIndex = 0; cv.setAttribute('aria-label', `Network map of ${fN(S.items.length)} items. Arrow keys pan and plus and minus zoom; use the search results and the group list to reach single items.`); }
   });
 }
 function flyTo(i) {
-  focusI = i;
-  deckgl?.setProps({ initialViewState: { target: [...S.xy[i], 0], zoom: Math.max(view.zoom, fitView.zoom + 2), transitionDuration: 400 } });
+  S.focus = i;
+  deckgl?.setProps({ initialViewState: { target: [...S.net.xy[i], 0], zoom: Math.max(view.zoom, fitView.zoom + 2), transitionDuration: 400 } });
   redraw();
 }
 
+const near0 = (x) => (x < 1 ? 'fewer than one' : `about ${fN(Math.round(x))}`);
 function renderHeadline() {
-  const n = S.items.length, k = S.ex.length, big = S.cl.filter((c) => c === 0).length;
-  put($('#headline'), h('b', {}, fN(n)), ` texts form `, h('b', {}, String(k)), ` clusters. The largest, cluster 1, holds ${plural(big, 'text')} (${pct(big, n)}), and the smallest holds ${fN(S.cl.filter((c) => c === k - 1).length)}.`);
+  const { links, sizes, rule, drawn } = S.net, n = S.items.length, inG = sizes.reduce((a, b) => a + b, 0), chance = Object.values(rule).reduce((a, r) => a + r.chance, 0), alone = S.near.filter((l) => !l.length).length;
+  put($('#headline'), h('b', {}, fN(links.length)), ` ${links.length === 1 ? 'link' : 'links'} between ${fN(n)} items. Chance alone would give ${near0(chance)}. `,
+    sizes.length ? [h('b', {}, fN(sizes.length)), ` ${sizes.length === 1 ? 'group' : 'groups'} held together when the collection was changed, with ${fN(inG)} items.`] : 'No group held together.');
+  const name = (k) => k.split('|').map((m) => WORD[m][1]).filter((x, i, a) => a.indexOf(x) === i).join(' and ');
+  const rows = Object.entries(rule).sort((a, b) => b[1].found - a[1].found);
+  put($('#rule'), h('table', { class: 'nums' }, h('thead', {}, h('tr', {}, ['Between', 'Links', 'By chance', 'Similarity needed'].map((t, i) => h('th', { class: i ? 'num' : null }, t)))),
+    h('tbody', {}, rows.map(([k, r]) => h('tr', {}, h('td', {}, name(k)), h('td', { class: 'num' }, fN(r.found)), h('td', { class: 'num' }, r.at == null ? '' : r.chance < 1 ? 'under 1' : fN(Math.round(r.chance))), h('td', { class: 'num' }, r.at == null ? 'none reaches it' : r.at.toFixed(2)))))));
+  $('#ruleNote').textContent = `${plural(alone, 'item')} ${alone === 1 ? 'has' : 'have'} no link. The drawing keeps ${pct(drawn, 1)} of each item's closest neighbours next to it, so trust the lines more than the distances.${S.net.few?.length ? ` Too few ${S.net.few.map((m) => WORD[m][1]).join(' and ')} to compare with chance, so they have no links.` : ''}${S.lost?.length ? ` Left out: ${S.lost.slice(0, 4).join('; ')}${S.lost.length > 4 ? ` and ${S.lost.length - 4} more` : ''}.` : ''}`;
 }
 
+const nameOf = (i) => { const x = S.items[i]; return x.text ? clip(x.text, 90) : x.label; };
 function renderSide() {
-  const k = S.ex.length;
-  $('#clCnt').textContent = S.hideCl.size ? `${k - S.hideCl.size} of ${k} shown` : `${k}`;
-  put($('#clList'), S.ex.map((ex, c) => {
-    const n = S.cl.filter((x) => x === c).length;
-    return h('label', { class: S.hideCl.has(c) ? 'off' : '' },
-      h('input', { type: 'checkbox', checked: !S.hideCl.has(c), onchange: (e) => { e.target.checked ? S.hideCl.delete(c) : S.hideCl.add(c); redraw(); } }),
-      h('span', { class: 'dot', style: `background:rgb(${clColor(c)})` }),
-      h('span', { class: 't' }, `Cluster ${c + 1}`), h('span', { class: 'n' }, fN(n)),
-      h('button', { type: 'button', class: 'ex lnk', dir: 'auto', title: S.items[ex].text, onclick: (e) => { e.preventDefault(); openDetail(ex); } }, clip(S.items[ex].text, 90)));
-  }));
+  const { sizes, hold, examples, group } = S.net;
+  $('#clCnt').textContent = `${fN(sizes.length)}`;
+  const mix = (g) => S.media.map((m) => [m, S.items.filter((x, i) => group[i] === g && x.medium === m).length]).filter(([, c]) => c).map(([m, c]) => count(c, m)).join(', ');
+  put($('#clList'), sizes.length ? sizes.map((n, g) => h('button', { type: 'button', class: 'grp', 'aria-pressed': S.group === g, onclick: () => { S.group = S.group === g ? -1 : g; S.focus = -1; redraw(); $('#clList').children[g]?.focus(); } },
+    h('span', { class: 'dot', style: `background:rgb(${groupColor(g)})` }), h('span', { class: 't' }, `Group ${g + 1}`), h('span', { class: 'n' }, fN(n)),
+    S.items[examples[g]].thumb && h('img', { src: S.items[examples[g]].thumb, alt: '' }), h('span', { class: 'ex', dir: 'auto' }, nameOf(examples[g])), h('span', { class: 'm' }, `${S.media.length > 1 ? mix(g) + '. ' : ''}Held ${pct(hold[g], 1)}`)))
+    : h('p', { class: 'hint' }, 'Nothing here is alike enough, often enough, to call it a group. Search and single links still work.'));
+  $('#medSec').hidden = S.media.length < 2;
+  put($('#medList'), S.media.map((m) => h('label', { class: S.hide.has(m) ? 'off' : '' }, h('input', { type: 'checkbox', checked: !S.hide.has(m), onchange: (e) => { e.target.checked ? S.hide.delete(m) : S.hide.add(m); redraw(); } }),
+    h('span', { class: 'dot', style: `background:rgb(${S.colorBy === 'medium' ? PAL[MEDIA.indexOf(m)] : OTHER})` }), h('span', { class: 't' }, WORD[m][1][0].toUpperCase() + WORD[m][1].slice(1)), h('span', { class: 'n' }, fN(S.items.filter((x) => x.medium === m).length)))));
   $('#selCnt').textContent = `${fN(S.sel.size)} selected`;
   put($('#tagNames'), tagNames().map((t) => h('option', { value: t })));
   put($('#tagList'), S.tags.size ? tagNames().map((t) => h('label', {},
-    h('input', { type: 'checkbox', checked: S.tagOn.has(t), 'aria-label': `Show only texts tagged ${t}`, onchange: (e) => { e.target.checked ? S.tagOn.add(t) : S.tagOn.delete(t); redraw(); } }),
+    h('input', { type: 'checkbox', checked: S.tagOn.has(t), 'aria-label': `Show only items tagged ${t}`, onchange: (e) => { e.target.checked ? S.tagOn.add(t) : S.tagOn.delete(t); redraw(); } }),
     h('span', { class: 'dot', style: `background:rgb(${tagColor(t)})` }), h('span', { class: 't' }, t), h('span', { class: 'n' }, fN(S.tags.get(t).size))))
-    : h('p', { class: 'hint' }, 'No tags yet. Ticking a tag here shows only the texts that carry it.'));
-  for (const b of document.querySelectorAll('[data-color]')) { const on = b.dataset.color === S.colorBy; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+    : h('p', { class: 'hint' }, 'No tags yet. Ticking a tag here shows only the items that carry it.'));
+  for (const b of document.querySelectorAll('[data-color]')) { const on = b.dataset.color === S.colorBy; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.hidden = b.dataset.color === 'medium' && S.media.length < 2; }
+  $('#lines').checked = S.lines;
 }
 document.querySelectorAll('[data-color]').forEach((b) => b.addEventListener('click', () => { S.colorBy = b.dataset.color; redraw(); }));
+$('#lines').addEventListener('change', (e) => { S.lines = e.target.checked; redraw(); });
 
 /* ---------- search ---------- */
-$('#qForm').addEventListener('submit', (e) => {
+$('#qForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const text = $('#q').value.trim();
+  const text = $('#q').value.trim(), me = S;
   if (!text) return;
-  status(W ? 'Searching…' : 'Loading the model to search. The first time, this downloads about 135 MB.');
-  wh.download = (d) => status(`Downloading the model: ${mb(d.loaded)} of ${mb(d.total)} MB.`);
-  wh.qvec = (d) => { status(''); S.qvec = d.vec; S.qtext = text; runSearch(); };
-  wh.error = (d) => status('Search failed. ' + d.message);
-  worker().postMessage({ type: 'query', text });
+  status(W ? 'Searching…' : `Loading the model to search. If this browser does not have it yet, it downloads ${SIZE.text} MB.`);
+  onDownload = (d) => status(`Downloading the model: ${Math.round(d.loaded / 1e6)} of ${Math.round(d.total / 1e6)} MB.`);
+  try { const [v] = await ask(['text'], [{ medium: 'text', as: 'search', text }]); if (S !== me) return; status(''); S.qvec = v; S.qtext = text; S.qi = -1; runSearch(); }
+  catch (err) { if (err.message !== 'stopped') status('Search failed. ' + err.message); }
 });
 $('#th').addEventListener('input', () => { $('#thVal').textContent = $('#th').value; if (S.qvec) runSearch(); });
+// Each medium has its own list. The model scores a text against a text higher than against a photo of the same thing, so one ranking would bury the photos.
 function runSearch() {
-  const q = S.qvec;
-  S.hits = S.vecs.map((v, i) => ({ i, s: v.reduce((a, x, j) => a + x * q[j], 0) })).sort((a, b) => b.s - a.s).slice(0, +$('#th').value);
-  focusI = -1;
-  $('#resSum').textContent = `The ${plural(S.hits.length, 'text')} closest to “${clip(S.qtext, 40)}”, scoring from ${S.hits[0].s.toFixed(2)} down to ${S.hits.at(-1).s.toFixed(2)}.`;
-  put($('#results'), S.hits.map(({ i, s }) => h('li', {}, h('button', { type: 'button', class: 'hit', 'data-i': i, onclick: () => { flyTo(i); openDetail(i); } },
-    h('span', { class: 'hit-t', dir: 'auto' }, clip(S.items[i].text, 110)),
-    h('span', { class: 'hit-m' }, `${S.items[i].label} · cluster ${S.cl[i] + 1} · ${s.toFixed(3)}`)))));
+  const q = S.qvec, n = +$('#th').value, score = (i) => { let s = 0; for (let j = 0, a = i * DIM; j < DIM; j++) s += S.vecs[a + j] * q[j]; return s; };
+  const lists = S.media.map((m) => [m, S.items.map((x, i) => (x.medium === m && i !== S.qi ? { i, s: score(i) } : null)).filter(Boolean).sort((a, b) => b.s - a.s).slice(0, n)]).filter(([, l]) => l.length);
+  S.hits = lists.flatMap(([, l]) => l.map((x) => x.i)); S.focus = -1; S.group = -1;
+  $('#resSum').textContent = `Closest to “${clip(S.qtext, 40)}”${lists.length > 1 ? ', a list for each medium' : ''}.`;
+  put($('#results'), lists.flatMap(([m, l]) => [lists.length > 1 && h('li', { class: 'hit-h' }, `${WORD[m][1][0].toUpperCase()}${WORD[m][1].slice(1)}, ${l[0].s.toFixed(2)} to ${l.at(-1).s.toFixed(2)}`),
+    ...l.map(({ i, s }) => h('li', {}, hitButton(i, s.toFixed(3), () => { flyTo(i); openDetail(i); })))]).filter(Boolean));
   $('#resTools').hidden = false;
   redraw();
 }
+const groupName = (i) => (S.net.group[i] < 0 ? 'no group' : `group ${S.net.group[i] + 1}`);
+const hitButton = (i, num, go) => h('button', { type: 'button', class: 'hit' + (S.items[i].thumb ? ' pic' : ''), 'data-i': i, onclick: go }, S.items[i].thumb && h('img', { src: S.items[i].thumb, alt: '' }),
+  h('span', { class: 'hit-t', dir: 'auto' }, S.items[i].text ? clip(S.items[i].text, 110) : S.items[i].label), h('span', { class: 'hit-m' }, `${S.items[i].text ? S.items[i].label + ' · ' : ''}${groupName(i)} · ${num}`));
 // Arrow keys move between results.
 $('#results').addEventListener('keydown', (e) => {
   if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
@@ -533,18 +674,18 @@ $('#results').addEventListener('keydown', (e) => {
   e.preventDefault();
   bs[Math.max(0, Math.min(bs.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
 });
-$('#clearQ').addEventListener('click', () => { S.hits = S.qvec = null; focusI = -1; $('#q').value = ''; put($('#results')); $('#resSum').textContent = ''; $('#resTools').hidden = true; redraw(); });
-$('#selRes').addEventListener('click', () => { S.hits?.forEach((x) => S.sel.add(x.i)); $('#tagSec').open = true; redraw(); $('#tagInput').focus(); });
+$('#clearQ').addEventListener('click', () => { S.hits = S.qvec = null; S.focus = -1; $('#q').value = ''; put($('#results')); $('#resSum').textContent = ''; $('#resTools').hidden = true; redraw(); });
+$('#selRes').addEventListener('click', () => { S.hits?.forEach((i) => S.sel.add(i)); $('#tagSec').open = true; redraw(); $('#tagInput').focus(); });
 
 /* ---------- tags ---------- */
 $('#tagForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const t = $('#tagInput').value.trim();
   if (!t) return status('Type a tag name first.');
-  if (!S.sel.size) return status('Select some texts first.');
+  if (!S.sel.size) return status('Select some items first.');
   if (!S.tags.has(t)) S.tags.set(t, new Set());
   S.sel.forEach((i) => S.tags.get(t).add(i));
-  status(`Tagged ${plural(S.sel.size, 'text')} as ${t}.`);
+  status(`Tagged ${plural(S.sel.size, 'item')} as ${t}.`);
   redraw();
 });
 $('#untagBtn').addEventListener('click', () => {
@@ -552,69 +693,91 @@ $('#untagBtn').addEventListener('click', () => {
   if (!S.tags.has(t)) return status(t ? `There is no tag called ${t}.` : 'Type the tag to remove.');
   S.sel.forEach((i) => S.tags.get(t).delete(i));
   if (!S.tags.get(t).size) { S.tags.delete(t); S.tagOn.delete(t); }
-  status(`Removed ${t} from the selected texts.`);
+  status(`Removed ${t} from the selected items.`);
   redraw();
 });
 $('#clearSel').addEventListener('click', () => { S.sel.clear(); redraw(); });
 
 /* ---------- detail ---------- */
-let detailI = -1;
+let detailI = -1, playUrl = null;
+const isWeb = (u) => /^https?:\/\//i.test(u || '');
+const copiesOf = (x) => (x.also?.length ? `Appears ${fN(x.also.length + 1)} times: also as ${x.also.slice(0, 5).map((a) => a.label).join(', ')}${x.also.length > 5 ? ` and ${fN(x.also.length - 5)} more` : ''}.` : '');
+function endPlay() { put($('#dMedia')); if (playUrl) URL.revokeObjectURL(playUrl); playUrl = null; }
 function openDetail(i) {
-  detailI = i;
-  const it = S.items[i], tags = tagNames().filter((t) => S.tags.get(t).has(i));
+  detailI = i; endPlay();
+  const it = S.items[i], tags = tagNames().filter((t) => S.tags.get(t).has(i)), f = files.get(it.file), g = S.net.group[i];
   $('#dTitle').textContent = it.label;
-  $('#dMeta').textContent = `Cluster ${S.cl[i] + 1}${tags.length ? ' · tagged ' + tags.join(', ') : ''}`;
-  $('#dText').textContent = it.text;
-  const safe = /^https?:\/\//i.test(it.link);
-  put($('#dLink'), safe ? h('a', { href: it.link, target: '_blank', rel: 'noopener noreferrer' }, 'Open the original') : null);
+  $('#dMeta').textContent = [g < 0 ? 'In no group' : `Group ${g + 1}`, plural(S.near[i].length, 'link'), tags.length && 'tagged ' + tags.join(', ')].filter(Boolean).join(' · ');
+  if (f && !(it.medium === 'photo' && it.page) && it.medium !== 'text') {
+    playUrl = URL.createObjectURL(f);
+    const src = playUrl + (it.t0 != null ? `#t=${it.t0.toFixed(1)},${it.t1.toFixed(1)}` : ''); // the browser plays only this part
+    put($('#dMedia'), it.medium === 'photo' ? h('img', { src, alt: it.label }) : IS.video(f) && it.medium === 'video' ? h('video', { src, controls: true }) : h('audio', { src, controls: true }));
+  } else if (it.medium !== 'text') put($('#dMedia'), it.thumb && h('img', { src: it.thumb, alt: it.label }), it.t0 != null && h('p', { class: 'hint' }, `From ${clock(it.t0)} to ${clock(it.t1)}. Files are not kept in a saved map, so it cannot be played here.`));
+  $('#dText').textContent = it.text; $('#dText').hidden = !it.text;
+  $('#dAlso').textContent = copiesOf(it); $('#dAlso').hidden = !it.also?.length;
+  put($('#dLink'), isWeb(it.link) ? h('a', { href: it.link, target: '_blank', rel: 'noopener noreferrer' }, 'Open the original') : null);
+  put($('#dNear'), S.near[i].length ? [h('h4', {}, 'Linked to'), h('ol', { class: 'res' }, S.near[i].slice(0, 30).map((x) => h('li', {}, hitButton(x.i, `similarity ${x.s.toFixed(2)}, held ${pct(x.held, 1)}`, () => { flyTo(x.i); openDetail(x.i); $('#detail').scrollTop = 0; }))))] : h('p', { class: 'hint' }, 'Nothing else in the collection is closer to it than chance would put it.'));
   $('#dSelect').textContent = S.sel.has(i) ? 'Remove from the selection' : 'Select for tagging';
-  $('#detail').showModal();
+  if (!$('#detail').open) $('#detail').showModal();
 }
+$('#detail').addEventListener('close', endPlay);
 $('#dSelect').addEventListener('click', () => { S.sel.has(detailI) ? S.sel.delete(detailI) : S.sel.add(detailI); $('#detail').close(); redraw(); });
-$('#dSimilar').addEventListener('click', () => { S.qvec = S.vecs[detailI]; S.qtext = clip(S.items[detailI].text, 40); $('#q').value = ''; $('#detail').close(); runSearch(); });
+$('#dSimilar').addEventListener('click', () => { S.qvec = S.vecs.slice(detailI * DIM, (detailI + 1) * DIM); S.qtext = nameOf(detailI); S.qi = detailI; $('#q').value = ''; $('#detail').close(); runSearch(); });
 $('#detail').addEventListener('click', (e) => { if (e.target === $('#detail')) $('#detail').close(); });
 
 /* ---------- save and open ---------- */
+function download(parts, type, name) { const a = h('a', { href: URL.createObjectURL(new Blob(parts, { type })), download: S.name.replace(/\.[^.]+$/, '') + name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+const b64 = (X) => { const b = new Uint8Array(X.buffer, X.byteOffset, X.byteLength); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); };
 $('#saveBtn').addEventListener('click', () => {
-  const out = {
-    tool: 'embedscape', version: 3, model: MODEL, seed: SEED, name: S.name, kind: S.kind, col: S.col,
-    items: S.items, vecs: S.vecs.map((v) => v.map((x) => +x.toFixed(5))), xy: S.xy, cl: S.cl, ex: S.ex,
-    tags: Object.fromEntries([...S.tags].map(([t, s]) => [t, [...s]])),
-  };
-  const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(out)], { type: 'application/json' })), download: S.name.replace(/\.[^.]+$/, '') + '-map.json' });
-  a.click(); URL.revokeObjectURL(a.href);
-  status('Saved the map with ' + plural(S.items.length, 'text') + '.');
+  download([JSON.stringify({ tool: 'embedscape', version: 4, model: MODEL, revision: REVISION, dim: DIM, name: S.name, items: S.items, vecs: b64(S.vecs), net: S.net, lost: S.lost, tags: Object.fromEntries([...S.tags].map(([t, s]) => [t, [...s]])) })], 'application/json', '-map.json');
+  status('Saved the map with ' + plural(S.items.length, 'item') + '.');
 });
-// Every text with its cluster and tags. For a table the original columns come along too.
+const safe = (v) => { v = String(v ?? ''); return /^[=+\-@\t\r]/.test(v) && !/^-?\d+(\.\d+)?$/.test(v) ? "'" + v : v; }; // a leading = would run as a formula in a spreadsheet
+const csv = (rows) => ['\ufeff' + Papa.unparse(rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, safe(v)]))))];
 $('#csvBtn').addEventListener('click', () => {
-  const safe = (v) => { v = String(v ?? ''); return /^[=+\-@\t\r]/.test(v) && !/^-?\d+(\.\d+)?$/.test(v) ? "'" + v : v; }; // a leading = would run as a formula in a spreadsheet
-  const out = Papa.unparse(S.items.map((it, i) => Object.fromEntries(Object.entries({ Label: it.label, Text: it.text, Link: it.link || '', Cluster: S.cl[i] + 1, Tags: tagNames().filter((t) => S.tags.get(t).has(i)).join('; '), Example: S.ex.includes(i) ? 'yes' : '' }).map(([k, v]) => [k, safe(v)]))));
-  const a = h('a', { href: URL.createObjectURL(new Blob(['\ufeff' + out], { type: 'text/csv' })), download: S.name.replace(/\.[^.]+$/, '') + '-texts.csv' });
-  a.click(); URL.revokeObjectURL(a.href);
-  status(`Saved ${plural(S.items.length, 'text')} with their clusters and tags. Cluster numbers have no meaning of their own.`);
+  const { group, hold } = S.net;
+  download(csv(S.items.map((x, i) => ({ Item: i + 1, Medium: WORD[x.medium][0], Name: x.label, Text: x.text, File: x.file || '', Page: x.page || '', From: x.t0 != null ? clock(x.t0) : '', To: x.t1 != null ? clock(x.t1) : '', Link: x.link || '', Copies: (x.also?.length || 0) + 1,
+    Group: group[i] < 0 ? '' : group[i] + 1, 'Group held': group[i] < 0 ? '' : hold[group[i]].toFixed(2), Links: S.near[i].length, Tags: tagNames().filter((t) => S.tags.get(t).has(i)).join('; ') }))), 'text/csv', '-items.csv');
+  status(`Saved ${plural(S.items.length, 'item')} with their groups and tags.`);
 });
-// What the kit's "Save to case" button offers: the open text, or the selected ones, or the tagged ones, or the search results.
+$('#linksBtn').addEventListener('click', () => {
+  download(csv(S.net.links.map(([a, b, s], e) => ({ 'Item A': a + 1, 'Item B': b + 1, 'Name A': S.items[a].label, 'Name B': S.items[b].label, 'Medium A': WORD[S.items[a].medium][0], 'Medium B': WORD[S.items[b].medium][0], Similarity: s.toFixed(4), Held: S.net.held[e].toFixed(2) }))), 'text/csv', '-links.csv');
+  status(`Saved ${plural(S.net.links.length, 'link')}.`);
+});
+// What the kit's "Save to case" button offers: the open item, or the selected ones, or the tagged ones, or the search results.
 window.kitCase = {
   offer() {
-    if (!S?.items || !S.cl || $('#scr-work').hidden) return [];
+    if (!S?.net || $('#scr-work').hidden) return [];
     const open = $('#detail').open ? [detailI] : [], tagged = [...new Set([...S.tags.values()].flatMap((s) => [...s]))];
-    const l = open.length ? open : S.sel.size ? [...S.sel] : tagged.length ? tagged : (S.hits || []).map((x) => x.i);
+    const l = open.length ? open : S.sel.size ? [...S.sel] : tagged.length ? tagged : S.hits || [];
     return l.slice(0, 200).map((i) => {
-      const it = S.items[i], tags = tagNames().filter((t) => S.tags.get(t).has(i)), web = /^https?:\/\//i.test(it.link), pg = /page (\d+)/i.exec(it.label);
-      return { key: `embedscape:${S.name}:${web ? it.link : i}`, title: clip(it.text.replace(/\s+/g, ' ').trim(), 160), text: [it.text, tags.length && `Tagged: ${tags.join(', ')}.`, `From ${it.label} in ${S.name}, cluster ${S.cl[i] + 1}.`].filter(Boolean).join('\n'), kind: 'passage', link: web ? it.link : '', at: pg ? { page: +pg[1] } : null, source: web ? { url: it.link, name: it.label } : { name: S.name }, pick: open.length > 0 || S.sel.size > 0 || tagged.length > 0 };
+      const it = S.items[i], tags = tagNames().filter((t) => S.tags.get(t).has(i)), web = isWeb(it.link), f = files.get(it.file);
+      return { key: `embedscape:${S.name}:${web ? it.link : it.label}`, title: clip((it.text || it.label).replace(/\s+/g, ' ').trim(), 160),
+        text: [it.text, tags.length && `Tagged: ${tags.join(', ')}.`, `From ${it.label} in ${S.name}, ${groupName(i)}, ${plural(S.near[i].length, 'link')}.`, copiesOf(it)].filter(Boolean).join('\n'),
+        kind: it.medium === 'text' ? 'passage' : it.medium === 'photo' ? 'image' : 'moment', link: web ? it.link : '', at: it.t0 != null ? { t0: it.t0, t1: it.t1 } : it.page ? { page: +it.page } : null, thumb: it.thumb || null,
+        source: web ? { url: it.link, name: it.label } : f ? { file: f } : { name: it.file || S.name }, pick: open.length > 0 || S.sel.size > 0 || tagged.length > 0 };
     });
-  }
+  },
+  file: () => ($('#detail').open && files.get(S?.items?.[detailI]?.file)) || null,
 };
-async function loadSession(file) {
+async function loadMap(file) {
   const d = JSON.parse(await file.text());
-  if (d.tool !== 'embedscape' || !Array.isArray(d.items)) throw new Error('It is not a map saved from this tool. Older EmbedScape sessions used an image model and cannot be reopened; load the original spreadsheet again.');
-  if (d.model !== MODEL) throw new Error(`It was made with a different model (${d.model}), so searching it would give wrong results.`);
-  if (![d.vecs, d.xy, d.cl].every((a) => a?.length === d.items.length)) throw new Error('Parts of the file are missing or do not match.');
-  S = { name: d.name, kind: d.kind, col: { text: 'text', label: 'label', link: 'link' }, items: d.items, vecs: d.vecs, xy: d.xy, cl: d.cl, ex: d.ex, rows: d.items, fields: ['label', 'text', 'link'] };
-  S.tags = new Map(Object.entries(d.tags || {}).map(([t, ids]) => [t, new Set(ids)]));
-  initWork();
-  impMsg('');
-  openMap();
+  if (d.tool !== 'embedscape' || !Array.isArray(d.items)) throw new Error('It is not a map saved from this tool.');
+  if (d.version === 3) { // made with the earlier model: keep the texts and tags, and build it again
+    S = fresh(); files.clear(); S.name = d.name;
+    const tags = d.items.map(() => []); for (const [t, ids] of Object.entries(d.tags || {})) for (const i of ids) tags[i]?.push(t);
+    S.tables.push({ name: d.name, rows: d.items.map((x, i) => ({ ...x, [OLD_TAGS]: tags[i] })), fields: ['label', 'text', 'link'], col: { text: 'text', label: 'label', link: 'link' } });
+    note('This map was made with the earlier version. Its texts and tags are here; the map has to be built again with the new model.');
+    impMsg(''); return review();
+  }
+  if (d.model !== MODEL || d.revision !== REVISION || d.dim !== DIM) throw new Error('It was made with a different model, so searching it would give wrong results.');
+  const raw = Uint8Array.from(atob(d.vecs), (c) => c.charCodeAt(0)), n = d.items.length;
+  if (raw.length !== n * DIM * 4 || d.net?.xy?.length !== n || d.net?.group?.length !== n) throw new Error('Parts of the file are missing or do not match.');
+  for (const x of d.items) if (x.thumb && !/^data:image\/jpeg;base64,/.test(x.thumb)) x.thumb = ''; // nothing is fetched because a file says so
+  files.clear();
+  S = { ...fresh(), name: d.name, opened: true, items: d.items, vecs: new Float32Array(raw.buffer), net: d.net, lost: d.lost || [], tags: new Map(Object.entries(d.tags || {}).map(([t, ids]) => [t, new Set(ids)])) };
+  initWork(); impMsg('');
+  await openMap();
 }
 
 show('in');

@@ -62,11 +62,11 @@ const TOOLS = [
         read: [['verification', 'Digital Verification']]
     },
     {
-        id: 'embedscape', name: 'EmbedScape', stage: 'analyze', takes: ['text', 'posts'], url: './embedscape/',
-        summary: 'See a collection of texts as a map of meaning, and search it by what passages are about rather than the words they use.',
-        files: 'Your documents stay on your computer.', custody: true,
-        contacts: 'Hugging Face, once, for a text model; jsDelivr and SheetJS for the code libraries.',
-        download: '135 MB'
+        id: 'embedscape', name: 'EmbedScape', stage: 'analyze', takes: ['text', 'posts', 'photo', 'video', 'audio'], url: './embedscape/',
+        summary: 'Drop in a mix of posts, documents, photos, sound and video, and see which items are about the same thing, across languages and media.',
+        files: 'Your files stay on your computer.', custody: true,
+        contacts: 'Hugging Face, once, for the model; jsDelivr and SheetJS for the code libraries.',
+        download: '207 MB for text, up to 505 MB with photos and sound'
     },
     {
         id: 'jepajepa', name: 'Jepa! Jepa!', stage: 'analyze', takes: ['photo', 'video'], url: './jepajepa/',

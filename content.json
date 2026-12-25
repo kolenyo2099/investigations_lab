@@ -430,9 +430,9 @@
       "stage": "analyze",
       "kind": "browser",
       "name": "EmbedScape",
-      "summary": "See a collection of texts as a map of meaning, and search it by what passages are about rather than the words they use, across languages.",
+      "summary": "Drop in a mix of posts, documents, photos, sound and video, and see which items are about the same thing, across languages and media.",
       "launch": "embedscape/",
-      "needs": "Downloads a text model of about 135 MB the first time you open it.",
+      "needs": "Downloads a model the first time you build a map: 207 MB for text, up to 505 MB with photos and sound. Photos, sound and video are slow without a graphics card.",
       "image": "images/tools/embedscape.jpg"
     },
     {

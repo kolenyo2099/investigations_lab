@@ -1,39 +1,72 @@
 # EmbedScape
 
-EmbedScape places a collection of texts on a two-dimensional map so that texts about the same thing sit close together, and lets you search the collection by meaning. It is meant for triage: finding the groups in a few hundred or a few thousand posts, testimonies, headlines or document passages, and finding texts that say the same thing in other words or other languages. For images and video, use Jepa! Jepa! (`../jepajepa/`).
+EmbedScape takes a mixed pile of material (posts, documents, photos, recordings, video), links the items that are about the same thing, and draws the network. It works across languages and across media. Use it to find your way in a collection: which things belong together, what stands alone, and where a photo, a post and a recording meet. To search only pictures and video frame by frame, use Jepa! Jepa! (`../jepajepa/`).
 
 ## What it reads
 
-- **Spreadsheets:** CSV, TSV or Excel (`.xlsx`, `.xls`) with a header row and one text per row. Only the first sheet of an Excel file is read. The tool guesses the text column (the one with the longest text), a name column and a link column, and you can change them on the Check screen.
-- **Social media exports:** NDJSON from Zeeschuimer. For Twitter/X, TikTok and Instagram it picks out the post text, account, counts, hashtags and date.
-- **Documents:** plain text (`.txt`, `.md`) and PDF. Text files are split at blank lines (or at line breaks when there are none), PDFs page by page, and anything longer than about 1,200 characters is split again at sentence ends. Scanned PDFs have no text layer and are left out.
-- **Saved maps:** the `.json` file the tool saves, which reopens without embedding again. Sessions saved by the old CLIP version cannot be reopened.
+Drop files or a whole folder, of any mix. More files can be added on the Check screen.
 
-The Check screen shows how many rows were read, how many have no text (those are left off the map), texts long enough to be cut off, exact duplicates, and a rough language mix (writing system, plus a common-word vote for English, Spanish, French, Portuguese, German and Italian).
+| Material | What becomes a point |
+|---|---|
+| CSV, TSV, Excel (every sheet), Zeeschuimer NDJSON (Twitter/X, TikTok, Instagram) | each row with text; the text, name and link columns are guessed and can be changed |
+| Plain text, Markdown, PDF | each passage of up to about 1,200 characters |
+| Scanned PDF pages | each page, read as a picture |
+| Photos (JPEG, PNG, WebP, GIF, AVIF, BMP) | each photo |
+| Sound | every 30 seconds; parts with no sound at all are left out and named |
+| Video | every 20 seconds of picture (four frames), and every 30 seconds of its sound |
+
+Texts that repeat word for word, and identical photo files, become one point that lists its copies, so copies cannot pass for a group. The Check screen says what was read, what was left out and why.
 
 ## How it works
 
-1. Each text is embedded by [multilingual E5 small](https://huggingface.co/intfloat/multilingual-e5-small) (`Xenova/multilingual-e5-small`, pinned to commit `761b726`, MIT licence, 384 dimensions, about 100 languages), quantised to 8 bits and run on the CPU with transformers.js 4.3.2 in a web worker. Texts get the `query: ` prefix the model card recommends for clustering and similarity. The model reads 512 tokens, roughly the first 400 words; the rest of a longer text has no effect.
-2. k-means (k-means++ start, fixed seed) groups the vectors into clusters, numbered from largest to smallest. Each cluster shows the text nearest its centre as an example.
-3. UMAP (umap-js 1.4.0, 15 neighbours, fixed seed) lays the vectors out in two dimensions, and deck.gl 9.4.1 draws them.
-4. Search embeds the query the same way and ranks every text by cosine similarity. The closest N (20 by default) are listed and highlighted. "Find similar texts" in a text's detail window does the same with that text.
+1. **Vectors.** [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) (Google DeepMind, Apache 2.0; `onnx-community/embeddinggemma-2-ONNX` at commit `daa72c5`, 4-bit) turns every text, picture, sound clip and video part into 256 numbers in one shared space. Only the parts a collection needs are downloaded.
+2. **Form is taken out.** Such models put photos near photos and Arabic near Arabic, whatever they are about. EmbedScape subtracts from each vector the average of its medium, and for texts the average of its language (a rough guess from the writing system and common words).
+3. **Links.** Two items are linked when each is among the other's ten closest *of that medium*, and they are closer than pairs get by chance. Chance is measured, not assumed: the tool makes copies of the collection with the same spread but no structure, and takes the similarity at which those copies give at most a tenth as many links as the real collection. Each pair of media has its own limit. If the collection falls into separate parts, chance is measured within the parts.
+4. **Groups.** Communities (Louvain) are looked for 20 times, each time on a random 80% of the items. Links whose two ends stayed together in at least 80% of the reruns make the groups. The number of groups is never chosen, and items can be in none.
+5. **Drawing.** UMAP lays out the links, filled up with each item's closest neighbours. The page says what share of each item's closest neighbours the drawing keeps next to it. The lines are the evidence, the distances are not.
+6. **Search** ranks each medium separately, because a text always scores higher against a text than against a photo of the same thing.
 
-Tags are added to a selection (shift-click on the map, or "Select these matches" after a search), can colour the map and filter it, and are saved with the map.
+A medium with fewer than 10 items cannot be compared with chance. Its items are shown and can be searched, but get no links.
 
-## Privacy and network
+The method is in `graph.js`, with tests: `node --test tools/embedscape/tests/graph.test.mjs`.
 
-Files are read in the browser and never uploaded. The tool contacts jsDelivr for program code (PapaParse 5.4.1, umap-js 1.4.0, deck.gl 9.4.1, transformers.js 4.3.2, and pdf.js 6.2.108 when a PDF is opened), Hugging Face for the model (about 135 MB, once, then cached by the browser), and cdn.sheetjs.com for SheetJS 0.20.3 when an Excel file is opened. A saved map contains the full texts, so handle it like the source material.
+## What was tested
+
+Quality was measured with the same model files outside the browser, on public data with known answers: photos with captions in English, Arabic and Spanish ([XM3600](https://huggingface.co/datasets/floschne/xm3600)), speech with its transcript ([SIB-Fleurs](https://huggingface.co/datasets/WueNLP/sib-fleurs)) and news sentences sorted by topic ([SIB-200](https://huggingface.co/datasets/Davlan/sib200)). These are small samples, and the settings were chosen on them, so expect somewhat worse on other material.
+
+| Test | Result |
+|---|---|
+| Collections without structure (56 made-up sets for separate parts; tests of links and groups) | no separate parts, no links, no groups |
+| Photo and its caption, in a mix of 340 items | linked in 100 of 120 cases; in 10 of 120 without step 2 |
+| Speech and its written sentence, same mix | linked in 126 of 154 |
+| Speech and text in the browser itself (12 short recordings, 36 texts) | 17 links, all correct |
+| All links across media, same mix | 226 of 292 join an exact pair; others join, for example, a photo and the caption of a similar one |
+| News in five languages, no translations | 86 to 88% of links join the same topic; 39 to 41% without step 2, when nearly all links stayed within one language |
+| The bundled sample (208 sentences, 4 topics, 4 languages) | 8 groups, each on one topic and in all four languages |
 
 ## Limits
 
-- UMAP keeps near neighbours together but distances between clusters mean little, and k-means will always find the number of clusters you ask for. Treat a cluster as something to read, not as a finding.
-- Texts in the same language as a search tend to score slightly higher than translations of the same idea, and the result list always fills up, even when nothing in the collection is about the search. Compare scores within one search, not across searches.
-- Tested in Chrome with a synthetic set of 208 short sentences in English, Spanish, French and Arabic on four topics (`sample-multilingual.csv`): with six clusters, every cluster held a single topic with all four languages mixed in, and with four clusters elections and football merged. Embedding ran at about 40 short texts per second after the model loaded. It has not been tested on large collections. Embedding, k-means and UMAP all slow down as the collection grows, and UMAP runs on the page itself, so expect the page to feel slow while a map of many thousands of texts is laid out.
+- **A link is a similarity, not a finding.** It does not mean that two items share a source, or that one is about the other. Up to about one link in ten may be chance, by the tool's own count.
+- **Missing links prove nothing.** In a very varied collection most items stay without links. In the five-language news test, 24 links came out of 204 sentences.
+- **A graphics card matters.** Photos, sound and video use it through WebGPU (recent Chrome or Edge). Without one, on a slow test machine, a short text took about a quarter of a second, a photo about 10 seconds and a video part more than a minute. Without a graphics card pictures are also read more coarsely. Speed on a real graphics card has not been measured; that path was only checked with a software stand-in.
+- Speech is compared by what the model hears, without a transcript. For the words themselves use HRC Transcribe, and add the transcript here.
+- Every item is compared with every other. That took about 10 seconds for 4,000 items and grows with the square of the number.
+- The language guess is rough. Small languages count with the other texts, so their items may still cluster by language.
+
+## Privacy and network
+
+Files are read in the browser and never uploaded. The tool contacts jsDelivr for program code (PapaParse 5.4.1, deck.gl 9.4.1, transformers.js 4.3.2, pdf.js 6.2.108 when a PDF is opened, mp4box 0.5.2 for the sound of MP4 files), cdn.sheetjs.com for SheetJS 0.20.3 when an Excel file is opened, and Hugging Face for the model: 207 MB for text, 109 MB more for photos or video, 189 MB more for sound, once. Without a graphics card, two small files that describe the model's wiring come from `sjenit/embeddinggemma-2-ONNX-wasm` at commit `ab555af`, because browsers cannot run two of the original operations on the processor. The weights are the original ones.
+
+A saved map holds the full texts and small copies of the pictures, but not the files, so sound and video cannot be played from it. Handle it like the source material.
+
+## Older maps
+
+A map saved with the earlier, text-only version opens with its texts and tags, and has to be built again: vectors from two models cannot be compared.
 
 ## Files
 
-`index.html` (three screens), `app.js` (reading, checks, clustering, map, search, tags, save), `worker.js` (the model), `style.css` (layout specific to this tool; everything else comes from `../shared/toolkit.css`), `sample-multilingual.csv` (the sample).
+`index.html` (three screens), `app.js` (reading, checks, map, search, tags, saving), `worker.js` and `model.js` (the model), `graph.js` (the method), `network.js` (runs the method and the drawing off the page), `style.css`, `sample-multilingual.csv`. Sound is decoded with `../transcribe/audio-extractor.js`, and UMAP is in `../jepajepa/vendor/`.
 
 ## With the rest of the kit
 
-The texts can be downloaded as a spreadsheet with their clusters and tags. The open, selected or tagged texts, or the search results, can be saved to the kit's [case file](../case/README.md).
+The items and the links download as spreadsheets. The open, selected or tagged items, or the search results, can be saved to the kit's [case file](../case/README.md), with their time or page.
