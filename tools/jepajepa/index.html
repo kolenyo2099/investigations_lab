@@ -13,53 +13,87 @@
 .prog p{margin:0;font-size:13.5px;color:var(--ink-2)}
 .opts{margin-top:18px;display:flex;flex-wrap:wrap;gap:14px 24px}
 .opts input[type=number]{width:90px}
-.side-sec{border-top:1px solid var(--line);padding-block:12px;display:grid;gap:8px}
-.side-sec:first-of-type{border-top:0}
-.side-sec h3{margin:0;font-size:13.5px;font-weight:700}
-.side-stat{font-size:14px;color:var(--ink-2);margin:0}
-.side-stat b{font-size:22px;font-weight:700;font-stretch:80%;color:var(--ink)}
-.side-acts{display:flex;flex-wrap:wrap;gap:6px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px;padding:0 14px 14px}
-.tile{position:relative;display:grid;gap:3px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--surface);cursor:pointer;text-align:left;overflow:hidden;min-width:0}
-.tile:hover{border-color:var(--line-2)}
-.tile .im{position:relative;aspect-ratio:1;background:var(--surface-2)}
-.tile img{width:100%;height:100%;object-fit:cover;display:block}
-.tile .cap{padding:2px 7px 6px;font-size:12px;line-height:1.3;color:var(--ink-2);min-width:0}
-.tile .cap span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tile .sc{font:12px var(--mono);color:var(--muted)}
-.tile .det{font-size:12px}
-.tile .det.yes{color:var(--good);font-weight:600}
-.tile .det.no{color:var(--muted)}
-.bx{position:absolute;border:2px solid var(--accent);border-radius:2px;pointer-events:none}
-.groups{display:grid;gap:2px;padding:0 10px 12px}
-.grp{border-top:1px solid var(--line);padding:10px 4px}
-.grp-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
-.grp-h strong{font-size:14px}
-.strip{display:flex;flex-wrap:wrap;gap:6px}
-.strip button{width:64px;height:64px;padding:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;cursor:pointer;background:var(--surface-2)}
-.strip img{width:100%;height:100%;object-fit:cover;display:block}
-.mapbox{position:relative;height:clamp(320px,56vh,640px);border-top:1px solid var(--line);overflow:hidden;background:var(--surface-2);border-radius:0 0 10px 10px}
-.mapbox canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
-.maptip{position:absolute;pointer-events:none;padding:4px 8px;border-radius:6px;border:1px solid var(--line-2);background:var(--surface);font-size:12px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.qbox{display:flex;gap:14px;align-items:center;padding:0 14px 14px;flex-wrap:wrap}
-.qbox img{width:120px;height:120px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
-.drop.sm{margin:0 14px 14px;padding:22px 16px}
-.qrow{display:flex;gap:8px;padding:0 14px 14px;flex-wrap:wrap}
-.qrow input{flex:1;min-width:220px;height:36px;font-size:14px}
-.qrow .btn{height:36px}
-.vid{border-top:1px solid var(--line);padding:10px 14px}
-.vid h4{margin:0 0 8px;font-size:14px;overflow-wrap:anywhere}
-.vid .grid{padding:0}
-dialog{border:1px solid var(--line-2);border-radius:12px;padding:0;background:var(--surface);color:var(--ink);width:min(980px,calc(100vw - 32px));max-height:calc(100vh - 32px)}
-dialog::backdrop{background:rgba(8,17,31,.55)}
-.dlg{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;padding:16px}
-.dlg .view{position:relative;align-self:start;justify-self:center;width:fit-content;max-width:100%;background:var(--surface-2);border-radius:8px;overflow:hidden}
-.dlg .view img{display:block;max-width:100%;max-height:70vh}
-.dlg dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;font-size:13.5px}
-.dlg dt{color:var(--muted)}.dlg dd{margin:0;overflow-wrap:anywhere}
-.dlg-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
-.dlg-x{position:absolute;right:10px;top:10px}
-@media (max-width:860px){.imp,.rev{grid-template-columns:minmax(0,1fr)}.exp{grid-template-columns:minmax(0,1fr)}#side{border-right:0;border-bottom:1px solid var(--line)}.dlg{grid-template-columns:minmax(0,1fr)}body{overflow:auto}.bar{overflow-x:auto}.brand span,.hdr-ds{display:none}}
+.dl{margin:10px 0 0;font-size:13.5px;color:var(--ink-2);max-width:64ch}
+#saved{display:grid}#saved:empty{display:none}
+.peek{display:flex;gap:4px}.peek img{width:52px;height:52px;object-fit:cover;border-radius:2px}
+/* work screen: search on top, then the pictures */
+.work{height:100%;display:flex;flex-direction:column;min-height:0}
+#sform{flex:none;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 16px 10px}
+#sform input[type=search]{flex:1 1 280px;height:44px;font-size:16px;padding:0 12px}
+#sform .btn{height:44px;padding:0 18px;font-size:14.5px}
+#first-text{flex-basis:100%}
+body.dragging #scr-work:not([hidden]) #sform{position:relative;z-index:5001;background:var(--surface);outline:2px dashed var(--record);outline-offset:-4px}
+.tools{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:0 16px 10px;border-bottom:1px solid var(--line)}
+.tools label{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2)}
+.tools .chk{align-self:center}
+#src{max-width:22ch}
+.stepper{display:inline-flex;align-items:center}
+.stepper .btn{width:30px;height:30px;padding:0;font-size:16px}.stepper input{width:46px;text-align:center;border-inline:0;border-radius:0;-moz-appearance:textfield}.stepper input::-webkit-inner-spin-button{display:none}
+#menu{position:relative;margin-left:auto}#menu summary{list-style:none}#menu summary::-webkit-details-marker{display:none}
+.menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:290px;padding:12px;display:grid;gap:8px;background:var(--surface);border:1px solid var(--line-2);border-radius:3px}
+.menu .btn{justify-content:flex-start}
+.status{flex:none;margin:0;padding:8px 16px;border-bottom:1px solid var(--line);font-size:13.5px;display:grid;gap:6px}
+.status .track{height:4px;background:var(--surface-2)}.status .track i{display:block;height:100%;width:0;background:var(--pri);transition:width .2s}
+#main{flex:1;min-height:0;--tile:170px;padding:14px 16px 32px}
+#cl-head{max-width:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--tile),calc(50% - 6px)),1fr));gap:14px 12px}
+.tile{position:relative;min-width:0}
+.tile .im{position:relative;display:block;width:100%;aspect-ratio:4/3;padding:0;border:0;border-radius:3px;background:var(--surface-2);cursor:pointer;overflow:hidden}
+.tile .im img{width:100%;height:100%;object-fit:cover;display:block}
+.tile .im::after{content:"";position:absolute;inset:0;border:1px solid rgba(15,23,32,.16);border-radius:3px;pointer-events:none}
+.tile .im:hover{outline:2px solid var(--ink);outline-offset:1px}
+.tile.stack::before{content:"";position:absolute;inset:-4px 5px auto;height:8px;border:1px solid var(--line-2);border-bottom:0;border-radius:3px 3px 0 0}
+.tile.stack .im{box-shadow:0 0 0 1px var(--line-2)}
+.tm,.ct{position:absolute;bottom:6px;padding:1px 6px;border-radius:2px;background:rgba(15,23,32,.82);color:#fff;font-size:12px;font-variant-numeric:tabular-nums}
+.tm{left:6px}.ct{right:6px}
+.star{display:grid;place-items:center;padding:0;border:1px solid var(--line-2);border-radius:3px;background:var(--surface);color:var(--ink-2);cursor:pointer}
+.star path{fill:none}.star[aria-pressed=true]{background:var(--marker);border-color:var(--ink);color:var(--ink)}.star[aria-pressed=true] path{fill:currentColor}
+.tile .star{position:absolute;right:6px;top:6px;width:30px;height:30px;opacity:0}
+.tile:hover .star,.tile:focus-within .star,.tile .star[aria-pressed=true]{opacity:1}
+@media (hover:none){.tile .star{opacity:1}}
+.cap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;padding-top:5px;font-size:13px;line-height:1.35}
+.cap .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2)}
+.cap .sc{color:var(--muted);font-variant-numeric:tabular-nums}
+.cap .det,.cap .nt{grid-column:1/-1}.cap .det.yes{color:var(--good);font-weight:600}.cap .det.no{color:var(--muted)}.cap .nt{font-weight:600;overflow-wrap:anywhere}
+.grp{margin-top:18px}.grp header{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}.grp h3{margin:0;font-size:16px;overflow-wrap:anywhere}
+.more-p{margin:22px 0 0;text-align:center}
+.sh{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 16px;margin-bottom:16px}
+.sh>img{width:72px;height:72px;object-fit:cover;border-radius:3px;align-self:flex-start}
+.sh-t{flex:1 1 380px;min-width:0}.sh h2{margin:0 0 2px;font-size:22px;line-height:1.2;overflow-wrap:anywhere}.sh .hint{max-width:72ch}.sh .lnk{display:inline;min-height:0}
+#main .note{margin:0 0 16px}
+#p-map:not([hidden]){flex:1;min-height:340px;display:flex;flex-direction:column;gap:10px}
+.mapbox{position:relative;flex:1;border:1px solid var(--line);border-radius:3px;overflow:hidden;background:var(--surface-2)}
+.mapbox #map{position:absolute;inset:0;width:100%;height:100%;background:none;cursor:grab;touch-action:none}
+.mapctl{position:absolute;right:10px;bottom:10px;display:flex;gap:6px}.mapctl .btn{min-width:32px}
+.maptip{position:absolute;pointer-events:none;width:220px;padding:6px;border:1px solid var(--line-2);border-radius:3px;background:var(--surface);font-size:13px;display:grid;gap:4px;overflow-wrap:anywhere}.maptip img{width:100%;max-height:150px;object-fit:contain;background:var(--surface-2)}
+/* viewer */
+#dlg{border:0;border-radius:3px;padding:0;background:var(--surface);color:var(--ink);width:min(1400px,calc(100vw - 32px));height:min(900px,calc(100dvh - 32px));max-width:none;max-height:none;overflow:hidden}
+#dlg::backdrop{background:rgba(15,23,32,.72)}
+.dlg{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100%}
+.stage:focus{outline:0;box-shadow:none}
+.stage{position:relative;display:grid;place-items:center;background:#0f1720;min-height:0;padding:14px 62px;container-type:size}
+.view{position:relative;line-height:0}.view img{max-width:100cqw;max-height:100cqh;display:block}
+#dlg-vid{max-width:100%;max-height:100cqh}
+.bx{position:absolute;border:2px solid #ffe26a;box-shadow:0 0 0 1px #0f1720;pointer-events:none}
+.nav{position:absolute;top:50%;translate:0 -50%;width:42px;height:64px;border:0;border-radius:3px;background:rgba(255,255,255,.14);color:#fff;font-size:26px;line-height:1;cursor:pointer}.nav:hover{background:rgba(255,255,255,.28)}.nav:disabled{opacity:.25;cursor:default}
+#dlg-prev{left:10px}#dlg-next{right:10px}
+.info{overflow:auto;padding:14px 16px 18px;display:flex;flex-direction:column;gap:14px}
+.info-h{display:flex;align-items:center;justify-content:space-between}
+.info h2{margin:0;font-size:19px;line-height:1.25;overflow-wrap:anywhere}
+.info dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:13.5px}.info dt{color:var(--muted)}.info dd{margin:0;overflow-wrap:anywhere}
+.info h3{margin:0 0 6px;font-size:13.5px}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.star.lbl{display:inline-flex;gap:6px;height:32px;padding:0 12px;font-weight:600;font-size:13px}
+.star.lbl .on,.star.lbl[aria-pressed=true] .off{display:none}.star.lbl[aria-pressed=true] .on{display:inline}
+#dlg-note{width:100%;font:14px/1.45 var(--sans);border:1px solid var(--line-2);border-radius:3px;padding:6px 8px;resize:vertical;color:var(--ink);background:var(--surface)}
+.strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.strip button{position:relative;aspect-ratio:4/3;padding:0;border:0;border-radius:2px;overflow:hidden;cursor:pointer;background:var(--surface-2)}.strip img{width:100%;height:100%;object-fit:cover;display:block}
+.strip span{position:absolute;left:3px;bottom:3px;padding:0 4px;border-radius:2px;background:rgba(15,23,32,.82);color:#fff;font-size:11.5px}
+.strip button:hover,.strip [aria-current]{outline:2px solid var(--ink);outline-offset:1px}.strip [aria-current]{outline-color:var(--accent)}
+@media (max-width:860px){.imp,.rev{grid-template-columns:minmax(0,1fr)}.hdr-ds,.brand span{display:none}
+  .dlg{grid-template-columns:minmax(0,1fr);grid-template-rows:46% minmax(0,1fr)}.stage{padding:8px 0}#dlg{width:100vw;height:100dvh;border-radius:0;margin:0}
+  .tools{gap:8px 12px}#views{max-width:100%;overflow-x:auto}.f-size{display:none!important}
+  .work{height:auto;min-height:100%}#main{overflow:visible}#p-map:not([hidden]){min-height:70dvh}#sform input[type=search]{flex-basis:100%}#sform .btn{flex:1;height:40px;padding:0 10px}#k-wrap .t{display:none}}
 </style>
 </head>
 <body>
@@ -70,12 +104,6 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
       <b>Investigations Lab</b><span>Image and video search</span>
     </button>
     <div class="hdr-ds"><span class="ds-name" id="hdr-count"></span></div>
-    <div class="seg" id="views" role="tablist" aria-label="Ways to look at the collection" hidden>
-      <button type="button" data-view="clusters" role="tab">Groups</button>
-      <button type="button" data-view="image" role="tab">Search by image</button>
-      <button type="button" data-view="text" role="tab">Search by description</button>
-      <button type="button" data-view="list" role="tab">Shortlist<span id="list-n"></span></button>
-    </div>
     <div class="sp"></div>
     <button class="btn" type="button" id="hdr-add" hidden>Add files</button>
   </header>
@@ -85,7 +113,7 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
     <div class="imp">
       <div>
         <h1>Search a pile of <em>images</em> and video</h1>
-        <p class="lede">Add a folder of photos or videos and this tool sorts them into groups that look alike, finds every picture or video frame that resembles one you give it, and finds frames that match a description you type, such as "a white truck on a dirt road". Your files are read in this browser and never uploaded; the collection is saved in this browser's own storage. To do this it downloads the SigLIP 2 image model (about 95 MB) from Hugging Face and the ONNX runtime (about 27 MB) from the jsDelivr CDN the first time, and keeps them in the browser's cache after that. Searching by description downloads a further 318 MB text model, and the optional object detector about 360 MB, only when you first use them.</p>
+        <p class="lede">Add photos, videos or a whole folder. The tool puts pictures that look alike together, and finds the ones that match a picture you give it or words you type, such as “a white truck on a dirt road”. Your files are read in this browser and never uploaded.</p>
         <div class="drop" id="drop">
           <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="5" y="7" width="24" height="20" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 23l7-7 5 5 4-4 8 8" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="22" cy="13" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
           <strong>Drop images, videos or a folder here</strong>
@@ -102,6 +130,11 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
           <p id="prog-text"></p>
         </div>
         <p id="imp-msg" class="imp-msg" role="alert" hidden></p>
+        <details class="fmt-d">
+          <summary>What gets downloaded, and what is kept</summary>
+          <p class="dl">The first time, the page downloads an image model (SigLIP 2, about 95 MB) from Hugging Face and the code that runs it (about 27 MB) from jsDelivr. Searching with words downloads another 318 MB, and the optional object detector 205 to 361 MB, only when you first use them. The browser keeps copies.</p>
+          <p class="dl">The collection is saved in this browser's own storage until you delete it. It holds a copy of each image and sampled frame, but not your videos.</p>
+        </details>
         <details class="fmt-d">
           <summary>How video is read</summary>
           <div class="opts">
@@ -130,96 +163,66 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
 
   <!-- 3. Work -->
   <section class="screen" id="scr-work" hidden>
-    <div class="exp">
-      <aside id="side" aria-label="Options">
-        <div class="side-sec">
-          <p class="side-stat" id="side-stat"></p>
+    <div class="work">
+      <form id="sform" role="search">
+        <label class="sr" for="tq">Describe what you are looking for</label>
+        <input type="search" id="tq" placeholder="Describe what you are looking for: a white truck on a dirt road" autocomplete="off">
+        <button class="btn pri" type="submit" id="s-go">Search</button>
+        <button class="btn" type="button" id="qpick" title="Or paste a picture, or drop one on this bar">Search with a picture</button>
+        <input type="file" id="qfile" accept="image/*" hidden>
+        <p class="hint" id="first-text">Searching with words downloads a 318 MB text model the first time. Searching with a picture works right away.</p>
+      </form>
+      <div class="tools">
+        <div class="seg" id="views" role="group" aria-label="Ways to look at the collection">
+          <button type="button" data-view="search" id="v-search" hidden>Results</button>
+          <button type="button" data-view="clusters">Groups</button>
+          <button type="button" data-view="all">All pictures</button>
+          <button type="button" data-view="map">Map</button>
+          <button type="button" data-view="list">Shortlist<span id="list-n"></span></button>
         </div>
-        <div class="side-sec" data-for="clusters">
-          <h3>Groups</h3>
-          <label class="fld"><span>Number of groups</span><input type="number" id="k" min="2" max="60" step="1"></label>
-          <p class="hint">Fewer groups merge more loosely related pictures. The number is a choice, not something the model finds.</p>
-          <div class="side-acts"><button class="btn sm" type="button" id="regroup">Regroup</button></div>
-        </div>
-        <div class="side-sec" data-for="image text">
-          <h3>Results</h3>
-          <label class="fld"><span>How many to show</span>
-            <select id="n-res"><option value="24">24</option><option value="48" selected>48</option><option value="96">96</option><option value="0">All, ranked</option></select></label>
-          <label class="chk" style="align-self:flex-start"><input type="checkbox" id="by-video"> List results by video, with times</label>
-          <p class="hint">Shows every matching frame of each video in time order, so you can see where in a video something appears.</p>
-        </div>
-        <details class="side-sec fsec">
-          <summary class="fsec-h">Collection file and storage</summary>
-          <div class="side-acts">
-            <button class="btn sm" type="button" id="export">Download the collection</button>
-            <button class="btn sm" type="button" id="export-map">Download the groups as a page</button>
-            <button class="btn sm" type="button" id="clear">Delete the collection</button>
-          </div>
-          <p class="hint">The collection file holds thumbnails and the model's numbers for each picture, not your full-size originals. Deleting removes everything this tool saved in this browser.</p>
-        </details>
-      </aside>
+        <span data-for="clusters map" id="k-wrap"><label><span class="t">Number of groups</span> <span class="stepper"><button class="btn" type="button" id="k-less" aria-label="Fewer groups">−</button><input type="number" id="k" min="2" max="60" step="1" aria-label="Number of groups"><button class="btn" type="button" id="k-more" aria-label="More groups">+</button></span></label></span>
+        <span data-for="clusters all map search"><label id="src-f">Show <select id="src"></select></label></span>
+        <label class="chk" data-for="clusters all map search" title="Frames that follow one another in a video and look nearly the same are shown as one picture"><input type="checkbox" id="stacked" checked> Stack repeated frames</label>
+        <label class="f-size" data-for="clusters all list search">Size <input type="range" id="size" min="110" max="340" step="10" value="170"></label>
+        <details id="menu"><summary class="btn">Collection</summary><div class="menu">
+          <button class="btn" type="button" id="export">Download the collection</button>
+          <button class="btn" type="button" id="export-map">Download the groups as a page</button>
+          <p class="hint">The collection file opens on another computer. It holds thumbnails and your notes, not full-size pictures.</p>
+          <button class="btn" type="button" id="clear">Delete the collection</button>
+        </div></details>
+      </div>
+      <div class="status" id="work-status" role="status" aria-live="polite" hidden><span id="ws-text"></span><div class="track"><i id="ws-fill"></i></div></div>
+      <p class="status" id="notice" role="alert" hidden></p>
       <main id="main">
-        <p class="hint" id="work-status" role="status" aria-live="polite" hidden></p>
-
-        <div data-view-panel="clusters">
-          <p class="headline" id="cl-head" role="status" aria-live="polite"></p>
-          <p class="note">A group is made of pictures the model sees as visually alike, such as the same scene, camera angle, colours or layout. It is not a finding, and it says nothing about who or what is shown. Pictures of the same thing can land in different groups, and unrelated pictures can share one. Treat groups as a way to skim, then look at the pictures yourself.</p>
-          <section class="card" style="margin-top:14px">
-            <header class="card-h"><div><h3>Similarity map</h3><p class="sub" id="map-sub">Pictures placed close together look alike to the model. Drag to move, pinch or hold Ctrl while scrolling to zoom, and click a picture to open it.</p></div>
-              <div class="ctl"><button class="btn sm" type="button" id="map-reset">Fit to view</button></div></header>
-            <div class="mapbox"><canvas id="map" aria-label="Similarity map of the collection. The groups listed below hold the same pictures."></canvas><div class="maptip" id="maptip" hidden></div></div>
-          </section>
-          <section class="card" style="margin-top:14px">
-            <header class="card-h"><div><h3>Groups</h3><p class="sub">Largest first. Open a picture to see it full size or to search for others like it.</p></div></header>
-            <div class="groups" id="groups"></div>
-          </section>
+        <div data-view-panel="clusters"><p class="hint" id="cl-head" role="status"></p><div id="groups"></div></div>
+        <div data-view-panel="all" hidden><div id="res-all"></div></div>
+        <div data-view-panel="map" id="p-map" hidden>
+          <p class="hint" id="map-note"></p>
+          <div class="mapbox"><canvas id="map" aria-label="Map of the collection by likeness. The Groups view holds the same pictures."></canvas><div class="maptip" id="maptip" hidden></div><div class="mapctl"><button class="btn" type="button" id="map-in" aria-label="Zoom in">+</button><button class="btn" type="button" id="map-out" aria-label="Zoom out">−</button><button class="btn" type="button" id="map-reset">Fit</button></div></div>
         </div>
-
-        <div data-view-panel="image" hidden>
-          <section class="card">
-            <header class="card-h"><div><h3>Search by image</h3><p class="sub">Give an example picture and the tool ranks every item in the collection by how much it looks like it.</p></div></header>
-            <div class="drop sm" id="qdrop">
-              <strong>Drop an image here, or paste one</strong>
-              <button class="btn pri" type="button" id="qpick">Choose an image</button>
-              <input type="file" id="qfile" accept="image/*" hidden>
-            </div>
-            <div class="qbox" id="qbox" hidden><img id="qimg" alt="The example picture you searched with"><div><p class="hint" id="qmeta"></p><button class="lnk" type="button" id="qclear">Use a different image</button></div></div>
-          </section>
-          <div id="res-image"></div>
-        </div>
-
         <div data-view-panel="list" hidden><div id="res-list"></div></div>
-        <div data-view-panel="text" hidden>
-          <section class="card">
-            <header class="card-h"><div><h3>Search by description</h3><p class="sub">Describe what you are looking for and the tool ranks every picture and video frame by how well it fits.</p></div></header>
-            <form class="qrow" id="tform">
-              <label class="sr" for="tq">Description</label>
-              <input type="search" id="tq" placeholder="a white truck on a dirt road" autocomplete="off">
-              <button class="btn pri" type="submit" id="tgo">Search</button>
-            </form>
-            <p class="hint" style="padding:0 14px 14px">Short, concrete descriptions of what is visible work best. The model reads many languages, though it is strongest in English. It cannot read small text or tell people apart.</p>
-          </section>
-          <div id="res-text"></div>
-        </div>
+        <div data-view-panel="search" hidden><div id="res-search"></div></div>
       </main>
     </div>
   </section>
 </div>
 
 <dialog id="dlg" aria-labelledby="dlg-t">
-  <button class="btn ghost dlg-x" type="button" id="dlg-x" aria-label="Close">Close</button>
   <div class="dlg">
-    <div class="view" id="dlg-view"><img id="dlg-img" alt=""></div>
-    <div>
-      <h2 id="dlg-t" style="margin:0 0 12px;font-size:20px;font-stretch:80%;overflow-wrap:anywhere;padding-right:60px"></h2>
+    <div class="stage" id="stage" tabindex="-1">
+      <div class="view" id="dlg-view"><img id="dlg-img" alt=""></div><video id="dlg-vid" controls playsinline hidden></video>
+      <button class="nav" type="button" id="dlg-prev" aria-label="Previous picture" title="Previous (left arrow)">‹</button><button class="nav" type="button" id="dlg-next" aria-label="Next picture" title="Next (right arrow)">›</button>
+    </div>
+    <div class="info">
+      <div class="info-h"><span class="hint" id="dlg-pos"></span><button class="btn sm" type="button" id="dlg-x">Close</button></div>
+      <h2 id="dlg-t"></h2>
+      <div class="acts"><button class="star lbl" type="button" id="dlg-keep"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M10 2.2l2.4 5 5.4.7-4 3.8 1 5.4L10 14.5l-4.8 2.6 1-5.4-4-3.8 5.4-.7z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><span class="off">Keep</span><span class="on">Kept</span></button><button class="btn" type="button" data-kit-save>Save to case</button><button class="btn" type="button" id="dlg-watch" hidden>Watch from here</button></div>
+      <label class="fld"><span>Your note</span><textarea id="dlg-note" rows="2" maxlength="600"></textarea></label>
       <dl id="dlg-dl"></dl>
-      <label class="chk" style="margin-top:12px"><input type="checkbox" id="dlg-pick"> Keep on my shortlist</label>
-      <label class="fld" style="margin-top:8px"><span>Your note</span><textarea id="dlg-note" rows="3" maxlength="600" style="font:14px/1.45 var(--sans);border:1px solid var(--line-2);border-radius:3px;padding:6px 8px;width:100%"></textarea></label>
-      <div class="dlg-acts">
-        <button class="btn" type="button" data-kit-save>Save to case</button>
-        <button class="btn pri" type="button" id="dlg-sim">Find pictures like this</button>
-        <button class="btn" type="button" id="dlg-del">Remove from the collection</button>
-      </div>
+      <p class="hint" id="dlg-nov" hidden>To watch this moment, add the video again. It is not read a second time.</p>
+      <section id="dlg-same"><h3>Around this moment</h3><div class="strip" id="dlg-same-l"></div></section>
+      <section id="dlg-near"><h3>Most like it elsewhere</h3><div class="strip" id="dlg-near-l"></div><p style="margin:8px 0 0"><button class="btn" type="button" id="dlg-sim">Find all pictures like this</button></p></section>
+      <p style="margin:auto 0 0"><button class="lnk" type="button" id="dlg-del">Remove from the collection</button></p>
     </div>
   </div>
 </dialog>

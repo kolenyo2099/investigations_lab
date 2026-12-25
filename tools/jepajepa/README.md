@@ -1,10 +1,15 @@
 # Image and video search
 
-A browser tool for investigators who need to sort and search a large pile of photos and video. You add images, videos or a whole folder. The tool keeps them as one collection, and you can look at it three ways:
+A browser tool for investigators who need to sort and search a large pile of photos and video. You add images, videos or a whole folder, and the tool keeps them as one collection.
 
-- **Groups.** Look-alike pictures are grouped together and laid out on a similarity map, so you can skim a few thousand items quickly.
-- **Search by image.** Give an example picture, or pick one from the collection, and every item is ranked by how much it looks like it.
-- **Search by description.** Type what you are looking for, for example "a white truck on a dirt road", and every picture and video frame is ranked by how well it fits. You can list the results by video, with times, and ask an object detector to check the top results and draw boxes.
+- **Search** from the bar at the top, with words ("a white truck on a dirt road") or with a picture you choose, paste or drop on the bar. Every picture and video frame is ranked by how well it fits. Results can be listed by video in time order, and an object detector can check the top ones and draw boxes.
+- **Groups** puts look-alike pictures together, one row per group, so you can skim a few thousand quickly.
+- **All pictures** shows everything in the order it was added, and **Map** lays the collection out by likeness.
+- **Shortlist** holds the pictures you starred or wrote a note on.
+
+Frames that follow one another in a video and look nearly the same (0.93 or more on the model's scale) are stacked as one picture, with a count. Nothing is hidden: the viewer steps through every frame, and stacking can be switched off.
+
+Opening a picture shows the frames around that moment and the most similar pictures from elsewhere. The arrow keys move through the current view and K keeps a picture. A moment can be watched in its video while the file is open in this visit; add the video again after that, and it is not read a second time.
 
 Files are read in the browser and never uploaded. The collection is saved in the browser's private storage (OPFS) and can be downloaded as a `.jjcollection` file and opened on another computer.
 
@@ -31,7 +36,7 @@ SigLIP 2 replaced CLIP ViT-B/32 because it is markedly better at matching descri
 ## How it works
 
 - `index.html` holds the markup and the tool's own layout CSS; colours, type and components come from `../shared/toolkit.css`.
-- `app.js` reads files, runs the model with [transformers.js](https://github.com/huggingface/transformers.js) 4.3.2 (loaded from jsDelivr at that exact version), stores the collection and draws the three views. It uses WebGPU when the browser has it and the processor otherwise.
+- `app.js` reads files, runs the model with [transformers.js](https://github.com/huggingface/transformers.js) 4.3.2 (loaded from jsDelivr at that exact version), stores the collection and draws the views. It uses WebGPU when the browser has it and the processor otherwise.
 - `worker.js` groups the collection (spherical k-means with a fixed seed) and lays out the map with [UMAP](https://github.com/PAIR-code/umap-js) 1.4.0 (vendored), off the main thread. The same collection gives the same groups and map every time.
 - Each picture becomes a 768-number vector, stored as 8-bit integers. Searches compare the query with every item in the collection; there is no approximate index, so nothing is skipped.
 - Videos are sampled at a fixed interval (one frame a second by default, at most 600 frames per video; change it under "How video is read"). Each sampled frame becomes its own item with its time.
@@ -50,7 +55,7 @@ It needs a recent Chrome, Edge, Firefox or Safari. WebGPU makes adding files sev
 ## Known limits
 
 - Adding files runs on the page's main thread, so the page can feel slow while a large folder is read, especially without WebGPU.
-- The map lays out at most 4,000 evenly spaced items; the group lists always include every item.
+- The map lays out at most 4,000 evenly spaced items; the other views include every item. Pictures on it are pushed apart and spread to fill the space, so distances are rough.
 - Removing an item does not shrink the thumbnail file until the collection is deleted.
 - Collections made by the earlier version (CLIP or I-JEPA) cannot be searched with the new model. The tool offers to remove them; the files have to be added again.
 
