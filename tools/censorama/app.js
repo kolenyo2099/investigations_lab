@@ -798,7 +798,7 @@ async function loadModel(key) {
   while (busy) await sleep(20);
   old?.release?.().catch(() => {});
   try {
-    const s = await ort.InferenceSession.create(m.url, { executionProviders: ["webgpu", "webgl", "wasm"] });
+    const s = await ort.InferenceSession.create(m.url, { executionProviders: ["webgpu", "wasm"] });
     if (modelKey !== key) { s.release?.(); return; }
     s.inputSize = getInputSizeFromSession(s, 640);
     s.family = m.family;

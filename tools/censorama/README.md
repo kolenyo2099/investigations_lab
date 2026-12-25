@@ -26,7 +26,7 @@ The YOLO weights are AGPL-3.0, so a site that serves them should publish its sou
 ## Files
 
 - `index.html`, `styles.css`, `app.js`: the app, with the shared look from `../shared/toolkit.css`.
-- `ort.all.min.mjs` and `wasm/ort-wasm-simd-threaded.jsep.{mjs,wasm}`: onnxruntime-web 1.23.2 (MIT), the only runtime files the app loads. It tries WebGPU, then WebGL, then WebAssembly.
+- `ort.all.min.mjs` and `wasm/ort-wasm-simd-threaded.jsep.{mjs,wasm}`: onnxruntime-web 1.23.2 (MIT), the only runtime files the app loads. It tries WebGPU, then WebAssembly. WebGL is left out because it cannot report the model's input size, which the app needs.
 - `yolo11n-seg.onnx`, `yolo11s-seg.onnx`: model weights.
 
 ## Running it

@@ -12,6 +12,7 @@
     geolocator: [4, VER], autobolt: [4, null], kiln: [4, VER], skyline: [4, VER], 'ch-ch-changes': [4, VER],
     embedscape: [5, null], jepajepa: [5, null], videologue: [5, null], 'b-rag': [5, null], transcriber: [5, null],
     translate: [5, null], surfer: [5, null], events: [5, null],
+    ocr: [5, null], case: [0, ['archiving', 'Archiving Basics']],
     censorama: [6, ['threat-modeling', 'Psycho-Social Threat Modeling']], hrcshare: [6, null]
   };
   const me = document.currentScript;
@@ -47,7 +48,7 @@
   const num = document.createElement('b');
   num.textContent = n;
   num.style.cssText = 'color:#c8102e;font-weight:700';
-  const stage = part('Stage ', num, ` of 6, ${STAGES[n - 1]}`);
+  const stage = n ? part('Stage ', num, ` of 6, ${STAGES[n - 1]}`) : part('Used at every stage');
   stage.style.color = '#0f1720';
   stage.style.fontWeight = '600';
   const kids = [stage];
@@ -74,4 +75,12 @@
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', place);
   else place();
+
+  // The case file, shared by every tool: case-core.js stores it, case-bar.js puts its controls in this strip.
+  const load = (file) => new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = new URL(file, me.src).href; s.onload = res; s.onerror = rej;
+    document.head.append(s);
+  });
+  if (location.protocol !== 'file:' && window.top === window) load('case-core.js').then(() => load('case-bar.js')).catch(() => console.warn('The case controls did not load.'));
 })();
