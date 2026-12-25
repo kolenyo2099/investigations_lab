@@ -35,3 +35,7 @@ Google dates pages from its own index, so window edges are approximate; check th
 ## Storage compatibility
 
 Projects and the ledger live in the IndexedDB database `query-forge-search-ledger`, the same one the old `query-forge-v4.html` used, so existing projects and entries load unchanged. Work in progress is saved under `qf-session`; a session left by the old v5 page (`qf-session-v5`) is picked up once.
+
+## With the rest of the kit
+
+Each search in the ledger can be saved to the kit's [case file](../case/README.md) with its notes. *Found nothing* seals a note that a search was read through without result, which is part of the record too.

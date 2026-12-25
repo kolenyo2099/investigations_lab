@@ -89,3 +89,7 @@ It needs a recent Chrome, Edge, Firefox or Safari and has been tested in Chromiu
 - Collection files are now version 2. This version also opens version 1 files, but older copies of the tool cannot open the new ones.
 - `*.onnx` and `*.tflite` are in the repository's `.gitignore`. `models/yunet/onnx/model.onnx` and `exported_model 2/war-c2yrn_detector.tflite` are needed, so add them with `git add -f`.
 - These older files are kept but not used: `weapon_detector.tflite`, `exported_model copy/`, `models/yolo26/`, `models/rf-detr-seg/`, and the `float_ckpt` and `metadata.json` files in `exported_model 2/`.
+
+## With the rest of the kit
+
+The open entry, the ticked ones or everything in view can be saved to the kit's [case file](../case/README.md), with the picture, the time in the video and the subject's name.

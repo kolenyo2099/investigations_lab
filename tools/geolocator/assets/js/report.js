@@ -37,6 +37,26 @@
 
   const degrees = (latlng) => `${latlng.lat.toFixed(6)}, ${latlng.lng.toFixed(6)}`;
 
+  /* ----- What can be saved to the case: the camera position, the matched features, the view ----- */
+
+  window.kitCase = {
+    offer() {
+      const photos = imageLayers.filter((layer) => !/protractor/i.test(layer.name));
+      const source = photos.length ? { name: photos[0].name } : null;
+      const placed = pins().filter((pin) => pin.latlng);
+      const camera = placed.find((pin) => pin.label.toUpperCase() === 'C');
+      const spot = (latlng) => { const w = latlng.wrap(); return { lat: +w.lat.toFixed(6), lng: +w.lng.toFixed(6) }; };
+      const features = placed.filter((pin) => pin !== camera);
+      const text = [report.conclusion || report.claim, report.confidence && `Confidence in the report: ${report.confidence}.`, features.length && `${features.length} matched ${features.length === 1 ? 'feature' : 'features'} marked.`].filter(Boolean).join(' ');
+      const name = photos.length ? `Where ${photos[0].name} was taken` : 'Place on the map';
+      return [
+        camera && { key: `geolocator:camera:${photos[0]?.name || ''}`, title: name, text, kind: 'place', place: spot(camera.latlng), source },
+        { title: camera ? 'Centre of the map as shown' : name, text: camera ? '' : [text, 'The place is the centre of the map as it was shown.'].filter(Boolean).join(' '), kind: 'place', place: spot(map.getCenter()), source, pick: !camera },
+        ...features.map((pin) => ({ title: `Matched feature ${pin.label}`, text: [report.features[pin.label]?.name, report.features[pin.label]?.text, pin.photos.length && `Also marked in ${pin.photos.join(', ')}.`].filter((part) => typeof part === 'string' && part).join(' '), kind: 'place', place: spot(pin.latlng), source, pick: false }))
+      ].filter(Boolean);
+    }
+  };
+
   /* ----- Match pins, read from both drawing panels ----- */
 
   function pins() {

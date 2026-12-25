@@ -3367,6 +3367,14 @@ function ledgerNotesFor(entry) {
     .map(a => a.note);
 }
 
+// What the kit's "Save to case" button offers: the searches in this project, newest first, with what was noted about them.
+window.kitCase = {
+  offer: () => [...visibleLedgerEntries()].reverse().filter(entry => entry.query && ['saved', 'performed'].includes(entry.event)).slice(0, 100).map((entry, i) => ({
+    key: `queryforge:${entry.id}`, title: `Search: ${entry.query}`.slice(0, 200), kind: 'search', link: googleSearchUrl(entry.query), pick: i === 0,
+    text: [entry.event === 'performed' ? `Opened on ${new Date(entry.createdAt).toISOString().slice(0, 16).replace('T', ' ')} UTC.` : 'Saved, not yet run.', ledgerEntryMeta(entry), entry.note, ...ledgerNotesFor(entry), `Sealed in the search ledger as entry ${entry.chainIndex}, ${entry.hash.slice(0, 16)}.`].filter(Boolean).join(' ')
+  }))
+};
+
 function renderLedger() {
   $('ledgerCount').textContent = String(ledgerMeaningfulCount());
   const list = $('ledgerList');
@@ -3420,7 +3428,7 @@ function renderLedger() {
         annotate.disabled = true;
         const editor = el('div', 'ledger-note-editor');
         const input = el('input', 'ledger-note-input');
-        input.type = 'text'; input.maxLength = 500; input.placeholder = 'Why this search matters…';
+        input.type = 'text'; input.maxLength = 500; input.placeholder = 'What it found, or why it matters…';
         input.setAttribute('aria-label', 'Ledger note');
         const save = el('button', 'btn sm', 'Seal note');
         const cancel = el('button', 'btn sm', 'cancel');
@@ -3462,7 +3470,11 @@ function renderLedger() {
       const currentProject = assignments.get(entry.id);
       projects.filter(p => !p.archived && p.id !== currentProject).forEach(p => move.add(new Option(p.name, p.id)));
       move.onchange = () => { if (move.value) { move.disabled = true; void moveLedgerEntry(entry, move.value).then(ok => { if (!ok) { move.disabled = false; setLedgerStatus($('projectMessage').textContent, 'bad'); } }); } };
-      actions.append(rerun, annotate, move, remove);
+      // A search that finds nothing is part of the record too.
+      const nothing = el('button', 'btn sm', 'Found nothing');
+      nothing.title = 'Seal a note that this search found nothing relevant';
+      nothing.addEventListener('click', () => { nothing.disabled = true; void recordLedgerEvent('annotation', '', { projectId: projectAssignments().get(entry.id), note: 'Looked through the results and found nothing relevant.', details: { targetId: entry.id, targetHash: entry.hash } }); });
+      actions.append(rerun, annotate, nothing, move, remove);
       row.appendChild(actions);
     }
     list.appendChild(row);

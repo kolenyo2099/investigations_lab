@@ -25,6 +25,14 @@ Then open http://localhost:8765. Any static host works too, GitHub Pages include
 
 The Chrome extensions and desktop apps (Sidekick, Canary, Save to Sheets, HRC Archiver) live in their own repositories. The page links to them.
 
+## The case file
+
+`tools/case/` and `tools/shared/` tie the tools together. A strip at the top of every tool has a *Save to case* button; what is saved goes into one record, encrypted with a passphrase and kept in the browser, and comes back as a list of findings, sources, a timeline, a map and a write-up. Every finding arrives as a lead and becomes *checked* only when a person writes down how. `tools/case/README.md` explains what the encryption does and does not protect against.
+
+A tool takes part by setting `window.kitCase`; the comment at the top of `tools/shared/case-bar.js` has the details. The tests are in `tools/shared/tests/`.
+
+The case lives in the browser's storage for the site's web address, so anything else served from the same address could reach it while it is open. For real casework, serve the kit from an address of its own.
+
 ## Adding something
 
 Add an entry to `content.json` and reload the page. Nothing else needs to change.
@@ -43,6 +51,7 @@ The browser tools run their machine-learning models on your own device. The file
 
 - **Jepa! Jepa!** loads SigLIP 2 base (about 95 MB, plus about 320 MB for search by description).
 - **Censorama** bundles YOLO11n and YOLO11s; its YOLO26 and RF-DETR options load from Hugging Face, pinned by commit.
+- **Text Reader** loads Tesseract (about 4 MB) and one file per language (1 to 13 MB) from jsDelivr.
 - **AutoBolt**, **Translate**, **Transcribe**, **B-RAG**, **EmbedScape** and **Schuim Surfer** fetch their models from Hugging Face.
 
 ## A note on the tools

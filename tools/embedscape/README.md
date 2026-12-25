@@ -33,3 +33,7 @@ Files are read in the browser and never uploaded. The tool contacts jsDelivr for
 ## Files
 
 `index.html` (three screens), `app.js` (reading, checks, clustering, map, search, tags, save), `worker.js` (the model), `style.css` (layout specific to this tool; everything else comes from `../shared/toolkit.css`), `sample-multilingual.csv` (the sample).
+
+## With the rest of the kit
+
+The texts can be downloaded as a spreadsheet with their clusters and tags. The open, selected or tagged texts, or the search results, can be saved to the kit's [case file](../case/README.md).

@@ -32,3 +32,7 @@ The YOLO weights are AGPL-3.0, so a site that serves them should publish its sou
 ## Running it
 
 Serve the repository root with any static server, for example `python3 -m http.server 8000`, and open `/censorama/`. There is no build step.
+
+## With the rest of the kit
+
+While watching you can write notes on moments, so that nobody has to watch them again. They are kept until the tab closes, download as a spreadsheet, and can be saved to the kit's [case file](../case/README.md). No picture is saved with them.

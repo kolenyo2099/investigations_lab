@@ -14,6 +14,14 @@ const TOOLS = [
         read: [['searching', 'Searching for Data'], ['sweep', 'Doing a Systematic Sweep Search']]
     },
     {
+        id: 'case', name: 'Case file', stage: 'preserve', url: './case/',
+        summary: 'Keep what every tool finds in one encrypted record: the sources with their fingerprints, who checked what and how, a timeline, a map and a write-up that traces each claim to its source.',
+        files: 'The case is encrypted with your passphrase and kept in this browser. Export it to keep a copy; a forgotten passphrase cannot be recovered.', custody: true,
+        contacts: 'Nothing, unless you ask for a background map, which shows OpenStreetMap the area you view.',
+        download: 'None',
+        read: [['archiving', 'Archiving Basics']]
+    },
+    {
         id: 'geolocator', name: 'Geolocator', stage: 'verify', url: './geolocator/',
         summary: 'Check where and when a photo or video was taken by overlaying it on maps, satellite imagery, street-level photos and sun angles.',
         files: 'Your image stays on your computer; projects are saved as a file you keep.', custody: true,
@@ -72,6 +80,13 @@ const TOOLS = [
         files: 'Your videos stay on your computer.', custody: true,
         contacts: 'Hugging Face for the models, with a further one of about 360 MB if you ask it to find something you describe; jsDelivr for the code that runs them.',
         download: '150 MB'
+    },
+    {
+        id: 'ocr', name: 'Text Reader', stage: 'analyze', url: './ocr/',
+        summary: 'Turn scans, signs and screenshots into text you can correct beside the picture, then translate or search. It reads print, not handwriting, and can misread names and numbers.',
+        files: 'Your images stay on your computer.', custody: true,
+        contacts: 'jsDelivr for the reader and one file for each language.',
+        download: '4 MB + 1 to 13 MB per language'
     },
     {
         id: 'brag', name: 'B-RAG', stage: 'analyze', url: './b-rag/',

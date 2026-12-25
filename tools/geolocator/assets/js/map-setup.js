@@ -210,10 +210,55 @@ function showHashLead() {
   if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
   if (hashLeadMarker) map.removeLayer(hashLeadMarker);
   map.setView([lat, lng], 14);
-  hashLeadMarker = L.marker([lat, lng], { icon: LeafletIconAssets.createIcon('violet'), title: 'Lead from AutoBolt' })
+  hashLeadMarker = L.marker([lat, lng], { icon: LeafletIconAssets.createIcon('violet'), title: 'Lead from another tool' })
     .addTo(map)
-    .bindPopup('Lead from AutoBolt')
+    .bindPopup('Lead from another tool')
     .openPopup();
 }
 window.addEventListener('hashchange', showHashLead);
 showHashLead();
+
+// Every place saved in the open case, so candidates can be compared here. Off until asked for.
+const casePlaces = { layer: L.layerGroup(), on: false, control: null };
+function drawCasePlaces() {
+  const list = window.KitCase?.current ? KitCase.all('finding').filter((finding) => finding.place) : [];
+  casePlaces.layer.clearLayers();
+  if (!list.length) {
+    casePlaces.control?.remove();
+    casePlaces.control = null;
+    return;
+  }
+  if (!casePlaces.control) {
+    casePlaces.control = L.control({ position: 'bottomleft' });
+    casePlaces.control.onAdd = () => {
+      const button = L.DomUtil.create('button', 'btn sm');
+      button.type = 'button';
+      L.DomEvent.disableClickPropagation(button);
+      button.addEventListener('click', () => {
+        casePlaces.on = !casePlaces.on;
+        drawCasePlaces();
+        if (casePlaces.on) map.fitBounds(L.latLngBounds(casePlaces.points).pad(0.3), { maxZoom: 15 });
+      });
+      return button;
+    };
+    casePlaces.control.addTo(map);
+  }
+  casePlaces.points = list.map((finding) => [finding.place.lat, finding.place.lng]);
+  const button = casePlaces.control.getContainer();
+  button.textContent = casePlaces.on ? 'Hide the case’s places' : `Show the case’s places (${list.length})`;
+  button.setAttribute('aria-pressed', String(casePlaces.on));
+  if (!casePlaces.on) return void casePlaces.layer.remove();
+  const colours = { checked: '#0a7b5e', lead: '#d97a00', dismissed: '#98a2a9' };
+  const words = { checked: 'Checked', lead: 'Lead, not checked', dismissed: 'Ruled out' };
+  list.forEach((finding) => {
+    const popup = document.createElement('div');
+    const title = document.createElement('b');
+    title.textContent = `F${finding.n} ${finding.title}`;
+    const status = document.createElement('p');
+    status.textContent = [words[finding.status], finding.how].filter(Boolean).join('. ');
+    popup.append(title, status);
+    L.circleMarker([finding.place.lat, finding.place.lng], { radius: 8, color: '#0f1720', weight: 1.5, fillColor: colours[finding.status], fillOpacity: 0.9 }).bindPopup(popup).addTo(casePlaces.layer);
+  });
+  casePlaces.layer.addTo(map);
+}
+window.addEventListener('kit-case', drawCasePlaces);

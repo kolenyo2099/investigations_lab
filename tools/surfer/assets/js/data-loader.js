@@ -5,6 +5,7 @@
  * and IndexedDB checkpoint persistence.
  */
 
+import { verdictsToJSON } from './verdicts.js';
 import { rawData, filteredData, graphData, communities, cibDetection, networkMetrics, filteredIndices, vizManager, coordinationGraph } from './state.js';
 import { embeddingsCache } from './performance-utils.js';
 import { extractUrlsFromText } from './cib-algorithms.js';
@@ -546,6 +547,7 @@ export function buildProjectParts(uiState) {
   parts.push('},"analysis":' + JSON.stringify(analysis) + ',');
   parts.push('"embeddings":');
   appendEmbeddingsInSlices(parts);
+  parts.push(',"verdicts":' + JSON.stringify(verdictsToJSON()));
   parts.push(',"uiState":' + JSON.stringify(uiState));
   parts.push('}');
 

@@ -70,6 +70,7 @@ import { TimelineView } from './timeline-view.js';
 import { generateCoordinatedCluster, buildDetectionReportCard, DETECTOR_LABELS } from './synthetic-injection.js';
 import { toast, confirmDialog } from './notifications.js';
 import { embeddingsMatchModel } from './embedding-codec.js';
+import { setVerdicts, setDataFile, markVerdictsSaved } from './verdicts.js';
 // The Graph renderer lives in visualization.js, which imports the vendored
 // cosmos.gl bundle (assets/js/vendor/) — no runtime CDN fetch.
 
@@ -717,6 +718,7 @@ async function handleNDJSONUpload(file) {
     perfMonitor.end('fileLoad');
     if (!posts.length) throw new Error('No posts were found in this file.');
     setRawData(posts);
+    setVerdicts([]); setDataFile(file);
     setColumnarDataIndex(index);
     setFilteredIndices(null);
     platformIndicator.textContent = platformSummary(platformCounts);
@@ -1297,6 +1299,7 @@ async function saveProject() {
       const compressedStream = jsonBlob.stream().pipeThrough(new CompressionStream('gzip'));
       blob = await new Response(compressedStream).blob();
       filename = `schuimsurfer-project-${timestamp}.json.gz`;
+      markVerdictsSaved();
     }
 
     loadingText.textContent = 'Creating download...';
@@ -1435,6 +1438,7 @@ async function loadProject(file) {
     // Restore data
     loadingText.textContent = 'Restoring dataset...';
     setRawData(projectData.data.rawData);
+    setVerdicts(projectData.verdicts);
     setFilteredData(projectData.data.filteredData);
     setFilteredIndices(
       projectData.data.filteredIndices

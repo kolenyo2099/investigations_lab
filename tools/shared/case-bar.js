@@ -3,10 +3,12 @@
 //
 // A tool takes part by setting window.kitCase (all parts optional):
 //   offer()          -> drafts to save, or a promise of them. A draft: { key, title, text, kind, at:{t0,t1}|{page},
-//                       place:{lat,lng}, when, link, thumb, made:{by}, data, source:{file|url|name}, pick:false }
+//                       place:{lat,lng}, when, link, thumb, made:{by}, data, source:{file|url|sha256|name}, concerns:[name], pick:false }
 //                       key makes a second save update the first; pick:false leaves it unticked.
 //   file()           -> the File that is open, so it can be sent to another tool or kept in the case
 //   receive(file)    -> take a file sent from another tool, when setting the tool's file input is not enough
+//   Inside a tool's own dialog, a button with data-kit-save opens the save dialog on top of it.
+//   window gets a "kit-case" event whenever the case opens, changes or locks.
 // The dialog lives in a shadow root and its style in a constructed sheet, so no tool's CSS or CSP gets in the way.
 (() => {
   const K = window.KitCase; if (!K?.supported) return;
@@ -52,6 +54,8 @@
   const strip = () => { const s = document.querySelector('.kit-context'); if (s && box.parentNode !== s) s.append(box); return s; };
   const refresh = async () => { known = (await K.list().catch(() => [])).length; draw(); };
   K.on(refresh); K.ready.then(refresh);
+  K.on(() => dispatchEvent(new Event('kit-case'))); K.ready.then(() => dispatchEvent(new Event('kit-case')));
+  document.addEventListener('click', (e) => { if (e.target.closest?.('[data-kit-save]')) openSave(); });
   if (!strip()) { const mo = new MutationObserver(() => { if (strip()) mo.disconnect(); }); mo.observe(document.documentElement, { childList: true, subtree: true }); }
 
   // ---------------------------------------------------------------- dialog
@@ -122,7 +126,9 @@ button.lnk{border:0;background:none;padding:0;height:24px;color:#1747a6;text-dec
         const got = new Map(), part = (p) => { msg.textContent = `Working out the file's SHA-256, ${Math.round(p * 100)}%.`; };
         const find = async (s) => { if (src.value) return src.value; if (!s) return null; const k = s.file || s.url || s.sha256 || s.name; if (!got.has(k)) got.set(k, (await K.source(s, part)).id); return got.get(k); };
         for (const d of chosen) d.sourceId = await find(d.source);
-        const res = chosen.length && await K.findings(chosen.map(({ sourceId, pick, ...d }) => ({ ...d, tool: d.tool || me, source: sourceId })), { subjects: ids, note: noteEl.value.trim(), who: who() });
+        const named = new Map(K.all('subject').map(s => [s.name.toLowerCase(), s.id]));
+        for (const d of chosen) if (d.concerns) { d.subjects = []; for (const n of d.concerns) { const k = n.toLowerCase(); if (!named.has(k)) named.set(k, (await K.add('subject', { name: n, kind: 'Something else', about: '' })).id); d.subjects.push(named.get(k)); } }
+        const res = chosen.length && await K.findings(chosen.map(({ sourceId, pick, concerns, ...d }) => ({ ...d, tool: d.tool || me, source: sourceId })), { subjects: ids, note: noteEl.value.trim(), who: who() });
         if (kept?.checked) { const s = src.value || (await K.source({ file }, part)).id; await K.keep(s, file, p => { msg.textContent = `Keeping an encrypted copy, ${Math.round(p * 100)}%.`; }); }
         dlg.close();
         say(!res ? 'The file is in the case.' : [res.added && `${plural(res.added, 'finding')} saved as ${res.added === 1 ? 'a lead' : 'leads'}`, res.updated && `${res.updated} already there, updated`].filter(Boolean).join('; ') + '.');

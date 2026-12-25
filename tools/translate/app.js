@@ -118,9 +118,9 @@ async function readFile(file) {
     const r = isPdf ? await extractPdf(file) : { text: await extractDocx(file) };
     status('');
     if (!r.text) return impError(isPdf
-      ? `${file.name} has no text layer, which usually means it is a scan. This tool cannot read images of text; run it through OCR first.`
+      ? `${file.name} has no text layer, which usually means it is a scan. This tool cannot read images of text; run it through the Text Reader first.`
       : `${file.name} contains no text.`);
-    useText(r.text, file.name, { pages: r.pages, kind: isPdf ? 'PDF' : 'Word document' });
+    useText(r.text, file.name, { pages: r.pages, kind: isPdf ? 'PDF' : 'Word document', file });
   } catch (err) {
     console.error(err); status('');
     impError(`${file.name} could not be read: ${err.message}`);
@@ -301,7 +301,8 @@ function translate() {
 }
 function done(msg) {
   busy = false;
-  $('#outputText').value = $('#outputText').value.trim();
+  machine = $('#outputText').value = $('#outputText').value.trim();
+  $('#spk').checked = false; $('#spkWho').hidden = true; $('#spkNote').value = '';
   $('#progFill').style.width = '100%';
   $('#progText').textContent = msg;
   status('');
@@ -316,6 +317,45 @@ $('#copyBtn').addEventListener('click', async () => {
   catch { status('Copying was blocked by the browser; select the text and copy it by hand.'); }
 });
 $('#inputText').addEventListener('input', renderWork);
+
+/* ─── A person's part: corrections, a speaker's check, names and terms ─── */
+let machine = ''; // the translation as the model wrote it
+const edited = () => !!machine && $('#outputText').value.trim() !== machine;
+const checkedBy = () => $('#spk').checked ? $('#spkNote').value.trim() || 'someone who speaks the language' : '';
+const terms = () => $('#gloss').value.split('\n').map(l => l.split('=').map(x => x.trim())).filter(([a, b]) => a && b);
+function renderTerms() {
+  const src = $('#inputText').value.toLowerCase(), out = $('#outputText').value.toLowerCase(), n = $('#glossNote');
+  const miss = out && !busy ? terms().filter(([a, b]) => src.includes(a.toLowerCase()) && !out.includes(b.toLowerCase())) : [];
+  n.hidden = !miss.length;
+  n.textContent = miss.length ? `The source has ${miss.map(([a, b]) => `“${a}”, but the translation does not have “${b}”`).join('; ')}.` : '';
+}
+$('#outputText').addEventListener('input', () => { $('#spk').checked = false; $('#spkWho').hidden = true; renderWork(); });
+$('#spk').addEventListener('change', e => { $('#spkWho').hidden = !e.target.checked; if (e.target.checked) $('#spkNote').focus(); });
+// The list is kept in the open case, encrypted, or else only until the tab closes.
+let glossT = 0, glossCase = null;
+$('#gloss').addEventListener('input', () => { renderTerms(); clearTimeout(glossT); glossT = setTimeout(() => { if (window.KitCase?.current) KitCase.edit('meta', m => { m.glossary = $('#gloss').value; }); }, 600); });
+addEventListener('kit-case', () => {
+  const id = KitCase.current?.id || null;
+  if (id && id !== glossCase && !$('#gloss').value) $('#gloss').value = KitCase.meta().glossary || '';
+  glossCase = id; $('#glossKept').textContent = id ? 'Kept in the open case.' : 'Open a case to keep this list; without one it is gone when you close the tab.';
+  renderTerms();
+});
+const verdict = () => [edited() ? 'Corrected by a person.' : 'As the model wrote it.', checkedBy() ? `Checked by ${checkedBy()}.` : 'Not checked by a speaker of the language.'].join(' ');
+$('#pairBtn').addEventListener('click', () => {
+  const a = $('#inputText').value.split(/\n+/).filter(x => x.trim()), b = $('#outputText').value.split(/\n+/).filter(x => x.trim()), same = a.length === b.length;
+  const rows = same ? a.map((x, i) => [x, b[i]]) : [[$('#inputText').value, $('#outputText').value]];
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Translation of ${esc(doc?.name || 'text')}</title><style>body{font:15px/1.55 system-ui,sans-serif;margin:24px;color:#0f1720}table{border-collapse:collapse;width:100%}td,th{width:50%;text-align:start;vertical-align:top;padding:8px 12px;border-top:1px solid #cdd3db;white-space:pre-wrap}</style></head><body><h1>${esc(doc?.name || 'Translation')}</h1><p>${esc(langName(model, srcSel.value))} to ${esc(langName(model, tgtSel.value))}, by ${esc(MODELS[model].label)}, ${new Date().toISOString().slice(0, 10)}. ${esc(verdict())}</p>${same ? '' : '<p>The two texts have a different number of paragraphs, so they are shown whole. A paragraph may be missing or split.</p>'}<table><tr><th>Source</th><th>Translation</th></tr>${rows.map(([x, y]) => `<tr><td dir="auto">${esc(x)}</td><td dir="auto">${esc(y)}</td></tr>`).join('')}</table></body></html>`;
+  const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([html], { type: 'text/html' })); l.download = 'translation.html'; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 5000);
+});
+// What the kit's "Save to case" button offers, and how it takes a text or file from another tool.
+window.kitCase = {
+  offer() {
+    const out = $('#outputText').value.trim(), src = $('#inputText').value.trim(); if (!out || busy) return [];
+    return [{ title: `Translation: “${out.replace(/\s+/g, ' ')}”`.slice(0, 200), text: `${out}\n\nOriginal (${langName(model, srcSel.value)}):\n${src}\n\n${verdict()}`, kind: 'translation', source: doc?.file ? { file: doc.file } : null, made: { by: `Translator (${MODELS[model].label})` } }];
+  },
+  file: () => doc?.file || null,
+  async receive(f) { if (/\.txt$/i.test(f.name)) return useText(await f.text(), f.name); const dt = new DataTransfer(); dt.items.add(f); $('#file').files = dt.files; $('#file').dispatchEvent(new Event('change', { bubbles: true })); }
+};
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && doc) { e.preventDefault(); translate(); }
 });
@@ -334,7 +374,9 @@ function renderWork() {
   $('#stopBtn').hidden = !busy;
   $('#againBtn').hidden = busy;
   $('#againBtn').disabled = loadState !== 'ready' || inp.trim() === translatedFrom;
-  $('#copyBtn').disabled = busy || !out;
+  $('#copyBtn').disabled = $('#pairBtn').disabled = busy || !out;
+  $('#outputText').readOnly = busy || !out;
+  renderTerms();
   renderHistory();
 }
 
@@ -375,7 +417,7 @@ $('#histList').addEventListener('click', e => {
   doc = { text: it.src, name: 'From history', script: detectScript(it.src)?.[0] || 'unknown' };
   setLangs(it.sl, it.tl);
   translatedFrom = it.src;
-  $('#inputText').value = it.src; $('#outputText').value = it.tgt;
+  $('#inputText').value = it.src; machine = $('#outputText').value = it.tgt; $('#spk').checked = false; $('#spkWho').hidden = true;
   $('#dsName').textContent = doc.name;
   show('work');
 });

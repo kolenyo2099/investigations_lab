@@ -53,3 +53,7 @@ It needs a recent Chrome, Edge, Firefox or Safari. WebGPU makes adding files sev
 - The map lays out at most 4,000 evenly spaced items; the group lists always include every item.
 - Removing an item does not shrink the thumbnail file until the collection is deleted.
 - Collections made by the earlier version (CLIP or I-JEPA) cannot be searched with the new model. The tool offers to remove them; the files have to be added again.
+
+## With the rest of the kit
+
+Any picture can be put on a shortlist with a note. The shortlist has its own view, downloads as a page, and is what gets saved to the kit's [case file](../case/README.md).

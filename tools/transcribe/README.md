@@ -51,3 +51,7 @@ It is an energy gate, not a trained voice detector, so steady music, generators 
 - `audio-extractor.js`: streaming and whole-file decoding, plus the silence gate.
 - `audio-extractor.test.mjs`: a check of the silence gate. Run it with `node audio-extractor.test.mjs`.
 - `sample.m4a`: an 18-second clip made with macOS `say`, with a six-second pause.
+
+## With the rest of the kit
+
+Once the transcript is finished, each line can be corrected and given a speaker's name on the line where a turn begins. Downloads carry the names, the number of corrected lines and the SHA-256 of the recording. The whole transcript, single lines or a selected quote can be saved to the kit's [case file](../case/README.md). Corrections are not kept after the tab closes unless you download or save them.

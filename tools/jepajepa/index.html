@@ -74,6 +74,7 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
       <button type="button" data-view="clusters" role="tab">Groups</button>
       <button type="button" data-view="image" role="tab">Search by image</button>
       <button type="button" data-view="text" role="tab">Search by description</button>
+      <button type="button" data-view="list" role="tab">Shortlist<span id="list-n"></span></button>
     </div>
     <div class="sp"></div>
     <button class="btn" type="button" id="hdr-add" hidden>Add files</button>
@@ -187,6 +188,7 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
           <div id="res-image"></div>
         </div>
 
+        <div data-view-panel="list" hidden><div id="res-list"></div></div>
         <div data-view-panel="text" hidden>
           <section class="card">
             <header class="card-h"><div><h3>Search by description</h3><p class="sub">Describe what you are looking for and the tool ranks every picture and video frame by how well it fits.</p></div></header>
@@ -211,7 +213,10 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
     <div>
       <h2 id="dlg-t" style="margin:0 0 12px;font-size:20px;font-stretch:80%;overflow-wrap:anywhere;padding-right:60px"></h2>
       <dl id="dlg-dl"></dl>
+      <label class="chk" style="margin-top:12px"><input type="checkbox" id="dlg-pick"> Keep on my shortlist</label>
+      <label class="fld" style="margin-top:8px"><span>Your note</span><textarea id="dlg-note" rows="3" maxlength="600" style="font:14px/1.45 var(--sans);border:1px solid var(--line-2);border-radius:3px;padding:6px 8px;width:100%"></textarea></label>
       <div class="dlg-acts">
+        <button class="btn" type="button" data-kit-save>Save to case</button>
         <button class="btn pri" type="button" id="dlg-sim">Find pictures like this</button>
         <button class="btn" type="button" id="dlg-del">Remove from the collection</button>
       </div>

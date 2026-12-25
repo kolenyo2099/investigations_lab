@@ -88,3 +88,7 @@ Reading, parsing and indexing a file run in a background worker, and so do the c
 There is no build step: serve the folder with any static server and open `index.html`. `npm test` runs the Node tests for the pure modules (detectors, graph algorithms, codecs, table and timeline models, synthetic injection). `node tests/make-sample.mjs` regenerates the bundled sample; `node tests/make-sample.mjs 50000 /tmp/big.ndjson` writes a large file for load testing.
 
 Main files in `assets/js/`: `app.js` wires the page; `import-worker.js` reads files; `cib-worker.js` runs the coordination check with the detectors in `cib-algorithms.js`; `graph-worker.js` runs community detection and network measures from `graph-algorithms.js`; `visualization.js` draws the network with cosmos.gl 2.5.0, vendored in `vendor/`; `report-generator.js` writes the HTML and CSV reports. `transformers.min.js` is a vendored copy of `@xenova/transformers` 2.17.2. The page uses the toolkit's shared stylesheet, `../shared/toolkit.css`.
+
+## With the rest of the kit
+
+Each account's window has a place for a person's verdict (looks coordinated, cannot tell, ruled out) and the reason. Verdicts are kept in the project file and appear in the report and the CSV. They can be saved to the kit's [case file](../case/README.md); an account ruled out with a reason arrives there as dismissed.

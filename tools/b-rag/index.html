@@ -37,7 +37,7 @@
           <span class="muted">or</span>
           <button class="btn pri" type="button" id="pick">Choose files</button>
           <input type="file" id="file" multiple accept=".pdf,.docx,.txt,.md,.html,.htm" hidden>
-          <span class="hint">PDF files need a text layer. Scanned pages without one are listed as failures, because this tool does not run OCR.</span>
+          <span class="hint">PDF files need a text layer. Scanned pages without one are listed as failures, because this tool does not run OCR; turn them into text with the <a href="../ocr/">Text Reader</a> first.</span>
         </div>
         <p id="imp-msg" class="imp-msg" role="status" hidden></p>
         <div class="progress" id="imp-prog" hidden><div></div></div>
@@ -144,7 +144,7 @@
           </form>
         </div>
         <div class="card" id="answer-card" hidden>
-          <div class="card-h"><h3>Answer</h3><button type="button" class="btn sm" id="copyBtn">Copy</button></div>
+          <div class="card-h"><h3>Answer</h3><span><button type="button" class="btn sm" id="copyBtn">Copy</button> <button type="button" class="btn sm" id="logBtn">Download every question asked</button></span></div>
           <div class="answer" id="answer" aria-live="polite"></div>
           <p class="answered" id="answered"></p>
         </div>

@@ -194,6 +194,7 @@
         <p class="note mk-caveat" id="caveat" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 14.8 14H1.2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6.2v3.6M8 11.6v.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span id="caveatText"></span></p>
         <p class="hint">Select a place to draw its skyline, in white, over your traced points, and its view on the map. Treat every match as a lead: open it in Geolocator and check it with Line of sight and the 3D view before relying on it.</p>
         <div class="res" id="results"></div>
+        <p class="row" style="margin-top:10px"><a class="btn sm" id="toGeo" target="_blank" href="../geolocator/">Open the selected place in Geolocator</a> <button class="btn sm" type="button" id="csv">Download the places tried (.csv)</button></p>
       </section>
     </aside>
 
@@ -440,9 +441,9 @@ $("clear").onclick = () => { if (!pts.length) return; commit(); pts = []; sel = 
 $("pick").onclick = $("other").onclick = () => $("file").click();
 $("file").onchange = (e) => {
   const f = e.target.files[0]; if (!f) return;
-  setPhoto(URL.createObjectURL(f), false); e.target.value = "";
+  photoFile = f; setPhoto(URL.createObjectURL(f), false); e.target.value = "";
 };
-$("sample").onclick = () => setPhoto("sample-tancama.jpg", true);
+$("sample").onclick = () => { photoFile = null; setPhoto("sample-tancama.jpg", true); };
 $("restart").onclick = () => {
   setBig(false);
   img = null; pts = []; overlay = null; sel = -1; undoStack.length = redoStack.length = 0;
@@ -686,6 +687,7 @@ $("run").onclick = async () => {
 };
 
 function showResults(res, o) {
+  tried = res;
   resultLayer.clearLayers(); viewLayer.clearLayers();
   const best = res[0], near = res.filter(r => r.rms <= best.rms * 1.25).length;
   const cosLat = Math.cos(center.lat * Math.PI / 180);
@@ -728,7 +730,20 @@ function showResults(res, o) {
   $("step3").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+let tried = [], chosenPlace = null, photoFile = null;
+$("csv").onclick = () => {
+  const text = "\ufeff" + [["Rank", "Latitude", "Longitude", "Name", "Average miss (pixels)", "Looking (degrees)", "Lens (mm)"], ...tried.map((r, i) => [i + 1, r.lat.toFixed(6), r.lon.toFixed(6), (r.name || "").replace(/^[=+\-@]/, "'$&"), r.rms.toFixed(2), r.heading.toFixed(1), r.focal])]
+    .map(row => row.map(v => /[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v).join(",")).join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = "skyline-places.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+// What the kit's "Save to case" button offers: the place that is selected, then the other best matches.
+window.kitCase = {
+  offer: () => $("step3").hidden ? [] : tried.slice(0, 12).map((r, i) => ({ title: `Skyline match ${i + 1} of ${tried.length}${r.name ? ": " + r.name : ""}`, text: `Looking ${r.heading.toFixed(0)}° (${compass(r.heading)}) with a ${r.focal} mm lens, the terrain misses the traced skyline by ${r.rms.toFixed(1)} pixels on average; the best of the places tried misses by ${tried[0].rms.toFixed(1)}. Different places can share a similar skyline.`, kind: "place", place: { lat: +r.lat.toFixed(6), lng: +r.lon.toFixed(6) }, source: photoFile ? { file: photoFile } : null, made: { by: "Skyline Match" }, pick: r === chosenPlace })),
+  file: () => photoFile
+};
+
 function select(r, row) {
+  chosenPlace = r; $("toGeo").href = `../geolocator/#${r.lat.toFixed(5)},${r.lon.toFixed(5)}`;
   document.querySelectorAll(".res button").forEach(b => b.classList.toggle("on", b === row));
   const cx = img.naturalWidth / 2;
   overlay = [];

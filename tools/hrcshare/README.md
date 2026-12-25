@@ -24,3 +24,7 @@ The sender's choice of network mode and verification travels inside the invite c
 ## Deploy
 
 Any static host works. WebRTC and the save picker need HTTPS or `localhost`. No COOP/COEP headers are needed.
+
+## With the rest of the kit
+
+A sealed case can be sent from the [case file](../case/README.md) straight to this tool. A transfer that breaks off starts again from the beginning; it does not resume.

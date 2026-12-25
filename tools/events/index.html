@@ -1823,6 +1823,14 @@ const titleOf=e=>cell(e,'title')||(e.a1?(e.a2?`${e.a1} vs ${e.a2}`:e.a1):(uniq([
 const dateText=e=>S.ds.kind==='acledAgg'?`Week of ${fD(e.date)}`:e.end>e.date?`${fD(e.date)} – ${fD(e.end)}`:fD(e.date);
 function figure(e){ const src=mediaSrc(cell(e,'media')); if(!src) return null; const cap=cell(e,'caption'), cr=cell(e,'credit');
   return h('figure',{class:'st-fig'},h('img',{src,alt:cap,loading:'lazy'}),cap||cr?h('figcaption',null,cap,cr?h('span',{class:'muted'},(cap?' · ':'')+cr):null):null); }
+// What the kit's “Save to case” button offers: the open event, or the events that match the filters.
+window.kitCase={offer(){
+  if(!S.ds||S.viewer) return [];
+  const day=t=>new Date(t).toISOString().slice(0,10), web=u=>/^https?:\/\//i.test(u||'');
+  return (S.sel?[S.sel]:S.view.slice(0,200)).map(e=>{const src=e.src.find(s=>web(s.url));
+    return {key:`events:${S.ds.name}:${e.id}`,title:String(titleOf(e)).slice(0,200),text:[e.notes,dispV(val1('cat',e))+'.',e.fat?`${lab('fat')}: ${fN(e.fat)}.`:'',uniq([e.place,e.adm1,e.country]).join(', '),e.src.length?'Sources: '+e.src.map(s=>[s.name,s.url].filter(Boolean).join(' ')).join('; ')+'.':''].filter(Boolean).join('\n'),
+      kind:'event',when:day(e.date),place:{lat:e.lat,lng:e.lon},link:src?src.url:'',source:src?{url:src.url,name:src.name||src.url}:{name:S.ds.name},pick:!!S.sel};});
+}};
 function renderDetail(e,back){
   const ds=S.ds, kind=ds.kind, r=e.raw, kv=[], add=(k,v)=>{if(v!==''&&v!=null) kv.push(h('dt',null,k),h('dd',null,v));};
   const title=titleOf(e), dateTxt=dateText(e);

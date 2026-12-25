@@ -842,8 +842,9 @@ function openFile(f) {
     impError(`${f.name} does not look like a video. Choose an MP4, MOV or WebM file.`);
     return;
   }
+  if (!notesSaved && notes.length && !confirm("Your notes on the last video have not been saved. Open another one and lose them?")) return;
   impError("");
-  file = f;
+  file = f; notes = []; notesSaved = true; renderNotes();
   meta = null;
   if (video.src) URL.revokeObjectURL(video.src);
   video.src = URL.createObjectURL(f);
@@ -874,6 +875,37 @@ video.addEventListener("loadedmetadata", () => {
 video.addEventListener("error", () => { if (file) { meta = { error: true }; renderCheck(); } });
 video.addEventListener("seeking", invalidate);
 video.addEventListener("emptied", invalidate);
+
+/* ─── Notes on moments ─── */
+let notes = [], notesSaved = true; // { t, text }
+function renderNotes() {
+  $("#notesCard").hidden = !notes.length;
+  $("#notes").replaceChildren(...notes.map((n) => {
+    const li = document.createElement("li"), go = document.createElement("button"), text = document.createElement("span"), del = document.createElement("button");
+    li.style.cssText = "display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:10px;padding:8px 14px;border-top:1px solid var(--line)";
+    go.type = del.type = "button"; go.className = del.className = "lnk"; go.textContent = fmtTime(n.t); go.title = "Go to this moment"; del.textContent = "Delete"; text.textContent = n.text; text.style.overflowWrap = "anywhere";
+    go.onclick = () => { video.pause(); video.currentTime = n.t; };
+    del.onclick = () => { notes = notes.filter((x) => x !== n); renderNotes(); };
+    li.append(go, text, del); return li;
+  }));
+}
+$("#noteForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("#noteText").value.trim(); if (!text || !file) return;
+  notes.push({ t: video.currentTime, text }); notes.sort((a, b) => a.t - b.t); notesSaved = false;
+  $("#noteText").value = ""; renderNotes(); status(`Noted at ${fmtTime(video.currentTime)}.`);
+});
+$("#notesCsv").addEventListener("click", () => {
+  const cell = (v) => `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + [["Video", "Time", "Seconds", "Note"], ...notes.map((n) => [file.name, fmtTime(n.t), n.t.toFixed(2), n.text])].map((r) => r.map(cell).join(",")).join("\r\n")], { type: "text/csv" }));
+  a.download = "video-notes.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); notesSaved = true;
+});
+addEventListener("beforeunload", (e) => { if (!notesSaved && notes.length) e.preventDefault(); });
+// What the kit's "Save to case" button offers. No picture goes along: the point of this tool is not to show it.
+window.kitCase = {
+  offer() { if (notes.length) notesSaved = true; return notes.map((n) => ({ key: `censorama:${file.name}:${file.size}:${n.t.toFixed(2)}:${n.text}`, title: n.text, kind: "moment", at: { t0: n.t, t1: n.t }, source: { file } })); },
+  file: () => file
+};
 
 /* ─── 2. Check ─── */
 function renderModels() {

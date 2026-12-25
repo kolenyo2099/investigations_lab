@@ -170,3 +170,7 @@ scripts/                   development checks (not deployed)
 ```
 
 Report problems at https://github.com/kolenyo2099/geolocator.
+
+## With the rest of the kit
+
+The camera position, the matched features and the map's centre can be saved to the kit's [case file](../case/README.md), and the places already in the open case can be shown on the map.

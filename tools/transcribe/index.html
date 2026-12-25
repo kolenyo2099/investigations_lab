@@ -33,6 +33,12 @@
 .tx .w{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
 .tx .w:hover{background:var(--surface-2);text-decoration:underline}
 .tx .live{color:var(--muted)}
+.tx .ln.ed{grid-template-columns:auto 110px minmax(0,1fr)}
+.tx .spk{height:26px;width:100%;border-color:transparent;font-weight:600}
+.tx .spk:hover,.tx .spk:focus{border-color:var(--line-2)}
+.tx [contenteditable]{border-radius:3px;overflow-wrap:anywhere}
+.tx [contenteditable]:hover{background:var(--surface-2)}
+@media (max-width:640px){.tx .ln.ed{grid-template-columns:auto minmax(0,1fr)}.tx .ln.ed [contenteditable]{grid-column:1/-1}}
 @media (max-width:860px){.imp,.rev{grid-template-columns:minmax(0,1fr);gap:28px}.exp{grid-template-columns:minmax(0,1fr);height:auto}.side{border-right:0;border-bottom:1px solid var(--line)}.side{order:2}.bar{gap:8px;padding:0 10px}.bar .hdr-ds,.brand span{display:none}}
 </style>
 </head>
@@ -233,7 +239,8 @@
           <div id="media"></div>
         </section>
         <section class="card">
-          <header class="card-h"><div><h3>Transcript</h3><p class="sub">Machine transcript. Check quotes against the audio.</p></div></header>
+          <header class="card-h"><div><h3>Transcript</h3><p class="sub" id="tx-sub">Machine transcript. Check quotes against the audio.</p></div></header>
+          <datalist id="spks"></datalist>
           <div class="tx" id="tx"></div>
         </section>
       </main>
@@ -428,7 +435,7 @@ let mediaEl = null, mediaURL = null;
 
 function setupWork() {
     const f = S.file, m = MODELS[S.model], lang = $('lang');
-    S.ts = $('ts').value; S.chunks = []; S.dropped = 0; S.note = '';
+    S.ts = $('ts').value; S.unsaved = false; S.sha = null; $('tx-sub').textContent = 'Machine transcript. Check quotes against the audio.'; S.chunks = []; S.dropped = 0; S.note = '';
     $('tx').replaceChildren(); $('tx').className = 'tx' + (S.ts === 'word' ? ' words' : S.ts === 'none' ? ' plain' : '');
     $('exports').hidden = true; $('prog-sec').hidden = false; setBar(0);
     $('headline').textContent = `Transcribing ${f.name}. The text appears below every two minutes of recording.`;
@@ -465,6 +472,48 @@ function addChunk(c) {
     p.append(document.createTextNode(c.text.trim()));
     tx.append(p);
 }
+
+// Once the machine is done, a person can correct each line and say who starts speaking where.
+// A line without a name belongs to the last person named above it.
+function makeEditable() {
+    if (S.ts !== 'chunk') return;
+    $('tx-sub').textContent = 'Listen, then click a line to correct it. Name the speaker on the line where each turn begins; the lines below follow until the next name.';
+    [...$('tx').children].forEach((p, i) => {
+        const c = S.chunks[i], text = document.createElement('span'), spk = document.createElement('input');
+        p.classList.add('ed'); p.lastChild.remove();
+        spk.type = 'text'; spk.className = 'spk'; spk.maxLength = 40; spk.setAttribute('list', 'spks'); spk.setAttribute('aria-label', `Speaker from ${clock(c.timestamp[0])}`);
+        spk.onfocus = () => { spk.placeholder = 'Speaker'; }; spk.onblur = () => { spk.placeholder = ''; };
+        spk.onchange = () => {
+            c.speaker = spk.value.trim() || null;
+            $('spks').replaceChildren(...[...new Set(S.chunks.map((x) => x.speaker).filter(Boolean))].map((v) => Object.assign(document.createElement('option'), { value: v })));
+        };
+        text.textContent = c.heard = c.text.trim(); text.setAttribute('role', 'textbox'); text.setAttribute('aria-label', `Text at ${clock(c.timestamp[0])}`); text.spellcheck = false;
+        try { text.contentEditable = 'plaintext-only'; } catch { text.contentEditable = 'true'; }
+        text.oninput = () => { c.text = text.textContent.replace(/\s+/g, ' ').trim(); S.unsaved = true; };
+        text.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); text.blur(); } };
+        p.append(spk, text);
+    });
+}
+const speakerAt = (i) => { for (; i >= 0; i--) if (S.chunks[i].speaker) return S.chunks[i].speaker; return null; };
+const corrected = () => S.chunks.filter((c) => c.heard != null && c.text.trim() !== c.heard).length;
+addEventListener('beforeunload', (e) => { if (S.unsaved && corrected()) e.preventDefault(); });
+
+// What the kit's "Save to case" button offers: the lines that are selected, the whole transcript, or single lines.
+window.kitCase = {
+    offer() {
+        if (!S.chunks.length || S.busy) return [];
+        const id = `transcriber:${S.file.name}:${S.file.size}`, by = `Transcriber (${MODELS[S.model].name})`, source = { file: S.file }, sel = getSelection();
+        const note = (cs) => cs.some((c) => c.heard != null && c.text.trim() !== c.heard) ? 'Corrected by a person.' : 'Machine transcript; check it against the audio.';
+        const line = (c, i) => ({ key: `${id}:${c.timestamp[0].toFixed(2)}`, title: `“${c.text.trim()}”`.slice(0, 200), text: [speakerAt(i) && `Speaker: ${speakerAt(i)}.`, note([c])].filter(Boolean).join(' '), kind: 'passage', at: { t0: c.timestamp[0], t1: c.timestamp[1] }, source, made: { by }, pick: false });
+        const picked = sel.rangeCount && !sel.isCollapsed ? [...$('tx').children].flatMap((n, i) => sel.containsNode(n, true) && S.chunks[S.ts === 'word' ? [...$('tx').children].indexOf(n) : i] ? [i] : []) : [];
+        const quote = picked.length ? picked.map((i) => S.chunks[i]) : null, last = quote?.at(-1);
+        S.unsaved = false;
+        return [quote && { title: `“${quote.map((c) => c.text.trim()).join(' ')}”`.slice(0, 200), text: `${quote.length > 1 ? quote.map((c) => c.text.trim()).join(' ') + ' ' : ''}${speakerAt(picked[0]) ? `Speaker: ${speakerAt(picked[0])}. ` : ''}${note(quote)}`, kind: 'passage', at: { t0: quote[0].timestamp[0], t1: last.timestamp[1] }, source, made: { by } },
+            { key: `${id}:all`, title: `Transcript of ${S.file.name}`, text: toTXT(), kind: 'document', source, made: { by }, pick: !quote },
+            ...(S.ts === 'chunk' ? S.chunks.slice(0, 500).map(line) : [])].filter(Boolean);
+    },
+    file: () => S.file
+};
 
 async function run() {
     if (S.busy || !S.file) return;
@@ -538,7 +587,9 @@ function finish(secs) {
         h.firstChild.textContent = `${fN(words)} words`;
         h.append(`from ${len}, transcribed in ${span(secs)}.${cut} ${S.note}Check every quote against the audio before using it.`);
         $('exports').hidden = false;
+        makeEditable();
     }
+    if (window.KitCase?.supported) { const f = S.file; KitCase.hash(f).then((h) => { if (S.file === f) S.sha = h; }).catch(() => {}); }
     stage(`Finished in ${span(secs)}.`);
     $('prog-sec').hidden = true;
     if (words && mediaEl?.tagName === 'VIDEO') {
@@ -552,22 +603,26 @@ function finish(secs) {
 // ── Export ───────────────────────────────────────────────────────────────
 function header() {
     const lang = $('lang');
-    return [`Machine transcript: check quotes against the audio.`,
+    const fixed = corrected(), named = S.chunks.some((c) => c.speaker);
+    return [fixed ? `Machine transcript with ${fN(fixed)} of ${fN(S.chunks.length)} lines corrected by a person: check quotes against the audio.` : `Machine transcript: check quotes against the audio.`,
         `${MODELS[S.model].name} transcribed ${S.file.name} on ${new Date().toISOString().slice(0, 10)}`
         + `, language set to ${lang.selectedOptions[0].textContent}, in the Investigations Lab Transcriber.`,
-        `It can mishear, drop or invent words, and does not mark who is speaking.`];
+        `It can mishear, drop or invent words. ${named ? 'Speaker names were added by a person.' : 'It does not mark who is speaking.'}`,
+        ...(S.sha ? [`SHA-256 of the recording: ${S.sha}`] : [])];
 }
-const cues = (sep) => S.chunks.map((c, i) => `${i + 2}\n${stamp(c.timestamp[0], sep)} --> ${stamp(c.timestamp[1], sep)}\n${c.text.trim()}\n`).join('\n');
+const turn = (i) => S.chunks[i].speaker && speakerAt(i - 1) !== S.chunks[i].speaker ? `${S.chunks[i].speaker}: ` : '';
+const cues = (sep) => S.chunks.map((c, i) => `${i + 2}\n${stamp(c.timestamp[0], sep)} --> ${stamp(c.timestamp[1], sep)}\n${turn(i)}${c.text.trim()}\n`).join('\n');
 const toSRT = () => `1\n00:00:00,000 --> 00:00:00,000\n${header().join('\n')}\n\n` + cues(',');
 const toVTT = () => `WEBVTT\n\nNOTE\n${header().join('\n')}\n\n` + cues('.');
 function toTXT() {
     const body = S.ts === 'chunk'
-        ? S.chunks.map((c) => `[${clock(c.timestamp[0])}] ${c.text.trim()}`).join('\n')
+        ? S.chunks.map((c, i) => `[${clock(c.timestamp[0])}] ${turn(i)}${c.text.trim()}`).join('\n')
         : S.chunks.map((c) => c.text).join(' ').replace(/\s+/g, ' ').trim();
     return header().join('\n') + '\n\n' + body + '\n';
 }
 const base = () => S.file.name.replace(/\.[^.]+$/, '');
 function save(text, name, type) {
+    S.unsaved = false;
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([text], { type })), download: name });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);

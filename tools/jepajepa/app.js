@@ -327,6 +327,7 @@ function setView(v) {
   $('#side-stat').innerHTML = `<b>${nf(items.length)}</b> items: ${plural(items.length - frames, 'image')}${vids ? ` and ${plural(frames, 'frame')} from ${plural(vids, 'video')}` : ''}.`;
   if (v === 'clusters') renderClusters();
   if (v === 'text') $('#tq').focus();
+  renderList();
 }
 function renderSaved() {
   $('#saved').innerHTML = items.length ? `<button class="sample" type="button" id="open-saved"><span class="badge">Saved in this browser</span><strong>Open your collection</strong><span class="muted">${plural(items.length, 'item')}, ready to group and search.</span><span class="go">Open the collection</span></button>` : '';
@@ -496,7 +497,7 @@ function shownList(kind) {
 function tile(r) {
   const it = items[r.i], d = r.det;
   return `<button class="tile" type="button" data-i="${r.i}"><div class="im"><img src="${thumbUrl(it)}" alt="${esc(label(it))}" loading="lazy"></div>
-    <div class="cap"><span>${esc(it.src ? it.src : it.name)}</span>${it.src ? `<span>at ${fmtT(it.t)}</span>` : ''}<span class="sc">similarity ${r.s.toFixed(3)}</span>
+    <div class="cap"><span>${esc(it.src ? it.src : it.name)}</span>${it.src ? `<span>at ${fmtT(it.t)}</span>` : ''}${r.s != null ? `<span class="sc">similarity ${r.s.toFixed(3)}</span>` : ''}
     ${d ? `<span class="det ${d.boxes.length ? 'yes' : 'no'}">${d.boxes.length ? `Detector box, ${d.boxes[0].score.toFixed(2)}` : 'Detector: no box'}</span>` : ''}</div></button>`;
 }
 // Results listed per source video, frames in time order: the catalogue view.
@@ -549,7 +550,7 @@ async function detect() {
 let current = -1, viewUrl = null;
 async function openItem(i, det) {
   const it = items[i], dlg = $('#dlg');
-  current = i;
+  current = i; $('#dlg-pick').checked = !!it.pick; $('#dlg-note').value = it.note || '';
   $('#dlg-t').textContent = it.src || it.name;
   const g = groups ? groups[i] : null;
   const rows = [['File', it.name], it.src && ['Time in video', fmtT(it.t)], ['Size', it.w && `${it.w} × ${it.h} pixels`], g != null && ['Group', groupRank(g)], det && ['Detector', det.boxes.length ? `drew ${plural(det.boxes.length, 'box', 'boxes')} for "${det.q}", best score ${det.boxes[0].score.toFixed(2)}` : `drew no box for "${det.q}"`], !it.vm && ['Note', 'Only the thumbnail is kept for this item.']].filter(r => r && r[1]);
@@ -565,6 +566,26 @@ async function openItem(i, det) {
   }
   if (!dlg.open) dlg.showModal();
 }
+// Shortlist and notes: a person's choices, kept with each item.
+const listed = () => items.map((it, i) => ({ i, it })).filter(({ it }) => it.pick || it.note).map(({ i }) => ({ i }));
+let noteTimer = 0;
+function remark() { // from the item dialog
+  const it = items[current]; if (!it) return;
+  it.pick = $('#dlg-pick').checked; it.note = $('#dlg-note').value.trim();
+  clearTimeout(noteTimer); noteTimer = setTimeout(save, 500);
+  renderList();
+}
+function renderList() {
+  const l = listed(); $('#list-n').textContent = l.length ? ` (${nf(l.length)})` : '';
+  $('#res-list').innerHTML = l.length ? `<section class="card"><header class="card-h"><div><h3>${plural(l.length, 'item')} on your shortlist</h3><p class="sub">Click a picture to change its note.</p></div><div class="ctl"><button class="btn sm" type="button" data-export>Download as a page</button></div></header><div class="grid">${l.map(({ i }) => `<div>${tile({ i })}${items[i].note ? `<p class="hint" style="padding:0 8px 8px">${esc(items[i].note)}</p>` : ''}</div>`).join('')}</div></section>` : '<p class="empty">Nothing yet. Open a picture and tick Keep on my shortlist, or write a note on it.</p>';
+}
+// What the kit's "Save to case" button offers: the open item, then the shortlist, or else the search results in view.
+window.kitCase = {
+  async offer() {
+    const open = $('#dlg').open ? [{ i: current }] : [], res = !open.length && ['image', 'text'].includes(view) && results[view] ? shownList(view).slice(0, 60) : [], l = open.length ? open : listed().length ? listed() : res;
+    return Promise.all(l.map(async ({ i, s }) => { const it = items[i]; return { key: `jepajepa:${it.key}:${it.t ?? ''}`, title: it.note || label(it), text: [it.note && label(it), s != null && view === 'text' && `Among the closest pictures to the words "${results.text.q}", similarity ${s.toFixed(3)}.`].filter(Boolean).join('. '), kind: it.src ? 'moment' : 'image', at: it.src ? { t0: it.t, t1: it.t } : null, thumb: await dataUrl(it), source: { name: it.src || it.name }, made: s != null ? { by: `Jepa! Jepa! (${MODEL.label})` } : null, pick: open.length > 0 || !!it.pick || !!it.note }; }));
+  }
+};
 function groupRank(g) {
   const sizes = new Map(); for (const x of groups) sizes.set(x, (sizes.get(x) || 0) + 1);
   const order = [...sizes.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]);
@@ -623,7 +644,7 @@ async function exportPage(title, intro, sections) {
   const parts = [];
   for (const s of sections) {
     const cells = [];
-    for (const x of s.rows) cells.push(`<figure><img src="${await dataUrl(items[x.i])}" alt=""><figcaption>${esc(label(items[x.i]))}${x.s != null ? `<br>similarity ${x.s.toFixed(3)}` : ''}${x.det ? `<br>detector: ${x.det.boxes.length ? 'found, ' + x.det.boxes[0].score.toFixed(2) : 'found nothing'}` : ''}</figcaption></figure>`);
+    for (const x of s.rows) cells.push(`<figure><img src="${await dataUrl(items[x.i])}" alt=""><figcaption>${esc(label(items[x.i]))}${items[x.i].note ? `<br><b>${esc(items[x.i].note)}</b>` : ''}${x.s != null ? `<br>similarity ${x.s.toFixed(3)}` : ''}${x.det ? `<br>detector: ${x.det.boxes.length ? 'found, ' + x.det.boxes[0].score.toFixed(2) : 'found nothing'}` : ''}</figcaption></figure>`);
     parts.push(`<h2>${esc(s.title)}</h2><div class="g">${cells.join('')}</div>`);
   }
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>body{font:14px/1.45 system-ui,sans-serif;margin:24px;color:#0b1f3a;max-width:1200px}h1{font-size:24px}h2{font-size:16px;margin-top:28px;border-top:1px solid #e0e6ee;padding-top:12px}.note{border-left:3px solid #8490a3;padding:8px 12px;background:#f3f6fa;max-width:70ch}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}figure{margin:0}img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;border:1px solid #e0e6ee}figcaption{font-size:12px;color:#33445d;overflow-wrap:anywhere}</style></head><body><h1>${esc(title)}</h1><p class="note">${esc(intro)}</p><p>Made on ${stamp()} with the Investigations Lab image and video search tool, using the ${MODEL.label} model.</p>${parts.join('')}</body></html>`;
@@ -699,6 +720,11 @@ function wire() {
   $('#dlg').addEventListener('click', (e) => { if (e.target === $('#dlg')) $('#dlg').close(); });
   $('#dlg-sim').addEventListener('click', () => { $('#dlg').close(); setView('image'); searchImage(current); });
   $('#dlg-del').addEventListener('click', () => removeItem(current));
+  $('#dlg-pick').addEventListener('change', remark); $('#dlg-note').addEventListener('input', remark);
+  $('#res-list').addEventListener('click', async (e) => {
+    if (e.target.closest('[data-export]')) return exportPage(`Shortlist, ${stamp()}`, 'Pictures a person chose from the collection, with their notes.', [{ title: 'Shortlist', rows: listed() }]);
+    const t = e.target.closest('[data-i]'); if (t) openItem(+t.dataset.i);
+  });
   $('#export').addEventListener('click', exportCollection);
   $('#export-map').addEventListener('click', exportGroups);
   $('#clear').addEventListener('click', clearAll);

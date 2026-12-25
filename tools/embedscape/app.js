@@ -585,6 +585,26 @@ $('#saveBtn').addEventListener('click', () => {
   a.click(); URL.revokeObjectURL(a.href);
   status('Saved the map with ' + plural(S.items.length, 'text') + '.');
 });
+// Every text with its cluster and tags. For a table the original columns come along too.
+$('#csvBtn').addEventListener('click', () => {
+  const safe = (v) => { v = String(v ?? ''); return /^[=+\-@\t\r]/.test(v) && !/^-?\d+(\.\d+)?$/.test(v) ? "'" + v : v; }; // a leading = would run as a formula in a spreadsheet
+  const out = Papa.unparse(S.items.map((it, i) => Object.fromEntries(Object.entries({ Label: it.label, Text: it.text, Link: it.link || '', Cluster: S.cl[i] + 1, Tags: tagNames().filter((t) => S.tags.get(t).has(i)).join('; '), Example: S.ex.includes(i) ? 'yes' : '' }).map(([k, v]) => [k, safe(v)]))));
+  const a = h('a', { href: URL.createObjectURL(new Blob(['\ufeff' + out], { type: 'text/csv' })), download: S.name.replace(/\.[^.]+$/, '') + '-texts.csv' });
+  a.click(); URL.revokeObjectURL(a.href);
+  status(`Saved ${plural(S.items.length, 'text')} with their clusters and tags. Cluster numbers have no meaning of their own.`);
+});
+// What the kit's "Save to case" button offers: the open text, or the selected ones, or the tagged ones, or the search results.
+window.kitCase = {
+  offer() {
+    if (!S?.items || !S.cl || $('#scr-work').hidden) return [];
+    const open = $('#detail').open ? [detailI] : [], tagged = [...new Set([...S.tags.values()].flatMap((s) => [...s]))];
+    const l = open.length ? open : S.sel.size ? [...S.sel] : tagged.length ? tagged : (S.hits || []).map((x) => x.i);
+    return l.slice(0, 200).map((i) => {
+      const it = S.items[i], tags = tagNames().filter((t) => S.tags.get(t).has(i)), web = /^https?:\/\//i.test(it.link), pg = /page (\d+)/i.exec(it.label);
+      return { key: `embedscape:${S.name}:${web ? it.link : i}`, title: clip(it.text.replace(/\s+/g, ' ').trim(), 160), text: [it.text, tags.length && `Tagged: ${tags.join(', ')}.`, `From ${it.label} in ${S.name}, cluster ${S.cl[i] + 1}.`].filter(Boolean).join('\n'), kind: 'passage', link: web ? it.link : '', at: pg ? { page: +pg[1] } : null, source: web ? { url: it.link, name: it.label } : { name: S.name }, pick: open.length > 0 || S.sel.size > 0 || tagged.length > 0 };
+    });
+  }
+};
 async function loadSession(file) {
   const d = JSON.parse(await file.text());
   if (d.tool !== 'embedscape' || !Array.isArray(d.items)) throw new Error('It is not a map saved from this tool. Older EmbedScape sessions used an image model and cannot be reopened; load the original spreadsheet again.');

@@ -2,6 +2,7 @@
  * Report Generator Module
  * Generates HTML and CSV reports for CIB investigation results.
  */
+import { VERDICTS, verdictFor } from './verdicts.js';
 import { safeMax, safeMin, escapeHtml } from './utils.js';
 import { FLAG_RULE_TEXT } from './cib-algorithms.js';
 
@@ -734,6 +735,7 @@ export function generateInvestigationReport(cibDetection, filteredData, params, 
               <td><span class="risk-badge ${riskClass}">${riskLevel}</span></td>
               <td>${offender.reasons.length}</td>
               <td style="max-width: 400px;">
+                ${verdictFor(offender.userId) ? `<p><strong>${escapeHtml(VERDICTS[verdictFor(offender.userId).v])}</strong>, by a person. ${escapeHtml(verdictFor(offender.userId).note)}</p>` : ''}
                 <ul class="reasons">
                   ${offender.reasons.slice(0, 3).map(r => `<li>${escapeHtml(r)}</li>`).join('')}
                   ${offender.reasons.length > 3 ? `<li><em>+${offender.reasons.length - 3} more...</em></li>` : ''}
@@ -852,7 +854,7 @@ export function generateCSVReport(cibDetection, filteredData) {
   const headers = [
     'User ID', 'Username', 'Risk Score', 'Risk Level', 'Indicator Count',
     'Indicators', 'Followers', 'Verified', 'Posts in Dataset',
-    'Avg Engagement', 'Detection Reasons'
+    'Avg Engagement', 'Detection Reasons', 'Verdict by a person', 'Why'
   ];
   rows.push(headers);
 
@@ -910,7 +912,9 @@ export function generateCSVReport(cibDetection, filteredData) {
       verified,
       postCount,
       avgEngagement,
-      reasons.join('; ')
+      reasons.join('; '),
+      VERDICTS[verdictFor(userId)?.v] || 'Not judged yet',
+      verdictFor(userId)?.note || ''
     ]);
   });
 
@@ -918,7 +922,7 @@ export function generateCSVReport(cibDetection, filteredData) {
   const csvContent = rows.map(row =>
     row.map(cell => {
       // Escape quotes and wrap in quotes if contains comma, newline, or quote
-      const cellStr = String(cell);
+      const cellStr = typeof cell === 'string' && /^[=+\-@\t\r]/.test(cell) ? "'" + cell : String(cell); // names come from the platform; a leading = would run as a formula
       if (cellStr.includes(',') || cellStr.includes('\n') || cellStr.includes('"')) {
         return '"' + cellStr.replace(/"/g, '""') + '"';
       }

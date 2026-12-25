@@ -40,3 +40,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
 Then open http://127.0.0.1:8765/. Exporting a self-contained graphic needs the page served over HTTP, because it reads the Leaflet code and fonts from the folder.
+
+## With the rest of the kit
+
+The open event, or up to 200 events that match the filters, can be saved to the kit's [case file](../case/README.md) with date, place and cited sources.

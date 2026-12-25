@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Text Reader · Investigations Lab</title>
+<script src="../shared/kit-context.js" data-tool="ocr" defer></script>
+<link rel="stylesheet" href="../shared/toolkit.css">
+<style>
+.pgs{display:grid;gap:4px;max-height:44vh;overflow:auto}
+.pg{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;align-items:center;text-align:left;padding:6px;border:1px solid var(--line);border-radius:3px;background:var(--surface);cursor:pointer}
+.pg[aria-current=true]{border-color:var(--ink);box-shadow:inset 3px 0 0 var(--accent)}
+.pg img{width:44px;height:44px;object-fit:contain;background:var(--surface-2)}.pg span{font-size:13px;overflow-wrap:anywhere}.pg small{display:block;color:var(--muted);font-size:12.5px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.view{position:relative;margin:0 14px 14px;background:var(--surface-2);touch-action:none;cursor:crosshair;line-height:0}
+.view canvas{width:100%;height:auto;display:block}
+.view svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.view rect{fill:rgba(255,226,106,.35);stroke:#9a5200;stroke-width:1.5;vector-effect:non-scaling-stroke}.view .part{fill:none;stroke:#1747a6;stroke-width:2;stroke-dasharray:5 4}
+#text{display:block;width:calc(100% - 28px);margin:0 14px 14px;min-height:46vh;font:16px/1.7 var(--sans);border:1px solid var(--line-2);border-radius:3px;padding:10px 12px;resize:vertical;color:var(--ink);background:var(--surface)}
+.prog{height:6px;border:1px solid var(--line);background:var(--surface-2);border-radius:3px;overflow:hidden;margin:8px 0}.prog i{display:block;height:100%;width:0;background:var(--pri)}
+.stack{display:grid;gap:8px;justify-items:start}.stack select{width:100%}
+@media (max-width:860px){.imp,.exp,.pair{grid-template-columns:minmax(0,1fr)}.exp{height:auto}.side{border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <button class="brand" id="brand" type="button" title="Add other files"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6V2h4M14 2h4v4M18 14v4h-4M6 18H2v-4M6 7h8M10 7v7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><b>Investigations Lab</b><span>Text Reader</span></button>
+    <div class="sp"></div>
+    <button class="btn" type="button" id="more" hidden>Add files</button>
+  </header>
+  <section class="screen wrap" id="scr-in">
+    <div class="imp">
+      <div>
+        <h1>Read the text in scans, signs and screenshots</h1>
+        <p class="lede">Add photos or scanned PDFs, say which languages they are in, and the tool writes out the text beside the picture so you can check and correct it. The files are read in this browser and never uploaded. The first time, the page fetches the reader and one small file per language from jsDelivr.</p>
+        <div class="drop" id="drop"><strong>Drop images or PDFs here</strong><span class="muted">or</span><button class="btn pri" type="button" id="pick">Choose files</button><input type="file" id="file" accept="image/*,.pdf" multiple hidden></div>
+        <p class="imp-msg err" id="msg" role="status" hidden></p>
+        <p class="note">It reads printed text. Handwriting, decorated lettering, and text that is blurred, curved or at an angle come out wrong or not at all, and it can write plausible words that are not there. Check names, numbers and dates against the picture every time.</p>
+      </div>
+      <aside class="imp-side"><h2 class="eyebrow">Or try a sample</h2><button class="sample" type="button" id="sample"><span class="badge">Image · Sample</span><strong>A typed notice</strong><span class="muted">A short invented notice in English, drawn by this page</span><span class="go">Open sample</span></button></aside>
+    </div>
+  </section>
+  <section class="screen" id="scr-work" hidden>
+    <div class="exp">
+      <aside class="side" aria-label="Pages and settings">
+        <div class="fsec"><h3 class="fsec-h">Languages in the text</h3><div class="stack"><select id="l1" aria-label="Main language"></select><select id="l2" aria-label="Second language"></select><p class="hint">Choose only the languages that are there. Each one you add makes it slower, and a wrong one adds mistakes.</p>
+          <button class="btn pri" type="button" id="read">Read this page</button><button class="btn" type="button" id="readAll" hidden>Read all pages</button><button class="btn" type="button" id="stop" hidden>Stop</button></div>
+          <div class="prog" id="prog" hidden><i></i></div><p class="hint" id="status" role="status" aria-live="polite"></p></div>
+        <div class="fsec"><h3 class="fsec-h">Pages <span class="cnt" id="count"></span></h3><div class="pgs" id="pages"></div></div>
+        <div class="fsec"><h3 class="fsec-h">Use the text</h3><div class="stack"><button class="btn" type="button" id="save" disabled>Download the text (.txt)</button><button class="btn" type="button" id="toTr" disabled>Translate this page</button><button class="btn" type="button" id="toRag" disabled>Search it with B-RAG</button></div></div>
+      </aside>
+      <main class="main">
+        <p class="headline" id="headline"></p>
+        <div class="pair">
+          <section class="card"><header class="card-h"><div><h3>Picture</h3><p class="sub">Drag a box to read only that part. Marked words are the ones the reader was least sure of.</p></div><div class="ctl"><button class="btn sm" type="button" id="turn">Turn</button><button class="btn sm" type="button" id="whole" hidden>Use the whole page</button></div></header><div class="view" id="view"><canvas id="cv"></canvas><svg id="ov" preserveAspectRatio="none" aria-hidden="true"></svg></div></section>
+          <section class="card"><header class="card-h"><div><h3>Text</h3><p class="sub" id="tsub">Not read yet.</p></div></header><textarea id="text" dir="auto" aria-label="Text on this page" spellcheck="false" readonly></textarea></section>
+        </div>
+      </main>
+    </div>
+  </section>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

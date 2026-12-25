@@ -101,6 +101,10 @@
       </aside>
       <main class="main">
         <p class="headline" id="headline"></p>
+        <form id="noteForm" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">
+          <label class="fld" style="flex:1 1 240px"><span>Note on this moment, so nobody has to watch it again</span><input type="text" id="noteText" maxlength="300" autocomplete="off" style="width:100%;max-width:none"></label>
+          <button class="btn" type="submit">Add the note</button>
+        </form>
         <section class="card">
           <div class="stage">
             <canvas id="out" aria-label="Masked video"></canvas>
@@ -113,6 +117,10 @@
           </div>
         </section>
         <p class="hint">Masking can miss people, so it lowers your exposure but does not remove it. Jumping to another point darkens the screen until the new picture is masked.</p>
+        <section class="card" id="notesCard" hidden>
+          <header class="card-h"><div><h3>Your notes</h3><p class="sub">Kept until you close this tab. Save them to a case or download them. No picture is saved with them.</p></div><div class="ctl"><button class="btn sm" type="button" id="notesCsv">Download the notes (.csv)</button></div></header>
+          <ol id="notes" style="list-style:none;margin:0;padding:0"></ol>
+        </section>
       </main>
     </div>
   </section>

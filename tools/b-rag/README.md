@@ -56,3 +56,7 @@ cd "apps production v1"
 python3 -m http.server 8000
 # open http://localhost:8000/b-rag/
 ```
+
+## With the rest of the kit
+
+Every question asked in a visit can be downloaded with its answer and the passages behind it. The list is kept in memory only. The cited passages, with their pages, can be saved to the kit's [case file](../case/README.md). Scanned PDFs need the [Text Reader](../ocr/README.md) first.

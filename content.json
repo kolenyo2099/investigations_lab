@@ -367,6 +367,16 @@
       "needs": "Needs Chrome on a laptop or desktop."
     },
     {
+      "id": "case",
+      "stage": "preserve",
+      "kind": "browser",
+      "name": "Case file",
+      "summary": "Keep what every tool finds in one encrypted record: sources with their fingerprints, who checked what and how, a timeline, a map, and a write-up that traces each claim back to its source.",
+      "launch": "case/",
+      "needs": "Kept in this browser under your passphrase. Export a copy, because a cleared browser or a forgotten passphrase cannot be undone.",
+      "image": "images/tools/case.jpg"
+    },
+    {
       "id": "geolocator",
       "stage": "verify",
       "kind": "browser",
@@ -444,6 +454,16 @@
       "launch": "videologue/",
       "needs": "Downloads about 150 MB of models the first time, or about 60 MB on a computer without WebGPU.",
       "image": "images/tools/videologue.jpg"
+    },
+    {
+      "id": "ocr",
+      "stage": "analyze",
+      "kind": "browser",
+      "name": "Text Reader",
+      "summary": "Turn scans, signs and screenshots into text you can correct beside the picture, then translate or search. It reads print, not handwriting.",
+      "launch": "ocr/",
+      "needs": "Downloads a reader of about 4 MB, and 1 to 13 MB for each language, the first time.",
+      "image": "images/tools/ocr.jpg"
     },
     {
       "id": "brag",

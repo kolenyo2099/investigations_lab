@@ -510,10 +510,24 @@ function openThing(id, n = null) {
       <label class="fld"><span>Your own label, if you would call it something else</span><input type="text" id="d-own" maxlength="80" value="${esc(t.own)}" placeholder="${esc(t.label)}"></label>
       <label class="fld"><span>Subject it shows</span><select id="d-sub">${subjOptions(t.subjectId, true)}</select></label>
       <label class="fld"><span>Collection</span><select id="d-to">${collOptions()}</select></label>
-      <div class="acts"><button class="btn pri" type="button" data-d="add">Add to this collection</button>${t.vec ? '<button class="btn" type="button" data-d="like">Find things that look like this</button>' : ''}<button class="btn" type="button" data-d="mark">Add something else from this video</button>${t.seen.every(x => x.hand) ? '<button class="btn ghost" type="button" data-d="delete">Delete</button>' : ''}</div>
+      <div class="acts"><button class="btn pri" type="button" data-d="add">Add to this collection</button><button class="btn" type="button" data-kit-save>Save to case</button>${t.vec ? '<button class="btn" type="button" data-d="like">Find things that look like this</button>' : ''}<button class="btn" type="button" data-d="mark">Add something else from this video</button>${t.seen.every(x => x.hand) ? '<button class="btn ghost" type="button" data-d="delete">Delete</button>' : ''}</div>
       <p class="hint" id="d-msg" role="status" style="margin-top:8px"></p></div>`;
   if (!$('#dlg').open) $('#dlg').showModal();
 }
+// What the kit's "Save to case" button offers: the open entry, or the ticked ones, or everything in view.
+window.kitCase = {
+  async offer() {
+    if ($('#scr-work').hidden || view !== 'things' && !$('#dlg').open) return [];
+    const one = $('#dlg').open && byId(current), list = one ? [one] : chosen.size ? [...chosen].map(byId) : order.map(byId).filter(t => t && t.status !== 'rejected').slice(0, 200);
+    return Promise.all(list.filter(t => t && vid(t)).map(async t => {
+      const v = vid(t), s = one ? t.seen[at] : t.seen.find(x => x.crop && x.crop === t.crop) || t.seen[0], who = subjOf(t)?.name;
+      return { key: `videologue:${v.sha256 || v.id}:${t.id}`, title: name(t), kind: 'moment', at: { t0: s.t0, t1: s.t1 }, thumb: await dataUrl(s.thumb), concerns: who ? [who] : null, source: v.sha256 ? { sha256: v.sha256, name: v.name, size: v.size } : files.has(v.id) ? { file: files.get(v.id) } : { name: v.name, size: v.size },
+        text: [t.seen.length > 1 && `Seen ${t.seen.length} times: ${t.seen.slice(0, 20).map(span).join(', ')}${t.seen.length > 20 ? ' and later' : ''}.`, t.own && t.own !== t.label && !s.hand && `The tool called it ${t.label}.`, t.lead && 'An unvalidated lead: the detector that suggested it is often wrong.', t.status === 'confirmed' && 'A person marked the label as right in Videologue.'].filter(Boolean).join(' '),
+        made: s.hand ? null : { by: `Videologue (${s.model || 'object detector'})` }, pick: !!one || chosen.size > 0 };
+    }));
+  },
+  file: () => files.get($('#dlg').open ? byId(current)?.videoId : files.size === 1 ? [...files.keys()][0] : '') || null
+};
 async function dlgAct(a) {
   const t = byId(current), s = t.seen[at];
   if (['confirmed', 'rejected', 'unchecked'].includes(a)) { mark([t.id], a); openThing(t.id, at); $(`#dlg-b [data-d=${a}]`)?.focus(); }

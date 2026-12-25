@@ -53,3 +53,7 @@ Then open http://localhost:8000/translate/.
 ## Licence
 
 The code in this folder is MIT-licensed. The models keep their own licences, listed above.
+
+## With the rest of the kit
+
+A translation can be corrected directly and marked as checked by someone who speaks the language; the side-by-side download says both. Names and terms: the model cannot be told to follow a glossary, so the tool looks for each term afterwards and says which are missing. The match is on plain text, so an inflected form counts as missing. The list is kept in the open [case file](../case/README.md), or else until the tab closes.

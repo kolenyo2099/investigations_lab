@@ -498,6 +498,22 @@ function renderSources(passages, used, note) {
       el('span', { className: 'src-t', textContent: p.text })))));
 }
 
+// Every question asked in this visit, with the answer and the passages it was given. Kept in memory only.
+const asked = [];
+function logText() {
+  return [`Questions asked in B-RAG, ${new Date().toISOString().slice(0, 10)}`, 'The answers were written by a language model from the passages listed. Check each against the document.', '',
+    ...asked.flatMap((a, i) => [`${i + 1}. ${a.q}`, a.at, '', a.text, '', a.who, ...a.passages.flatMap((p) => [`  ${p.cid}${a.used.has(p.cid) ? ' (cited)' : ''} ${where(p)}`, `      ${p.text.replace(/\s+/g, ' ')}`]), '', ''])].join('\n');
+}
+// What the kit's "Save to case" button offers: the passages the last answer cites, and the answer itself.
+window.kitCase = {
+  offer() {
+    const a = asked.at(-1); if (!a?.passages.length || $('#answer-card').hidden) return [];
+    const src = (p) => { const d = S.docs.find((x) => x.name === p.docName), sha = [d?.hash, d?.id].find((x) => /^[0-9a-f]{64}$/.test(x || '')); return sha ? { sha256: sha, name: p.docName, size: d.size } : { name: p.docName }; };
+    const list = a.used.size ? a.passages.filter((p) => a.used.has(p.cid)) : a.passages;
+    return [...list.map((p) => ({ key: `b-rag:${p.docName}:${p.page ?? ''}:${p.text.slice(0, 80)}`, title: `“${p.text.replace(/\s+/g, ' ').trim()}”`.slice(0, 180), text: `${p.text}\n\n${a.used.has(p.cid) ? 'Cited in answer to' : 'Found for'} the question: ${a.q}`, kind: 'passage', at: p.page != null ? { page: p.page } : null, source: src(p), made: { by: 'B-RAG search' }, pick: a.used.has(p.cid) })),
+      { title: `Answer: ${a.q}`.slice(0, 200), text: `${a.text}\n\n${a.who} An answer written by a language model is not evidence; the passages are.`, kind: 'answer', source: list.length ? src(list[0]) : null, made: { by: 'B-RAG answer' }, pick: false }];
+  }
+};
 async function ask(ev) {
   ev?.preventDefault();
   const q = $('#question').value.trim();
@@ -516,6 +532,7 @@ async function ask(ev) {
     const relevant = ranked.filter((p) => p.relevant).slice(0, k);
     $('#answer-card').hidden = false;
     if (!relevant.length) {
+      asked.push({ q, text: 'No relevant passage was found, so the model was not asked.', who: '', passages: [], used: new Set(), at: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC' });
       const closest = [...ranked].sort((a, b) => b.score - a.score).slice(0, k);
       $('#answer').replaceChildren(el('span', { className: 'none', textContent: `No relevant passage was found in your documents, so the model was not asked. The closest passage has a similarity of ${(closest[0]?.score ?? 0).toFixed(3)}, below the threshold of ${min.toFixed(2)}, and none contains most of the distinctive words of the question. Try other words, or add the documents that would answer it.` }));
       renderSources(closest, null, 'None of these passages passed the relevance test. They are the closest matches.');
@@ -531,6 +548,7 @@ async function ask(ev) {
     const { used, bad } = renderAnswer(text.trim(), relevant);
     renderSources(relevant, used, `${pl(relevant.length, 'passage', 'passages')} with ${test} ${relevant.length === 1 ? 'was' : 'were'} given to the model. Cited ones are marked.`);
     $('#answered').textContent = `${who} It was given ${pl(relevant.length, 'passage', 'passages')}.`;
+    asked.push({ q, text: text.trim(), who: $('#answered').textContent, passages: relevant, used: new Set(used), at: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC' });
     const declined = /\b(documents|passages) do not (answer|contain)/i.test(text);
     const warn = !used.size && !declined
       ? 'This answer cites no passage, so nothing in it is shown to come from your documents.'
@@ -592,6 +610,10 @@ $('#stopBtn').onclick = () => { S.stopped = true; S.stop?.(); };
 $('#copyBtn').onclick = async () => {
   const t = `${$('#answer').textContent}\n\n${$('#answered').textContent}`;
   try { await navigator.clipboard.writeText(t); setStatus('The answer was copied.'); } catch { setStatus('Copying was blocked by the browser.'); }
+};
+$('#logBtn').onclick = () => {
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([logText()], { type: 'text/plain;charset=utf-8' })), download: `questions-${new Date().toISOString().slice(0, 10)}.txt` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
 $('#pg-close').onclick = () => $('#passage').close();
 $('#passage').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });

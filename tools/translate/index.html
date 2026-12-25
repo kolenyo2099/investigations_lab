@@ -60,7 +60,7 @@
           <span class="muted">Two sentences about families leaving a village. Swahili has less training data, so expect rougher output.</span>
           <span class="go">Use this sample</span>
         </button>
-        <p class="hint">PDFs need real text in them; a scanned page is only a picture, and this tool cannot read it.</p>
+        <p class="hint">PDFs need real text in them; a scanned page is only a picture. Turn it into text with the <a href="../ocr/">Text Reader</a> first.</p>
       </aside>
     </div>
   </section>
@@ -122,8 +122,21 @@
             <button class="btn" type="button" id="stopBtn" hidden>Stop</button>
             <button class="btn" type="button" id="againBtn">Translate again</button>
             <button class="btn" type="button" id="copyBtn">Copy the translation</button>
+            <button class="btn" type="button" id="pairBtn">Download both side by side</button>
           </p>
         </div>
+        <div class="fsec">
+          <h3 class="fsec-h">Checked by a person</h3>
+          <label class="chk"><input type="checkbox" id="spk"> Someone who speaks the language has checked it</label>
+          <label class="fld" id="spkWho" hidden><span>Who, and what they changed</span><input type="text" id="spkNote" maxlength="200"></label>
+          <p class="hint">You can correct the translation directly. The download says whether it was corrected and checked.</p>
+        </div>
+        <details class="fsec" id="glossSec">
+          <summary class="fsec-h">Names and terms</summary>
+          <p class="hint">One per line, as they are written and as they should be translated: قناة = channel. The model cannot be told to follow them, so the tool looks for each one afterwards and says which are missing.</p>
+          <textarea id="gloss" aria-label="Names and terms" rows="5" dir="auto" style="width:100%;font:14px/1.5 var(--sans);border:1px solid var(--line-2);border-radius:3px;padding:6px 8px"></textarea>
+          <p class="hint" id="glossKept"></p>
+        </details>
         <details class="fsec" id="histSec">
           <summary class="fsec-h">History <span class="cnt" id="histCnt">off</span></summary>
           <label class="chk"><input type="checkbox" id="histOn"> Keep a history of translations</label>
@@ -143,6 +156,7 @@
           <section class="card">
             <header class="card-h"><div><h3>Translation</h3><p class="sub" id="outSub"></p></div></header>
             <textarea id="outputText" aria-label="Translation" readonly></textarea>
+            <p class="hint" id="glossNote" role="status" style="padding:0 14px 10px" hidden></p>
           </section>
         </div>
       </main>

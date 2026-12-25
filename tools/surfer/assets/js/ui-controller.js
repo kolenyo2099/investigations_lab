@@ -9,6 +9,7 @@ import { graphData, networkMetrics, communities, vizManager, rawData, filteredDa
 import { communityColors, SIGNAL_COLORS } from './visualization.js';
 import { postEngagement, postMatchesNode, normalizeUserIdentifier, safeExternalUrl } from './post-utils.js';
 import { toast } from './notifications.js';
+import { renderVerdict } from './verdicts.js';
 
 export function updateStatCards(statsData) {
   if (!statsData) return;
@@ -346,6 +347,10 @@ function openComparisonView(primaryNode, comparisonUsername) {
 }
 
 export function openNodeModal(node) {
+  fillNodeModal(node);
+  renderVerdict(node, document.getElementById('modal-body'));
+}
+function fillNodeModal(node) {
   const modalEl = document.getElementById('node-modal');
   const modalBody = document.getElementById('modal-body');
   const modalTitle = document.getElementById('modal-title');
