@@ -1,8 +1,9 @@
 // Turns texts, pictures, sound and video into vectors in one shared space, with EmbeddingGemma 2. Runs off the page.
 import { AutoConfig, AutoModel, AutoProcessor, RawImage, RawVideo, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
-import { MODEL, REVISION, CPU_GRAPH, DIM, PREFIX, BUDGET } from './model.js';
+import { MODEL, REVISION, CPU_GRAPH, DIM, PREFIX, BUDGET } from '../model.js';
 
 env.allowLocalModels = false;
+env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
 let gpu = false, model = null, processor = null, has = '';
 const seen = {};
 

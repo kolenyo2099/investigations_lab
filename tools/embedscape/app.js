@@ -371,15 +371,47 @@ async function renderChecks() {
 /* ---------- build ---------- */
 let W = null, N = null, calls = new Map(), callId = 0, onDownload = null;
 function stop() { run++; W?.terminate(); N?.terminate(); W = N = null; for (const c of calls.values()) c.no(new Error('stopped')); calls.clear(); resetBuild(); }
-function ask(needs, batch) {
-  if (!W) {
-    W = new Worker('./worker.js', { type: 'module' });
-    W.onmessage = ({ data }) => {
-      if (data.type === 'download') return onDownload?.(data);
-      const c = calls.get(data.id); if (!c) return;
-      calls.delete(data.id); data.type === 'vecs' ? c.ok(data.vecs) : c.no(new Error(data.message));
+function heard(data) {
+  if (data.type === 'download') return onDownload?.(data);
+  if (data.type === 'broken') { for (const c of calls.values()) c.no(new Error(data.message || 'The model could not start.')); return calls.clear(); }
+  const c = calls.get(data.id); if (!c) return;
+  calls.delete(data.id); data.type === 'vecs' ? c.ok(data.vecs) : c.no(new Error(data.message));
+}
+// Without a graphics card, the model runs in a hidden frame where the browser allows several threads (engine/sw.js).
+// Where that does not work, it runs in an ordinary worker, on one thread.
+async function threaded() {
+  if (!navigator.serviceWorker || await navigator.gpu?.requestAdapter().catch(() => null)) return null;
+  const f = h('iframe', { src: './engine/', hidden: '', title: 'EmbedScape engine' });
+  let hear, over = false; const end = () => { over = true; removeEventListener('message', hear); f.remove(); };
+  const ready = new Promise((ok) => {
+    hear = ({ data, source, origin }) => {
+      if (source !== f.contentWindow || origin !== location.origin || !data?.engine) return;
+      data.engine.type === 'frame' ? ok(data.engine.threads) : heard(data.engine);
     };
-    W.onerror = (e) => { for (const c of calls.values()) c.no(new Error(e.message || 'The model could not start.')); calls.clear(); };
+    addEventListener('message', hear);
+  });
+  const start = async () => {
+    const reg = await navigator.serviceWorker.register('./engine/sw.js'), sw = reg.active || reg.waiting || reg.installing;
+    if (sw.state !== 'activated') await new Promise((ok) => sw.addEventListener('statechange', () => sw.state === 'activated' && ok()));
+    if (!over) document.body.append(f);
+    return ready;
+  };
+  const works = await Promise.race([start().catch(() => false), new Promise((ok) => setTimeout(ok, 5000, false))]);
+  if (!works) { end(); return null; }
+  return { postMessage: (data, move) => f.contentWindow.postMessage(data, location.origin, move), terminate: end };
+}
+function plain() {
+  const w = new Worker('./engine/worker.js', { type: 'module' });
+  w.onmessage = ({ data }) => heard(data);
+  w.onerror = (e) => heard({ type: 'broken', message: e.message });
+  return w;
+}
+let starting = null;
+async function ask(needs, batch) {
+  const now = run;
+  if (!W) {
+    W = await (starting ??= threaded().then((t) => t || plain()).finally(() => { starting = null; }));
+    if (now !== run) throw new Error('stopped');
   }
   return new Promise((ok, no) => {
     const id = ++callId; calls.set(id, { ok, no });

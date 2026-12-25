@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>EmbedScape engine</title>
+<!-- A hidden frame in which browsers allow several processor threads (see sw.js). It only passes messages between the page and the worker. -->
+<script type="module">
+  const say = (data) => parent.postMessage({ engine: data }, location.origin);
+  if (crossOriginIsolated) {
+    const w = new Worker('./worker.js', { type: 'module' });
+    w.onmessage = ({ data }) => say(data);
+    w.onerror = (e) => say({ type: 'broken', message: e.message });
+    addEventListener('message', ({ data, source, origin }) => { if (source === parent && origin === location.origin) w.postMessage(data); });
+  }
+  say({ type: 'frame', threads: crossOriginIsolated });
+</script>
