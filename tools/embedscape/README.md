@@ -48,7 +48,7 @@ Quality was measured with the same model files outside the browser, on public da
 
 - **A link is a similarity, not a finding.** It does not mean that two items share a source, or that one is about the other. Up to about one link in ten may be chance, by the tool's own count.
 - **Missing links prove nothing.** In a very varied collection most items stay without links. In the five-language news test, 24 links came out of 204 sentences.
-- **A graphics card matters.** Photos, sound and video use it through WebGPU (recent Chrome or Edge). Without one, on a slow test machine, a short text took about a quarter of a second, a photo about 10 seconds and a video part more than a minute. Without a graphics card pictures are also read more coarsely. Speed on a real graphics card has not been measured; that path was only checked with a software stand-in.
+- **A graphics card matters.** Photos, sound and video use it through WebGPU (recent Chrome or Edge). Without one, on a slow test machine, a short text took about a quarter of a second, a photo about 10 seconds and a video part more than a minute. Without a graphics card pictures are also read more coarsely. No real graphics card was available for testing: with a software stand-in, texts were read, but photos and sound were too slow to finish.
 - Speech is compared by what the model hears, without a transcript. For the words themselves use HRC Transcribe, and add the transcript here.
 - Every item is compared with every other. That took about 10 seconds for 4,000 items and grows with the square of the number.
 - The language guess is rough. Small languages count with the other texts, so their items may still cluster by language.
