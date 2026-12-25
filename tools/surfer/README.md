@@ -36,7 +36,7 @@ Surfer looks at three things two accounts can do within a short time of each oth
 
 Surfer also counts, inside each group, how many accounts were created within a day of each other, have similar usernames, wrote similar texts, or posted in bursts. These never put an account in a group. Ordinary accounts share them all the time, and anyone can have a language model reword each post.
 
-Similar wording means that two texts have at least 30% of their five-word sequences in common. If you tick "Also compare what the groups wrote, by meaning", Surfer also compares them with `Xenova/paraphrase-multilingual-MiniLM-L12-v2`, pinned to one revision, which covers about 50 languages.
+Similar wording means that two texts have at least 30% of their five-word sequences in common. If you tick "Also compare what the groups wrote, by meaning", Surfer also compares them with `Xenova/paraphrase-multilingual-MiniLM-L12-v2`, pinned to one revision, which covers about 50 languages. Two texts count as the same from a similarity of 0.85. On 870 sentence pairs in English, Arabic and Spanish that people had scored ([STS17](https://huggingface.co/datasets/mteb/sts17-crosslingual-sts)), that limit found 62% of the pairs with the same meaning and wrongly matched 1% of the unlike ones. Newer compact models were compared in December 2026 and not adopted: at 1% wrong matches this model found 63%, Granite Embedding 97M R2 47% and multilingual E5 small 41%. EmbeddingGemma 2 found 74%, a difference within the margin of error, for a larger download and slower reading.
 
 ### There is no score
 
