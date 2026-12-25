@@ -7,6 +7,7 @@
 <script src="../shared/kit-context.js" data-tool="videologue" defer></script>
 <link rel="stylesheet" href="../shared/toolkit.css">
 <style>
+.looks{margin:16px 0 0;font-size:14.5px}.looks+.drop{margin-top:12px}
 .prog{margin-top:14px;display:grid;gap:8px;justify-items:start}
 .prog .track{width:100%;height:6px;border-radius:3px;background:var(--surface-2);border:1px solid var(--line);overflow:hidden}
 .prog .fill{height:100%;width:0;background:var(--pri)}
@@ -84,7 +85,7 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
 #mark-draw{position:absolute;inset:0;cursor:crosshair;touch-action:none}
 .mctl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}.mctl input[type=range]{flex:1 1 100%}
 #sheet-prev{width:100%;height:auto;border:1px solid var(--line-2);display:block}
-@media (max-width:860px){.imp,.rev{grid-template-columns:minmax(0,1fr)}.exp{grid-template-columns:minmax(0,1fr);height:auto}#side{border-right:0;border-bottom:1px solid var(--line)}.dlg{grid-template-columns:minmax(0,1fr)}.bar{overflow-x:auto}.brand span,.hdr-ds{display:none}.picked{top:0}.grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}}
+@media (max-width:860px){.imp,.rev{grid-template-columns:minmax(0,1fr)}.dlg{grid-template-columns:minmax(0,1fr)}.picked{top:0}.grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}}
 </style>
 </head>
 <body>
@@ -109,7 +110,8 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
     <div class="imp">
       <div>
         <h1>Make a catalogue of what appears in your videos</h1>
-        <p class="lede">Add one video or a whole folder, and Videologue goes through them picture by picture and gathers the people, faces, vehicles, flags and other things it finds, each with the file it came from and the moment it appears. You can then check what it found, gather the pieces that matter into collections, and export them as contact sheets. Your videos are read in this browser and are never uploaded, and what you find is saved in this browser's own storage.</p>
+        <p class="lede">Add a video or a folder. Videologue finds the people, faces, vehicles, flags and other things in it, each with its file and moment, for you to check and gather into collections. Your videos stay in this browser.</p>
+        <p class="looks"><span id="look-sum"></span> <button class="lnk" type="button" id="look-go">Change what it looks for</button></p>
         <div class="drop" id="drop">
           <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="4" y="8" width="26" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M14 13v8l7-4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
           <strong>Drop videos or a folder here</strong>
@@ -137,7 +139,7 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
         <form id="look" autocomplete="off">
           <fieldset class="look">
             <legend>What should it look for?</legend>
-            <p class="hint" style="margin-bottom:10px">Choose before you add videos. A shorter list gives you less to sort through afterwards, and you can search the same video for something else later. If you choose nothing, the videos are added without being searched, and you can add things from them by hand.</p>
+            <p class="hint" style="margin-bottom:10px">Choose before you add videos. A shorter list leaves less to sort through, and you can search again for something else later. Choose nothing to add things by hand.</p>
             <div id="look-groups"></div>
             <label class="pick"><input type="checkbox" name="faces" checked><strong>Faces</strong><span class="hint">Finds where faces are. It does not recognise anyone, and it cannot tell you whether two faces belong to the same person.</span></label>
             <label class="pick"><input type="checkbox" name="described"><strong>Something you describe, such as buildings</strong><span class="hint" id="described-hint">Use this for anything that is not in the lists above. It downloads a further model the first time and makes the search slower for every description you add.</span></label>
@@ -155,12 +157,13 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
             <summary>How the videos are read</summary>
             <div class="opts">
               <label class="fld"><span>Seconds between pictures</span><input type="number" name="every" min="0.1" max="60" step="0.1" value="0.5"></label>
-              <label class="fld"><span>Lowest score to keep, <output id="o-min">0.40</output></span><input type="range" name="min" min="0.2" max="0.9" step="0.05" value="0.4"></label>
-              <label class="fld"><span>Group repeats when they look alike, <output id="o-same">0.80</output></span><input type="range" name="same" min="0.6" max="1" step="0.05" value="0.8"></label>
+              <label class="fld"><span>Lowest score to keep, <output id="o-min">0.40</output></span><input type="range" name="min" aria-label="Lowest score to keep" min="0.2" max="0.9" step="0.05" value="0.4"></label>
+              <label class="fld"><span>Group repeats when they look alike, <output id="o-same">0.80</output></span><input type="range" name="same" aria-label="Group repeats when they look alike" min="0.6" max="1" step="0.05" value="0.8"></label>
             </div>
             <p class="hint" style="margin-top:8px">The tool looks at one picture at each interval, so anything that appears and disappears between two pictures is missed. When something seems to return later in the same video, its appearances are grouped under one entry. A higher number groups fewer of them, and 1.00 never does, which is the safer choice when two people are dressed alike.</p>
           </details>
         </form>
+
       </div>
       <aside class="imp-side">
         <div id="saved"></div>
@@ -171,7 +174,7 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
           <span class="go">Choose the file</span>
         </button>
         <input type="file" id="import-file" accept=".videologue,application/json" hidden>
-        <p class="note"><b>What gets downloaded.</b> <span id="dl-note">The first time you add a video, this tool downloads its models from Hugging Face and the code that runs them from jsDelivr. The browser keeps a copy.</span> Those two servers can see that this computer asked for the models. They never see your videos.</p>
+        <details class="fmt-d"><summary>What gets downloaded, and what is kept</summary><p><span id="dl-note">The first time you add a video, this tool downloads its models from Hugging Face and the code that runs them from jsDelivr. The browser keeps a copy.</span> Those two servers can see that this computer asked for the models. They never see your videos. What the tool finds is saved in this browser until you delete it.</p></details>
       </aside>
     </div>
   </section>
@@ -182,7 +185,7 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
   <!-- 3. Work -->
   <section class="screen" id="scr-work" hidden>
     <div class="exp">
-      <aside id="side" aria-label="Options">
+      <aside id="side" data-phone="Filters and options" aria-label="Options">
         <div data-for="things">
           <div class="side-sec">
             <label class="fld"><span>Video</span><select id="f-video"></select></label>

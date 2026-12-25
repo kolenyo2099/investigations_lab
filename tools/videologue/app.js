@@ -812,6 +812,14 @@ const on = (s, ev, fn) => $(s).addEventListener(ev, fn);
 const hit = (e, sel) => e.target.closest(sel), idOf = (e) => hit(e, '[data-id]')?.dataset.id;
 
 $('#look-groups').innerHTML = Object.entries({ ...GROUPS, other: ['Everything else', ''] }).map(([k, [title, l]]) => `<label class="pick"><input type="checkbox" value="${k}" ${['people', 'vehicles', 'street', 'carried'].includes(k) ? 'checked' : ''}><strong>${title}</strong>${k === 'people' ? '' : `<span class="hint">${k === 'other' ? 'Adds furniture, food, sports equipment, clothing and some 200 other everyday things, which usually makes for a very long list.' : `For example ${{ vehicles: 'cars, pickup trucks, heavy trucks, ambulances, helicopters and boats', street: 'flags, traffic signs, tents, barrels and surveillance cameras', carried: 'helmets, masks, backpacks, phones, cameras, megaphones and knives', animals: 'dogs, horses, donkeys and camels' }[k]}.`}</span>`}</label>`).join('');
+// The choices sit below the drop area, so say above it what the next search will look for.
+const lookSum = () => {
+  const f = $('#look').elements, on = $$('#look-groups input:checked').map(i => i.closest('.pick').querySelector('strong').textContent.toLowerCase());
+  if (f.faces.checked) on.push('faces'); if (f.described.checked) on.push('what you describe'); if (f.gun.checked) on.push('possible firearms'); if (f.war.checked) on.push('weapons and possible victims (weak model)');
+  $('#look-sum').textContent = on.length ? `It will look for ${new Intl.ListFormat('en').format(on)}.` : 'It will not search the videos; you add things by hand.';
+};
+$('#look').addEventListener('change', lookSum); lookSum();
+$('#look-go').onclick = () => { const l = $('#look'); l.scrollIntoView({ block: 'start' }); l.querySelector('input').focus({ preventScroll: true }); };
 on('#look', 'submit', e => e.preventDefault());
 on('#look', 'input', () => { const f = $('#look').elements; $('#o-min').textContent = (+f.min.value).toFixed(2); $('#o-same').textContent = (+f.same.value).toFixed(2); $('#phrases-f').hidden = !f.described.checked; });
 on('#brand', 'click', () => { if (!busy) show('import'); });

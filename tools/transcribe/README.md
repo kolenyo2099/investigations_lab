@@ -1,4 +1,4 @@
-# Transcriber
+# HRC Transcribe
 
 Transcribes interviews, hearings and video evidence with OpenAI's Whisper, running in the browser. The recording is read on the device and never uploaded. The page contacts two servers: cdn.jsdelivr.net for the transcription library (transformers.js 4.3.2) and the MP4 reader (mp4box 0.5.2), and huggingface.co for the model weights. Both are cached by the browser after the first run, so later runs work offline.
 

@@ -7,6 +7,14 @@
 /* Hidden side panel: the map and the photo take its column. */
 .work.side-collapsed{grid-template-columns:44px minmax(0,1fr)}
 .work.side-collapsed>.side{display:none}
+.menu{position:relative}
+.menu>summary{list-style:none}.menu>summary::-webkit-details-marker{display:none}
+.menu>summary::after{content:"";border:4px solid transparent;border-top-color:currentColor;margin-top:4px}
+.menu>div{position:absolute;right:0;top:calc(100% + 4px);z-index:2000;display:grid;min-width:220px;padding:4px;border:1px solid var(--line-2);border-radius:3px;background:var(--surface)}
+.menu>div button{text-align:left;padding:8px 10px;border:0;border-radius:3px;background:none;cursor:pointer;font-size:13.5px}
+.menu>div button:hover,.menu>div button:focus-visible{background:var(--surface-2)}
+/* The drawing tools wait until there is a photo, or a map in Draw mode, to draw on. */
+body:not([data-mode=draw]) .image-panel:has(.no-image:not([style*="none"])) .toolbar{display:none}
 .panel-toggle{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 /* where the hidden panel was: a strip that says how to bring it back */
 .panel-rail{display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 0;border:0;border-right:1px solid var(--line-2);background:var(--surface);color:var(--ink);cursor:pointer;font:700 14px var(--sans)}
@@ -241,6 +249,13 @@ dialog::backdrop{background:rgba(8,17,31,.45)}
   .app{height:auto;min-height:100vh}
   body{overflow:auto}
   .bar{flex-wrap:wrap;height:auto;padding-block:8px}
+  .bar .modes{flex-wrap:wrap}
+  .menu>div{right:auto;left:0}
+  .bar .panel-toggle{display:none}
+  /* The photo and the map come first; the introduction follows. The other tools start with their instructions. */
+  body[data-mode=map] .side{order:2}
+  .content-container{order:1}
+  body[data-mode=map] .image-panel{order:-1}
   .work{grid-template-columns:1fr}
   .side{border-right:0;border-bottom:1px solid var(--line);max-height:none}
   .work.side-collapsed{grid-template-columns:1fr}

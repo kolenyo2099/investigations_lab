@@ -8,14 +8,16 @@
 .side input[type=range]{width:100%}
 .side .lnk{text-align:left}
 .stage{position:relative;background:#000;border-radius:10px 10px 0 0;overflow:hidden;display:grid;place-items:center;min-height:240px}
-#out{display:block;max-width:100%;max-height:calc(100vh - 260px);width:auto;height:auto}
+#out{display:block;max-width:100%;max-height:max(240px,calc(100vh - 350px));width:auto;height:auto}
 .veil{position:absolute;inset:auto 0 12px;margin:0 auto;width:max-content;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.6);color:#fff;font-size:13.5px}
 .transport{align-items:center;flex-wrap:nowrap}
 .transport #seek{flex:1;width:auto;min-width:80px}
+.viewing{align-items:center;gap:6px 18px}
+.viewing .chk{align-self:auto}
 .time{font:13px var(--mono);color:var(--ink-2);white-space:nowrap}
 /* The source video is never shown: frames reach the screen only through the masked canvas. */
 #src{position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
-@media (max-width:760px){
+@media (max-width:860px){
   .imp,.rev{grid-template-columns:minmax(0,1fr)}
-  .exp{grid-template-columns:minmax(0,1fr);height:auto}
+  #out{max-height:60vh}
 }

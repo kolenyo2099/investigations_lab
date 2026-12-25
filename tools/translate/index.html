@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Translate | Investigations Lab</title>
+  <title>HRC Translate | Investigations Lab</title>
 <script src="../shared/kit-context.js" data-tool="translate" defer></script>
   <meta name="description" content="Translate text, PDFs and Word documents in the browser. The text never leaves the device.">
   <link rel="stylesheet" href="../shared/toolkit.css">
@@ -14,7 +14,7 @@
   <header class="bar">
     <button class="brand" id="brand" type="button" title="Start again with new text">
       <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 1v5M10 14v5M1 10h5M14 10h5" stroke="currentColor" stroke-width="1.6"/><circle cx="10" cy="10" r="1.8" fill="currentColor"/></svg>
-      <b>Investigations Lab</b><span>Translate</span>
+      <b>Investigations Lab</b><span>HRC Translate</span>
     </button>
     <div class="hdr-ds"><span class="ds-name" id="dsName"></span></div>
     <nav class="seg" id="nav" aria-label="Screens" hidden>
@@ -31,7 +31,7 @@
     <div class="imp">
       <div>
         <h1>Translate text and documents on this device</h1>
-        <p class="lede">Paste text or open a PDF or Word document, and it is translated by a model that runs inside this browser, so the text is never uploaded. The first time you translate, the browser downloads the model from Hugging Face (about 900 MB, or 3.1 GB for the larger model) and the program code from jsDelivr, and keeps both for next time. Machine translation can drop clauses, reverse a negation or get names and numbers wrong, so have a person who reads the language check anything you rely on.</p>
+        <p class="lede">Paste text or open a document. The model runs inside this browser, so the text is never uploaded. Have someone who reads the language check anything you rely on.</p>
         <div class="drop" id="drop">
           <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M8 4h12l6 6v20H8z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M20 4v6h6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M17 26V15m-4.5 4.5L17 15l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
           <strong>Drop a PDF or Word document here</strong>
@@ -45,6 +45,7 @@
         </label>
         <p class="imp-msg err" id="impMsg" hidden></p>
         <p class="go-row"><button class="btn pri lg" type="button" id="goCheck" disabled>Continue</button></p>
+        <details class="fmt-d"><summary>What gets downloaded, and what is kept</summary><p>The first translation fetches the model from Hugging Face (about 900 MB, or 3.1 GB for the larger one) and the program code from jsDelivr. The browser keeps both.</p></details><details class="fmt-d"><summary>What machine translation gets wrong</summary><p>It can drop clauses, reverse a negation, or get names and numbers wrong, and the result still reads well.</p></details>
       </div>
       <aside class="imp-side">
         <p class="eyebrow">Try it without your own material</p>
@@ -108,22 +109,11 @@
   <!-- 3. Work -->
   <section class="screen" id="scr-work" hidden>
     <div class="exp">
-      <aside class="side">
+      <aside class="side" data-phone="Languages, names and history" aria-label="Languages, names and history">
         <div class="fsec">
           <h3 class="fsec-h">Languages</h3>
           <p class="hint" id="pairText"></p>
           <button class="lnk" type="button" id="changeBtn">Change the languages or the model</button>
-        </div>
-        <div class="fsec">
-          <h3 class="fsec-h">Progress</h3>
-          <p class="hint" id="progText">Nothing translated yet.</p>
-          <div class="prog" aria-hidden="true"><div id="progFill"></div></div>
-          <p class="row">
-            <button class="btn" type="button" id="stopBtn" hidden>Stop</button>
-            <button class="btn" type="button" id="againBtn">Translate again</button>
-            <button class="btn" type="button" id="copyBtn">Copy the translation</button>
-            <button class="btn" type="button" id="pairBtn">Download both side by side</button>
-          </p>
         </div>
         <div class="fsec">
           <h3 class="fsec-h">Checked by a person</h3>
@@ -147,6 +137,12 @@
       </aside>
       <main class="main">
         <p class="headline" id="headline"></p>
+        <div class="run">
+          <p class="hint" id="progText" role="status">Nothing translated yet.</p>
+          <div class="prog" aria-hidden="true"><div id="progFill"></div></div>
+          <button class="btn sm" type="button" id="stopBtn" hidden>Stop</button>
+          <button class="btn sm" type="button" id="againBtn">Translate again</button>
+        </div>
         <p class="note" id="lowNote2" hidden></p>
         <div class="pair">
           <section class="card">
@@ -154,7 +150,7 @@
             <textarea id="inputText" aria-label="Source text"></textarea>
           </section>
           <section class="card">
-            <header class="card-h"><div><h3>Translation</h3><p class="sub" id="outSub"></p></div></header>
+            <header class="card-h"><div><h3>Translation</h3><p class="sub" id="outSub"></p></div><div class="ctl"><button class="btn sm" type="button" id="copyBtn">Copy</button><button class="btn sm" type="button" id="pairBtn">Download both side by side</button></div></header>
             <textarea id="outputText" aria-label="Translation" readonly></textarea>
             <p class="hint" id="glossNote" role="status" style="padding:0 14px 10px" hidden></p>
           </section>

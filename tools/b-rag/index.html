@@ -30,7 +30,7 @@
     <div class="imp">
       <div>
         <h1>Ask questions of your own documents</h1>
-        <p class="lede">Add PDF, Word, text or HTML files and ask questions about them. Each file is read in this browser, split into short passages and stored only in this browser's local storage; nothing you add is uploaded. The page downloads its code libraries from jsDelivr and its models from Hugging Face the first time you use them, and your browser then keeps a copy.</p>
+        <p class="lede">Add documents, ask a question, and get an answer that points to the passages it came from. Your files stay in this browser.</p>
         <div class="drop" id="drop">
           <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M8 4h12l6 6v20H8z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M20 4v6h6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M17 26V15m-4.5 4.5L17 15l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
           <strong>Drop documents here</strong>
@@ -41,6 +41,7 @@
         </div>
         <p id="imp-msg" class="imp-msg" role="status" hidden></p>
         <div class="progress" id="imp-prog" hidden><div></div></div>
+        <details class="fmt-d"><summary>What gets downloaded, and what is kept</summary><p>The first time, the page fetches its code from jsDelivr and its search model from Hugging Face (about 118 MB). Your first question fetches the answer model, about 1.8 GB. The browser keeps both. Neither server receives your documents. The text is split into short passages and stored in this browser until you delete it.</p></details>
       </div>
       <aside class="imp-side">
         <div id="saved" hidden>
@@ -101,7 +102,7 @@
   <!-- 3. Ask -->
   <section class="screen" id="scr-ask" hidden>
     <div class="exp">
-      <aside class="side" aria-label="Library and answer settings">
+      <aside class="side" data-phone="Library and answer model" aria-label="Library and answer settings">
         <div class="fsec">
           <h3 class="fsec-h">Library</h3>
           <p class="hint" id="lib-sum"></p>
@@ -111,9 +112,9 @@
           <h3 class="fsec-h">Answer model</h3>
           <div class="modes" id="engines">
             <label class="mode on"><input type="radio" name="engine" value="granite" checked><strong>Granite 4.0 1B</strong>
-              <span>IBM's small instruct model, Apache 2.0 licence, run in this page by transformers.js. It downloads once from Hugging Face (about 1.8 GB) and covers twelve languages.</span></label>
+              <span>Runs in this page and covers twelve languages. 1.8 GB, fetched once from Hugging Face. Apache 2.0 licence.</span></label>
             <label class="mode" id="eng-chrome" hidden><input type="radio" name="engine" value="chrome"><strong>Chrome's built-in model</strong>
-              <span>An optional faster path. Chrome runs its own on-device model (Gemini Nano) through the Prompt API. Chrome chooses and updates that model, so its exact version is not known to this page.</span></label>
+              <span>Gemini Nano, usually faster. Chrome updates it, so this page cannot say which version answered.</span></label>
           </div>
         </div>
         <details class="fsec">

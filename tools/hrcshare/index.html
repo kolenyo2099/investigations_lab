@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>File transfer · Investigations Lab</title>
+<title>HRC Share · Investigations Lab</title>
 <script src="../shared/kit-context.js" data-tool="hrcshare" defer></script>
 <link rel="stylesheet" href="../shared/toolkit.css">
 <style>
@@ -41,7 +41,7 @@
   <header class="bar">
     <button class="brand" id="brand" type="button" title="Start over">
       <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 1v5M10 14v5M1 10h5M14 10h5" stroke="currentColor" stroke-width="1.6"/><circle cx="10" cy="10" r="1.8" fill="currentColor"/></svg>
-      <b>Investigations Lab</b><span>File transfer</span>
+      <b>Investigations Lab</b><span>HRC Share</span>
     </button>
     <div class="sp"></div>
     <button class="btn" id="openHow" type="button">How it works</button>
@@ -53,7 +53,7 @@
     <div class="imp">
       <div>
         <h1>Send a file straight to another browser</h1>
-        <p class="lede">Choose a file and this page writes an invite code for you to send to the other person, who opens this same page, pastes it in and sends you a reply code. The file then travels directly between the two browsers, encrypted in transit, and is never uploaded or stored anywhere else. In the default same-network mode the page contacts no server at all once it has loaded; the across-networks option under More options asks a public Google server to help the two browsers find each other.</p>
+        <p class="lede">Choose a file and send the other person the invite code this page writes. They paste it here, send you a reply code, and the file goes directly from your browser to theirs.</p>
         <div class="drop" id="dropZone">
           <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M8 4h12l6 6v20H8z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M20 4v6h6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M17 26V15m-4.5 4.5L17 15l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
           <strong>Drop the file you want to send</strong>
@@ -81,6 +81,7 @@
           </fieldset>
           <p class="hint">The receiver's page follows whatever you choose here, because the choice travels inside the invite code.</p>
         </details>
+        <details class="fmt-d"><summary>What gets contacted</summary><p>The file is encrypted on its way and never uploaded or stored anywhere else. On the same network, the page contacts no server once it has loaded. The across-networks option under More options asks a public Google server to help the two browsers find each other.</p></details>
       </div>
 
       <aside class="imp-side">

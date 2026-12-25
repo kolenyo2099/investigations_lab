@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Transcriber | Investigations Lab</title>
+<title>HRC Transcribe | Investigations Lab</title>
 <script src="../shared/kit-context.js" data-tool="transcriber" defer></script>
 <meta name="description" content="Transcribe interviews and video with Whisper in the browser. The file never leaves the device.">
 <link rel="icon" href="data:,">
@@ -48,7 +48,7 @@
   <header class="bar">
     <button class="brand" id="brand" type="button" title="Back to the start">
       <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="2" width="6" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 9a6 6 0 0 0 12 0M10 15v3M7 18h6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
-      <b>Investigations Lab</b><span>Transcriber</span>
+      <b>Investigations Lab</b><span>HRC Transcribe</span>
     </button>
     <div class="hdr-ds"><span class="ds-name" id="hdr-file"></span></div>
     <div class="seg" id="nav" role="group" aria-label="Steps">
@@ -63,7 +63,7 @@
     <div class="imp">
       <div>
         <h1>Transcribe interviews and video</h1>
-        <p class="lede">Bring in a recording and Whisper writes down what is said, with timestamps you can click to hear each line again. The file is read in this browser and never uploaded. The first time, the page fetches the transcription library from jsDelivr and the Whisper model, about 560 MB, from Hugging Face. Both stay in the browser cache, so later transcriptions work offline.</p>
+        <p class="lede">Bring in a recording and get a transcript you can click to hear, correct line by line and mark with speakers. The file stays in this browser.</p>
         <div class="drop" id="drop">
           <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M8 4h12l6 6v20H8z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M20 4v6h6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M17 26V15m-4.5 4.5L17 15l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
           <strong>Drop an audio or video file here</strong>
@@ -77,6 +77,7 @@
           <div><dt>MP4, M4A, MOV</dt><dd>Read two minutes at a time, so a recording of several hours fits in memory.</dd></div>
           <div><dt>WAV, MP3, FLAC, OGG, WebM</dt><dd>Decoded whole, which needs the file plus about 230 MB of memory per hour of audio. Convert a long recording to M4A first.</dd></div>
         </dl></details>
+        <details class="fmt-d"><summary>What gets downloaded, and what is kept</summary><p>The first time, the page fetches the transcription code from jsDelivr and the Whisper model you choose from Hugging Face. The next screen says how large it is. Both stay in the browser, so later transcriptions work offline.</p></details>
       </div>
       <aside class="imp-side">
         <h2 class="eyebrow">Or try a sample</h2>
@@ -210,7 +211,7 @@
 
   <section class="screen" id="scr-work" hidden>
     <div class="exp">
-      <aside class="side" aria-label="Progress and export">
+      <aside class="side" data-phone="File and downloads" aria-label="Progress and export">
         <div class="side-h"><h2 class="eyebrow">This transcript</h2></div>
         <div class="fsec">
           <dl id="facts"></dl>
@@ -502,7 +503,7 @@ addEventListener('beforeunload', (e) => { if (S.unsaved && corrected()) e.preven
 window.kitCase = {
     offer() {
         if (!S.chunks.length || S.busy) return [];
-        const id = `transcriber:${S.file.name}:${S.file.size}`, by = `Transcriber (${MODELS[S.model].name})`, source = { file: S.file }, sel = getSelection();
+        const id = `transcriber:${S.file.name}:${S.file.size}`, by = `HRC Transcribe (${MODELS[S.model].name})`, source = { file: S.file }, sel = getSelection();
         const note = (cs) => cs.some((c) => c.heard != null && c.text.trim() !== c.heard) ? 'Corrected by a person.' : 'Machine transcript; check it against the audio.';
         const line = (c, i) => ({ key: `${id}:${c.timestamp[0].toFixed(2)}`, title: `“${c.text.trim()}”`.slice(0, 200), text: [speakerAt(i) && `Speaker: ${speakerAt(i)}.`, note([c])].filter(Boolean).join(' '), kind: 'passage', at: { t0: c.timestamp[0], t1: c.timestamp[1] }, source, made: { by }, pick: false });
         const picked = sel.rangeCount && !sel.isCollapsed ? [...$('tx').children].flatMap((n, i) => sel.containsNode(n, true) && S.chunks[S.ts === 'word' ? [...$('tx').children].indexOf(n) : i] ? [i] : []) : [];
@@ -606,7 +607,7 @@ function header() {
     const fixed = corrected(), named = S.chunks.some((c) => c.speaker);
     return [fixed ? `Machine transcript with ${fN(fixed)} of ${fN(S.chunks.length)} lines corrected by a person: check quotes against the audio.` : `Machine transcript: check quotes against the audio.`,
         `${MODELS[S.model].name} transcribed ${S.file.name} on ${new Date().toISOString().slice(0, 10)}`
-        + `, language set to ${lang.selectedOptions[0].textContent}, in the Investigations Lab Transcriber.`,
+        + `, language set to ${lang.selectedOptions[0].textContent}, in HRC Transcribe, Investigations Lab.`,
         `It can mishear, drop or invent words. ${named ? 'Speaker names were added by a person.' : 'It does not mark who is speaking.'}`,
         ...(S.sha ? [`SHA-256 of the recording: ${S.sha}`] : [])];
 }

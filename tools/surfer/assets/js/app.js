@@ -516,6 +516,10 @@ export function renderHeadline() {
   const flagged = cibDetection?.suspiciousUsers?.size || 0;
   const ind = cibDetection?.indicators || {};
   const co = ind.coActionAccounts || 0;
+  // Once there is a result, reading it is the next step and running the check again is not.
+  const run = document.getElementById('cib-btn');
+  run.textContent = cibDetection ? 'Look again' : 'Look for coordination';
+  run.classList.toggle('pri', !cibDetection);
   const weak = Math.max(0, flagged - co);
   const pl = (n, one, many) => `${fmtN(n)} ${n === 1 ? one : many}`;
   if (cibDetection && co) {

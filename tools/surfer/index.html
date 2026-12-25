@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Zeeschuim Surfer | Investigations Lab</title>
+  <title>Schuim Surfer | Investigations Lab</title>
 <script src="../shared/kit-context.js" data-tool="surfer" defer></script>
   <link rel="stylesheet" href="../shared/toolkit.css">
   <link rel="stylesheet" href="assets/css/styles.css">
@@ -19,7 +19,7 @@
           <circle cx="5" cy="6" r="2.2"></circle><circle cx="19" cy="6" r="2.2"></circle><circle cx="12" cy="18" r="2.2"></circle>
           <path d="M7 7l3.5 9M17 7l-3.5 9M7.2 6h9.6"></path>
         </svg>
-        <b>Investigations Lab</b><span>| Zeeschuim Surfer</span>
+        <b>Investigations Lab</b><span>Schuim Surfer</span>
       </a>
       <div class="hdr-ds">
         <span class="ds-name" id="platform-indicator"></span>
@@ -43,11 +43,7 @@
         <div class="imp">
           <div>
             <h1>Find accounts that act together</h1>
-            <p class="lede">Open a social media export and Surfer looks for groups of accounts that post within seconds of each
-              other, share the same rare links or repost the same accounts. It also maps who mentions and tags whom. The
-              file is read in this browser and never uploaded. If you run the optional text-similarity check, the browser
-              downloads a 135&nbsp;MB multilingual model from huggingface.co and its runtime from cdn.jsdelivr.net once;
-              no posts are sent to either.</p>
+            <p class="lede">Open a social media export to find groups of accounts that post within seconds of each other, share the same rare links or repost the same accounts. The file stays in this browser.</p>
 
             <div class="drop" id="drop-zone">
               <strong>Drop a file here</strong>
@@ -65,7 +61,8 @@
               <div><dt>Saved projects</dt><dd>A .json.gz file saved from Surfer, with its results and settings.</dd></div>
               <div><dt>Size</dt><dd>Tested with 50,000 posts. Larger files work but the network view gets slow.</dd></div>
             </dl>
-          </div>
+            <details class="fmt-d"><summary>What gets downloaded, and what is kept</summary><p>Nothing, unless you leave the text-similarity check on: it fetches a 135&nbsp;MB multilingual model from huggingface.co and the code that runs it from cdn.jsdelivr.net, once. No posts are sent to either.</p></details>
+      </div>
 
           <aside class="imp-side" aria-label="Samples">
             <p class="eyebrow">Try it without your own data</p>
@@ -108,10 +105,9 @@
 
     <!-- 3. Work -->
     <div class="screen exp" id="scr-work" hidden>
-      <aside id="side" aria-label="Signals and filters">
+      <aside id="side" data-phone="Settings and filters" aria-label="Signals and filters">
         <section class="fsec">
-          <h2 class="fsec-h">Coordination signals</h2>
-          <button class="btn pri" id="cib-btn" disabled title="Load a dataset first">Look for coordination</button>
+          <h2 class="fsec-h">What counts as acting together</h2>
           <label class="fld" style="margin-top:12px">
             <span>Strictness <span class="val" id="threshold-value">Medium</span></span>
             <input type="range" id="cib-threshold" min="1" max="10" step="1" value="5" aria-describedby="threshold-hint">
@@ -169,7 +165,7 @@
           </div>
           <label class="fld" style="margin-top:8px">
             <span>Minimum engagement <output class="val" id="engagement-value">0 or more</output></span>
-            <input type="range" id="engagement-filter" min="0" max="10000" step="100" value="0">
+            <input type="range" id="engagement-filter" aria-label="Minimum engagement" min="0" max="10000" step="100" value="0">
           </label>
           <label class="fld" style="margin-top:8px">
             <span>Find an account or hashtag</span>
@@ -230,7 +226,8 @@
       </aside>
 
       <main id="main">
-        <p class="headline" id="headline"></p>
+        <div class="lead-row"><p class="headline" id="headline"></p>
+          <button class="btn pri lg" id="cib-btn" disabled title="Load a dataset first">Look for coordination</button></div>
 
         <div class="stats" id="stats">
           <div class="stat"><div class="v" id="stat-posts">0</div><div class="s">posts</div></div>
@@ -239,9 +236,11 @@
           <div class="stat"><div class="v" id="stat-nodes">0</div><div class="s">dots in the network</div></div>
           <div class="stat"><div class="v" id="stat-edges">0</div><div class="s">connections</div></div>
           <div class="stat"><div class="v" id="stat-communities">0</div><div class="s">communities</div></div>
+          <details class="more-stats"><summary>More figures</summary><div class="stats">
           <div class="stat more-stat"><div class="v" id="stat-hashtags">0</div><div class="s">hashtags</div></div>
           <div class="stat more-stat"><div class="v" id="stat-engagement">0</div><div class="s">average engagement</div></div>
           <div class="stat more-stat"><div class="v" id="stat-density">0</div><div class="s">network density</div></div>
+          </div></details>
         </div>
 
         <section class="card" id="cib-panel" style="display:none" aria-labelledby="cib-h">

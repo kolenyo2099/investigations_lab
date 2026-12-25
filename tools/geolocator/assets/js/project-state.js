@@ -484,7 +484,7 @@
       await autosaveStore('readwrite', (store) => store.put(buildProject(), 'current'));
       if (count === changeCount) unsaved = false;
     } catch (error) {
-      console.warn('Autosave failed; use Save project to keep your work.', error);
+      console.warn('Autosave failed; save the project to a file to keep your work.', error);
     }
   }
 
@@ -536,3 +536,11 @@
   window.markProjectDirty = markProjectDirty;
   window.GeolocatorProject = { build: buildProject, apply: applyProject, validate: validateProject, wrapFeature, saveNow: autosaveNow };
 })();
+
+// The Project menu closes after a choice, on Escape and on a click elsewhere.
+{
+  const menu = document.getElementById('projectMenu');
+  document.addEventListener('click', (e) => { if (menu.open && !e.target.closest('#projectMenu > summary')) menu.open = false; });
+  // On window, before the drawing shortcuts, which keep Escape for themselves.
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open) { e.stopImmediatePropagation(); menu.open = false; menu.querySelector('summary').focus(); } }, true);
+}

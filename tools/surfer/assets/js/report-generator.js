@@ -124,7 +124,7 @@ export function generateInvestigationReport(cibDetection, filteredData, params, 
   <div class="container">
     <div class="header">
       <h1>Coordination signals report</h1>
-      <div class="subtitle">Made with Zeeschuim Surfer on ${escapeHtml(timestamp)} from ${escapeHtml(platformText)}</div>
+      <div class="subtitle">Made with Schuim Surfer on ${escapeHtml(timestamp)} from ${escapeHtml(platformText)}</div>
     </div>
 
     <div class="section">
@@ -832,7 +832,7 @@ export function generateInvestigationReport(cibDetection, filteredData, params, 
     </div>
 
     <div class="footer">
-      <p><strong>Made with Zeeschuim Surfer</strong>, HRI Lab toolkit. The file was analysed in a browser and opens offline.</p>
+      <p><strong>Made with Schuim Surfer</strong>, HRI Lab toolkit. The file was analysed in a browser and opens offline.</p>
       <p>Report generated: ${escapeHtml(timestamp)}</p>
       <p style="margin-top: 1rem; font-size: 0.75rem; color: #9ca3af;">
         This is an automated analysis report. All findings should be verified by qualified investigators.

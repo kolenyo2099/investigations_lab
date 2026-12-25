@@ -34,7 +34,7 @@ const pages = {
     if (noCopy) todo.push([`${plural(noCopy, 'file')} known only by fingerprint, with no copy in the case`, 'sources']);
     if (wr.length) todo.push([`${plural(wr.length, 'place')} in the write-up to look at`, 'write']);
     return `<p class="headline"><b>${plural(d.findings.length, 'finding')}</b> from ${plural(d.sources.length, 'source')}: ${by('checked')} checked, ${leads} not checked yet and ${by('dismissed')} dismissed.</p>
-    <div class="two"><section class="card"><header class="card-h"><h3>The question</h3></header><form class="pad" data-form="meta">
+    <div class="two${d.findings.length ? ' busy' : ''}"><section class="card"><header class="card-h"><h3>The question</h3></header><form class="pad" data-form="meta">
       ${fld('Name of the case', `<input type="text" name="label" maxlength="80" required value="${esc(d.label)}">`)}${fld('What are you trying to find out?', `<textarea name="question" rows="3">${esc(m.question)}</textarea>`)}
       ${fld('Your name or initials, for the record of who checked what', `<input type="text" name="who" maxlength="60" value="${esc(who.get())}">`)}<p class="hint">Your initials are kept in this browser outside the case, unencrypted.</p><div class="acts"><button class="btn pri">Save</button></div></form></section>
     <section class="card"><header class="card-h"><h3>Still to do</h3></header>${todo.length ? `<ul class="todo">${todo.map(([t, v, fl]) => `<li><span>${esc(t)}</span><button type="button" class="lnk" data-go="${v}" data-filter="${esc(JSON.stringify(fl || {}))}">Show</button></li>`).join('')}</ul>` : `<p class="empty">${d.findings.length ? 'Nothing is waiting.' : 'Nothing has been saved yet. Open any tool and use Save to case, or add sources here.'}</p>`}</section></div>

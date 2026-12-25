@@ -18,10 +18,10 @@
   const IMG = /^image\//, VID = /^video\/|\.(mp4|m4v|mov|webm|mkv)$/i, AUD = /^audio\/|\.(mp3|m4a|wav|ogg|opus|flac)$/i, DOC = /\.(pdf|docx|txt|md|html?)$/i;
   const TOOLS = {
     ocr: ['ocr', 'Text Reader', [IMG, /\.pdf$/i], '#file'], autobolt: ['autobolt', 'AutoBolt', [IMG], 'input[type=file][accept="image/*"]'], geolocator: ['geolocator', 'Geolocator', [IMG], '#imageUpload'],
-    skyline: ['skyline', 'Skyline Match', [IMG], '#file'], videologue: ['videologue', 'Videologue', [VID], '#file'], transcriber: ['transcribe', 'Transcriber', [AUD, VID], '#file'],
-    censorama: ['censorama', 'Censorama', [VID], '#file'], jepajepa: ['jepajepa', 'Jepa! Jepa!', [IMG, VID], '#file'], translate: ['translate', 'Translator', [/\.(pdf|docx|txt)$/i], '#file'],
+    skyline: ['skyline', 'Skyline Finder', [IMG], '#file'], videologue: ['videologue', 'Videologue', [VID], '#file'], transcriber: ['transcribe', 'HRC Transcribe', [AUD, VID], '#file'],
+    censorama: ['censorama', 'Censorama', [VID], '#file'], jepajepa: ['jepajepa', 'Jepa! Jepa!', [IMG, VID], '#file'], translate: ['translate', 'HRC Translate', [/\.(pdf|docx|txt)$/i], '#file'],
     'b-rag': ['b-rag', 'B-RAG', [DOC], '#file'], embedscape: ['embedscape', 'EmbedScape', [/\.(csv|tsv|xlsx?|ndjson|jsonl|txt|md|pdf|json)$/i], '#file'], events: ['events', 'Event Data Explorer', [/\.(csv|tsv)$/i], '#file'],
-    surfer: ['surfer', 'Surfer', [/\.(ndjson|jsonl|csv)$/i], '#file-input'], hrcshare: ['hrcshare', 'File transfer', [/./], '#fileInput']
+    surfer: ['surfer', 'Schuim Surfer', [/\.(ndjson|jsonl|csv)$/i], '#file-input'], hrcshare: ['hrcshare', 'HRC Share', [/./], '#fileInput']
   };
   const NAMES = { queryforge: 'QueryForge', kiln: 'Kiln', 'ch-ch-changes': 'Ch-Ch-Changes', case: 'Case file', ...Object.fromEntries(Object.entries(TOOLS).map(([k, v]) => [k, v[1]])) };
   const takes = (id, f) => TOOLS[id][2].some(re => re.test(f.type || '') || re.test(f.name || ''));
@@ -47,13 +47,15 @@
     if (me === 'case') return;
     const a = h('a', { href: BASE + 'case/', textContent: K.current ? `Case: ${K.current.label.length > 32 ? K.current.label.slice(0, 31) + '…' : K.current.label}` : 'What is a case?' });
     a.style.cssText = 'color:#1747a6;text-decoration:underline;text-underline-offset:2px';
+    // On phones the button alone is enough: its dialog says what a case is.
+    if (!K.current && matchMedia('(max-width: 640px)').matches) a.hidden = true, a.style.display = 'none';
     // A tool may hold unsaved work, so the case opens beside it. The new tab starts from a copy of this tab's session, key included.
     a.onclick = (e) => { if (K.current) { e.preventDefault(); window.open(a.href, '_blank'); } };
     box.replaceChildren(note, a, K.current ? btn('Save to case', () => openSave(), 'Save what this tool found, or write a finding by hand') : btn(known ? 'Open your case' : 'Start a case', () => openGate(), 'Keep what you find in every tool in one encrypted record in this browser'));
   }
   const strip = () => { const s = document.querySelector('.kit-context'); if (s && box.parentNode !== s) s.append(box); return s; };
   const refresh = async () => { known = (await K.list().catch(() => [])).length; draw(); };
-  K.on(refresh); K.ready.then(refresh);
+  K.on(refresh); K.ready.then(refresh); matchMedia('(max-width: 640px)').addEventListener('change', () => draw());
   K.on(() => dispatchEvent(new Event('kit-case'))); K.ready.then(() => dispatchEvent(new Event('kit-case')));
   document.addEventListener('click', (e) => { if (e.target.closest?.('[data-kit-save]')) openSave(); });
   if (!strip()) { const mo = new MutationObserver(() => { if (strip()) mo.disconnect(); }); mo.observe(document.documentElement, { childList: true, subtree: true }); }

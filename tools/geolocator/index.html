@@ -24,7 +24,7 @@
   <script src="assets/vendor/suncalc/suncalc.js"></script>
 
   <link rel="stylesheet" href="../shared/toolkit.css"/>
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261201.12"/>
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261225.1"/>
 
   <script src="assets/js/icons.js?v=20261130.1"></script>
 </head>
@@ -49,10 +49,12 @@
         <button type="button" id="anglesMode" onclick="setMapMode('angles')" aria-pressed="false">Road angles</button>
       </nav>
       <div class="sp"></div>
-      <button class="btn sm" type="button" onclick="newProject()">New project</button>
-      <button class="btn sm" type="button" onclick="document.getElementById('projectUpload').click()">Open project</button>
+      <details class="menu" id="projectMenu"><summary class="btn sm">Project</summary><div>
+        <button type="button" onclick="newProject()">New project</button>
+        <button type="button" onclick="document.getElementById('projectUpload').click()">Open a project file</button>
+        <button type="button" onclick="downloadProject()">Save the project to a file</button>
+      </div></details>
       <input id="projectUpload" type="file" accept="application/json,.json" hidden onchange="loadProjectFile(this)"/>
-      <button class="btn sm" type="button" onclick="downloadProject()">Save project</button>
       <button class="btn sm" type="button" onclick="openReport()">Report</button>
       <button class="btn sm ghost" type="button" onclick="showHelp()">Help</button>
     </header>
@@ -443,7 +445,7 @@
     <p>The Match tool, the numbered circle at the end of the drawing tools, marks one feature everywhere it appears. The number it is marking shows next to the tools: click the feature on each photo, then switch to Draw and click it on the map, and every pin gets that number and colour. Next feature, or pressing M again, moves to a new number; clicking a pin with the tool goes back to its feature. A feature has one pin on each photo and one on the map, so clicking again moves that pin. With the Select tool, double-click a pin to change its number; a pin on the map renamed C marks where the camera stood. Add map to report and Add photo view to report each keep the view as it is shown, with its drawings, as a figure. With a photo selected (or a drawing or pin on it), the photo button names it and adds only that photo with its own marks, so each view can be its own figure. Shift-click more photos, on the canvas or in the Layers list, to put several in one figure, and select text or drawings beside the photos to take them in as well (with nothing selected, everything in the panel goes in); zoom the panel first to show a detail. The report's Methodology section can be drafted from the figures and pins with Draft from this project, then edited. Report, in the top bar, opens a page with the figures, a key of the matched features, and fields for the claim, the conclusion and its limits, which you print or save as a PDF. Figures are pictures taken when you add them and do not change afterwards. A map figure shows what the map shows, so one added in Line of sight, Sun or Places (each has its own Add to the report button) carries that check: the sightline with the terrain profile and verdict, the sun and shadow lines with the matching times, or the place pins with their counts. An open Panoramax photo has Add to report next to Back to the map. Sticky notes, Google Street View and the 3D view are not in figures. The Line of sight points and the Sun settings are saved with the project. The report is saved with the project.</p>
 
     <h3>Saving</h3>
-    <p>Your work is kept in this browser as you go, so it is still here when you open the page again on this computer. New project clears it. Save project writes one file with your photos, drawings, notes and map position, to keep a copy or move it to another computer, and Open project restores it. Before opening another project, the tool downloads a backup of the current one.</p>
+    <p>Your work is kept in this browser as you go, so it is still here when you open the page again on this computer. The Project menu holds the rest. New project clears it. Save the project to a file writes one file with your photos, drawings, notes and map position, to keep a copy or move it to another computer, and Open a project file restores it. Before opening another project, the tool downloads a backup of the current one.</p>
 
     <h3>Known limits</h3>
     <p>Public Overpass servers are often busy; if all of them fail, wait a minute and try again. Panoramax coverage is uneven. The sun estimate from the photo is rough. Firefox works, but the 3D view runs best in Chrome, Edge or Safari.</p>
@@ -495,6 +497,6 @@
   <script src="assets/js/stitch-core.js?v=20261130.2"></script>
   <script src="assets/js/stitch.js?v=20261130.2"></script>
   <script src="assets/js/report.js?v=20261201.15"></script>
-  <script src="assets/js/project-state.js?v=20261201.10"></script>
+  <script src="assets/js/project-state.js?v=20261225.1"></script>
 </body>
 </html>

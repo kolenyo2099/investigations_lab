@@ -32,7 +32,7 @@
     <div class="imp">
       <div>
         <h1>Map a collection of texts by what they mean</h1>
-        <p class="lede">Open a spreadsheet of short texts, such as posts, testimonies or headlines, or a set of plain-text and PDF documents. A language model running in this browser places each text on a map so that texts about the same thing sit close together, even when they are written in different languages, and you can then search the collection by meaning rather than by keyword. Your files are read on this device and never uploaded. The first time you build a map, the browser downloads the program code from jsDelivr and the model, multilingual E5 small (about 135 MB), from Hugging Face, and keeps both for next time; opening an Excel file also fetches the spreadsheet reader from cdn.sheetjs.com.</p>
+        <p class="lede">Texts about the same thing end up close together, even in different languages. Search them by meaning, and see which topics are there. Your files stay on this device.</p>
         <div class="drop" id="drop">
           <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M8 4h12l6 6v20H8z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M20 4v6h6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M17 26V15m-4.5 4.5L17 15l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
           <strong>Drop a spreadsheet or documents here</strong>
@@ -48,6 +48,7 @@
           <div><dt>Saved map</dt><dd>A .json file saved from this tool, which opens without embedding again.</dd></div>
         </dl>
         <p class="hint jepa">For images and video, use <a href="../jepajepa/">Jepa! Jepa!</a></p>
+        <details class="fmt-d"><summary>What gets downloaded, and what is kept</summary><p>The first map fetches the program code from jsDelivr and the model, multilingual E5 small (about 135 MB), from Hugging Face; the browser keeps both. Opening an Excel file also fetches a spreadsheet reader from cdn.sheetjs.com. None of them receives your texts.</p></details>
       </div>
       <aside class="imp-side">
         <p class="eyebrow">Try it without your own material</p>
@@ -85,7 +86,7 @@
         </details>
       </div>
       <div class="rev-side">
-        <p class="hint" id="modelNote">Each text is turned into a list of numbers by multilingual E5 small, which reads about 100 languages and only looks at roughly the first 400 words of each text. UMAP then lays the texts out in two dimensions and k-means groups them into clusters.</p>
+        <p class="hint" id="modelNote">The model reads about 100 languages and looks at roughly the first 400 words of each text.</p>
         <details class="fsec">
           <summary class="fsec-h">More options: clusters and speed</summary>
           <div class="opts">
@@ -108,23 +109,7 @@
   <!-- 3. Work -->
   <section class="screen" id="scr-work" tabindex="-1" hidden>
     <div class="exp">
-      <aside class="side" aria-label="Search, clusters and tags">
-        <div class="fsec">
-          <h3 class="fsec-h"><label for="q">Search by meaning</label></h3>
-          <form class="qrow" id="qForm" role="search">
-            <input type="search" id="q" placeholder="For example: hospital without medicine" autocomplete="off">
-            <button class="btn pri" type="submit">Search</button>
-          </form>
-          <label class="fld thr"><span>Highlight the closest <span class="val" id="thVal">20</span> texts</span>
-            <input type="range" id="th" min="5" max="100" step="5" value="20" aria-describedby="thHint"></label>
-          <p class="hint" id="thHint">The list always fills up, even when nothing is really about your search, so compare the scores. Texts in the same language as the search tend to score a little higher.</p>
-          <p class="hint" id="resSum" aria-live="polite"></p>
-          <ol class="res" id="results" aria-label="Search results"></ol>
-          <p class="row" id="resTools" hidden>
-            <button class="lnk" type="button" id="selRes">Select these matches for tagging</button>
-            <button class="lnk" type="button" id="clearQ">Clear the search</button>
-          </p>
-        </div>
+      <aside class="side" data-phone="Clusters, tags and saving" aria-label="Clusters, tags and saving">
         <div class="fsec">
           <h3 class="fsec-h">Clusters <span class="cnt" id="clCnt"></span></h3>
           <div class="cl" id="clList"></div>
@@ -154,11 +139,31 @@
       </aside>
       <main class="main">
         <p class="headline" id="headline"></p>
+        <form class="qrow find" id="qForm" role="search">
+          <label class="sr" for="q">Search by meaning</label>
+          <input type="search" id="q" placeholder="Search by meaning, for example: hospital without medicine" autocomplete="off">
+          <button class="btn pri" type="submit">Search</button>
+        </form>
+        <div class="mapres">
         <section class="card">
           <header class="card-h"><div><h3>Map of the collection</h3><p class="sub">Drag to pan and scroll to zoom. Click a point to read it, and shift-click to select it.</p></div></header>
           <div class="mapwrap"><div id="deck" class="map" role="img" aria-label="Scatter map of the texts. Use the search results and the cluster list to reach the points by keyboard."></div></div>
         </section>
-        <p class="note">Positions come from UMAP, which keeps close neighbours close but says little about the distance between clusters. The layout uses a fixed seed, so the same file gives the same map. A cluster is a lead to read, not a finding.</p>
+        <section class="card found" aria-label="Search results">
+          <div class="card-h"><div><h3>Closest texts</h3><p class="sub" id="resSum" aria-live="polite"></p></div></div>
+          <div class="found-b">
+            <label class="fld thr"><span>Show the closest <span class="val" id="thVal">20</span></span>
+              <input type="range" id="th" min="5" max="100" step="5" value="20" aria-describedby="thHint"></label>
+            <ol class="res" id="results"></ol>
+            <p class="row" id="resTools" hidden>
+              <button class="lnk" type="button" id="selRes">Select these for tagging</button>
+              <button class="lnk" type="button" id="clearQ">Clear the search</button>
+            </p>
+            <p class="hint" id="thHint">There is always a closest text, even when nothing is about your search. Compare the scores. Texts in the language of the search score a little higher.</p>
+          </div>
+        </section>
+        </div>
+        <p class="note">Texts that sit close together are alike; the distance between clusters means little. A cluster is a lead to read, not a finding. The map is laid out with UMAP and grouped with k-means from multilingual E5 small embeddings, and the same file always gives the same map.</p>
       </main>
     </div>
   </section>

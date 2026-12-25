@@ -38,11 +38,12 @@
   const narrow = matchMedia('(max-width: 640px)');
   const seps = [];
   const sep = () => { const s = part('·'); s.setAttribute('aria-hidden', 'true'); seps.push(s); return s; };
-  // On phones each part takes its own line, so the separators would dangle.
+  const wide = [], small = [];
+  // Phones get one line: the stage, the way back to the other tools, and the case button.
   const fit = () => {
-    seps.forEach(s => { s.style.display = narrow.matches ? 'none' : ''; });
-    strip.style.flexDirection = narrow.matches ? 'column' : '';
-    strip.style.alignItems = narrow.matches ? 'flex-start' : 'center';
+    [...seps, ...wide].forEach(s => { s.style.display = narrow.matches ? 'none' : ''; });
+    small.forEach(s => { s.style.display = narrow.matches ? '' : 'none'; });
+    strip.classList.toggle('narrow', narrow.matches);
   };
 
   const num = document.createElement('b');
@@ -52,8 +53,11 @@
   stage.style.color = '#0f1720';
   stage.style.fontWeight = '600';
   const kids = [stage];
-  if (sheet) kids.push(sep(), part('Method: ', link(`${KIT}sheets/${sheet[0]}.html`, `${sheet[1]} worksheet`)));
-  kids.push(sep(), part('Part of the ', link(KIT, 'Investigations Lab kit')));
+  const all = () => link(new URL('../', me.src).href, 'All tools');
+  if (sheet) { const m = part('Method: ', link(`${KIT}sheets/${sheet[0]}.html`, `${sheet[1]} worksheet`)); wide.push(m); kids.push(sep(), m); }
+  const kit = part('Part of the ', link(KIT, 'Investigations Lab kit')), back = part(all()), backSmall = part(all());
+  wide.push(back, kit); small.push(backSmall);
+  kids.push(sep(), kit, sep(), back, backSmall);
   strip.append(...kids);
   fit();
   narrow.addEventListener('change', fit);
@@ -75,6 +79,18 @@
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', place);
   else place();
+
+  // On phones the results come first and the settings wait behind a button (styles in toolkit.css).
+  const flips = () => document.querySelectorAll('.app .exp:not(.own-phone)').forEach(exp => {
+    const side = exp.querySelector(':scope > aside'), main = exp.querySelector(':scope > main');
+    if (!side || !main || exp.classList.contains('has-flip')) return;
+    const name = side.dataset.phone || 'Settings', b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn side-flip';
+    const show = (on) => { exp.classList.toggle('side-open', on); b.setAttribute('aria-expanded', on); b.textContent = on ? `Hide ${name[0].toLowerCase()}${name.slice(1)}` : name; };
+    b.onclick = () => show(!exp.classList.contains('side-open'));
+    show(false); exp.classList.add('has-flip'); exp.prepend(b);
+  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', flips); else flips();
 
   // The case file, shared by every tool: case-core.js stores it, case-bar.js puts its controls in this strip.
   const load = (file) => new Promise((res, rej) => {

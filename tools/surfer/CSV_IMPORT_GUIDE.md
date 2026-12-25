@@ -1,4 +1,4 @@
-# Importing a CSV into Zeeschuim Surfer
+# Importing a CSV into Schuim Surfer
 
 Surfer reads any CSV file with one post per row, so you can use data from tools other than Zeeschuimer, such as a platform's research API, a scraper or a spreadsheet you built by hand. The file is read in your browser and is never uploaded.
 

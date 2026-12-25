@@ -28,7 +28,9 @@
     .sample .badge{font-size:12px}
 
     /* builder */
-    .b-col{max-width:880px;margin:0 auto;padding:28px 0 72px;display:grid;gap:16px}
+    .b-col{max-width:1240px;margin:0 auto;padding:28px 0 72px;display:grid;gap:16px;align-items:start}
+    .b-form{display:grid;gap:16px;min-width:0}
+    @media (min-width:1080px){.b-col{grid-template-columns:minmax(0,1fr) 400px}.b-col>:first-child{grid-column:1/-1}#queryCard{position:sticky;top:16px}#queryCard .action-row .sp{display:none}#btnSearch{flex:1 1 100%;height:40px;order:-1}#btnClear{margin-left:auto;order:2}}
     .b-title{margin:0 0 6px;font-size:clamp(24px,3.4vw,34px);line-height:1.05;font-weight:760;font-stretch:72%}
     .examples-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin-top:8px}
     .card-b{padding:0 14px 14px}
@@ -222,10 +224,12 @@
     @media (max-width:860px){
       .imp,.rev{grid-template-columns:minmax(0,1fr);gap:28px;padding-block:28px 48px}
       .q-fields,.trio,.doors{grid-template-columns:minmax(0,1fr)}
-      .bar{gap:8px;overflow-x:auto}
-      .bar .brand span,.bar-fld>span{display:none}
+      .bar-fld>span{display:none}
     }
-    @media (max-width:600px){.bar .brand b{display:none}}
+    @media (max-width:640px){
+      .bar .bar-fld{order:8;flex:0 1 130px;min-width:0}.bar-fld select{width:100%;height:38px}
+      .bar .bar-fld~*,.bar .sp{order:0}.app .bar>.seg{flex:1 1 180px}
+    }
   </style>
 </head>
 
@@ -252,7 +256,7 @@
     <div class="wrap"><div class="imp">
       <div>
         <h1>Build systematic news searches</h1>
-        <p class="lede">QueryForge turns a topic into precise Google searches. It can limit a search to the newspapers, universities or government sites of one country, and it splits a long period into date windows so that you can show you searched all of it, one window at a time.</p>
+        <p class="lede">Turn a topic into precise Google searches, limited to the newspapers, universities or government sites of one country, and go through a long period one date window at a time.</p>
         <div class="start-choices">
           <form class="start-form" id="simpleStartForm" aria-labelledby="simpleStartH">
             <h2 id="simpleStartH">Simple search</h2>
@@ -279,7 +283,7 @@
           <select id="startProject" disabled><option value="general">General</option></select>
           <p class="hint">Queries you save or run are filed under this project in your search ledger.</p>
         </div>
-        <p class="note" id="serversNote">Your terms, projects and search ledger stay in this browser and are never uploaded. QueryForge contacts other servers only when you ask it to. Browsing the source databases sends the country and kind of source you picked, never your search terms, to Wikidata's public query service (query.wikidata.org), and downloads the world university list and the US .gov domain list from raw.githubusercontent.com. Loading your own list fetches the link you paste. Opening a query sends it to Google Search in a new tab, because that is where the search runs. The GDELT and Media Cloud outlet lists are part of the tool and load from this site.</p>
+        <details class="fmt-d"><summary>What is kept, and which servers are contacted</summary><p id="serversNote">Your terms, projects and search ledger stay in this browser and are never uploaded. QueryForge contacts other servers only when you ask it to. Browsing the source databases sends the country and kind of source you picked, never your search terms, to Wikidata's public query service (query.wikidata.org), and downloads the world university list and the US .gov domain list from raw.githubusercontent.com. Loading your own list fetches the link you paste. Opening a query sends it to Google Search in a new tab, because that is where the search runs. The GDELT and Media Cloud outlet lists are part of the tool and load from this site.</p></details>
       </div>
       <div class="imp-side">
         <p class="eyebrow">Or start from an example</p>
@@ -326,7 +330,7 @@
 
       <div>
         <h2 class="b-title" id="builderHeading">Build the query</h2>
-        <p class="hint">Each answer becomes part of a Google search, which the preview below assembles as you type. A single word is enough to search.</p>
+        <p class="hint">Each answer becomes part of a Google search, which “Your query” puts together as you type. One word is enough.</p>
         <div class="examples-row">
           <span class="hint">Examples:</span>
           <button class="lnk example-btn" type="button" data-example="recent">recent deportation coverage</button>
@@ -335,6 +339,7 @@
         </div>
       </div>
 
+      <div class="b-form">
       <!-- What -->
       <section class="card step-section" id="step1" aria-labelledby="whatHeading">
         <div class="card-h"><div>
@@ -491,6 +496,7 @@
         </details>
       </section>
 
+      </div>
       <!-- Query -->
       <section class="card" id="queryCard" aria-labelledby="queryHeading">
         <div class="card-h">
@@ -518,7 +524,6 @@
         </div>
         <p class="hint" id="searchNote">Opens Google's Web results in Verbatim mode in a new tab.</p>
       </section>
-
     </section></div>
 
     <div class="vault-overlay" id="vaultOverlay"></div>

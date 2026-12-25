@@ -78,7 +78,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--pri);width:16px;height
 .brand svg{flex:none}
 .brand b{font-size:15px;font-weight:800;letter-spacing:0}
 .brand span{font-size:15px;font-weight:400;letter-spacing:0;color:var(--muted)}
-.brand{color:inherit}
+.brand,a.brand:hover{color:inherit;text-decoration:none}
 .imp h1 em{font-style:normal}
 
 .hdr-ds{display:flex;align-items:center;gap:8px;min-width:0}
@@ -268,3 +268,39 @@ td.nowrap{white-space:nowrap}
 .mk-custody svg,.mk-caveat svg{flex:none;width:16px;height:16px;margin-top:2px}
 .mk-custody svg{color:var(--custody)}.mk-caveat svg{color:var(--caveat)}
 .mono,.val-m{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* Small print a person can open: what a tool downloads, keeps and gets wrong. */
+.fmt-d p{margin:8px 0 0;max-width:68ch;font-size:13.5px;color:var(--ink-2)}
+.fmt-d+.fmt-d{margin-top:10px}
+summary{min-height:24px}
+
+/* Phones and narrow windows. Results come first; settings open from a button that kit-context.js adds
+   (.side-flip). Without that script the settings simply follow the results. Selectors start at .app so
+   that they win over each tool's own layout. */
+.side-flip{display:none}
+@media (max-width:860px){
+  .imp{padding-block:24px 48px;gap:28px}
+  .imp h1{margin-top:0}
+  .app .rev{padding-block:20px 48px}
+  .drop{margin-top:18px;padding:24px 16px}
+  .app .rev-side{position:static}
+  .app .exp:not(.own-phone){display:flex;flex-direction:column;height:auto;min-height:100%}
+  .app .screen.exp:not(.own-phone){height:100%}
+  .app .exp:not(.own-phone)>aside{order:3;max-height:none;overflow:visible;flex:none;border-right:0;border-top:1px solid var(--line)}
+  .app .exp:not(.own-phone)>main{order:2;overflow:visible;flex:none}
+  .app .exp.has-flip>aside{display:none}
+  .app .exp.has-flip.side-open>aside{display:block;order:1;border-top:0;border-bottom:1px solid var(--line)}
+  .side-flip{display:flex;order:0;margin:12px 16px 0;align-self:flex-start}
+}
+@media (max-width:640px){
+  .bar:not(.own-phone){height:auto;min-height:52px;flex-wrap:wrap;gap:6px 8px;padding:7px 12px;overflow:visible}
+  .bar:not(.own-phone) .brand b,.bar:not(.own-phone) .hdr-ds,.bar:not(.own-phone)>.hint{display:none}
+  .bar:not(.own-phone) .brand span{display:inline;font-weight:700;color:var(--ink)}
+  .bar:not(.own-phone)>.seg{order:9;flex:1 1 100%;min-width:0}
+  .bar:not(.own-phone)>.seg button{flex:1 1 auto;height:34px;padding:0 6px}
+  .btn{min-height:38px}
+  .btn.sm{min-height:34px}
+  .lnk{min-height:32px}
+  /* 16px stops phones from zooming the page when a field is tapped. */
+  select,input[type=search],input[type=text],input[type=number],input[type=date],input[type=url],input[type=password],textarea{font-size:16px;min-height:38px}
+}

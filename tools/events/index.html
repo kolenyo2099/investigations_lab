@@ -68,7 +68,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--pri);width:16px;height
 .badge{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:3px;background:var(--surface);border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--ink-2);white-space:nowrap}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
 .dot.sh-1{border-radius:1px}.dot.sh-2{border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%)}.dot.sh-3{border-radius:0;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
-.lg-cat{display:grid;gap:6px}@media (min-width:981px){.lg-cat.dup{display:none}}
+.lg-cat{display:grid;gap:6px}.fmt-d p{margin:8px 0 0;max-width:68ch;font-size:13.5px;color:var(--ink-2)}.fmt-d+.fmt-d{margin-top:10px}
+.brand,a.brand:hover{color:inherit;text-decoration:none}
+@media (min-width:981px){.lg-cat.dup{display:none}}
 
 /* shell */
 .app{display:flex;flex-direction:column;height:100%}
@@ -356,8 +358,12 @@ td.nowrap{white-space:nowrap}
   .mrow .mx{display:none}
 }
 @media (max-width:640px){
-  .brand span,.hdr-ds .ds-name,.hdr-ds .badge{display:none}
-  .bar{gap:8px;padding:0 12px}
+  .hdr-ds .ds-name,.hdr-ds .badge{display:none}
+  .bar{height:auto;min-height:52px;flex-wrap:wrap;gap:6px 8px;padding:7px 12px}
+  .bar .brand b{display:none}.bar .brand span{font-weight:700;color:var(--ink)}
+  .btn{min-height:38px}.btn.sm{min-height:34px}
+  select,input[type=search],input[type=text],input[type=number],input[type=date],input[type=url]{font-size:16px;min-height:38px}
+  .legend div:has(>.lg-size){display:none}
   #drawer{top:auto;height:80%;width:100%;border-left:0;border-top:1px solid var(--line-2);border-radius:14px 14px 0 0}
   .stat .v{font-size:22px}
   .bd-row{grid-template-columns:minmax(0,1fr)}
@@ -376,7 +382,7 @@ input.pname-in{width:30ch;font-weight:650}
 .mi:disabled{opacity:.45;cursor:not-allowed}
 .mi .hint{font-size:12.5px;font-weight:400}
 @media (max-width:1100px){.saved .t{display:none}}
-@media (max-width:640px){.hdr-ds,#hdr-preview,body:not([data-screen="scr-import"]) .brand b{display:none}#hdr-nav{min-width:0;overflow-x:auto}#hdr-nav .seg button{padding:0 7px}}
+@media (max-width:640px){.hdr-ds,#hdr-preview{display:none}#hdr-nav{order:9;flex:1 1 100%}#hdr-nav:empty{display:none}#hdr-nav .seg{display:flex}#hdr-nav .seg button{flex:1;height:34px}#hdr-nav .seg button{padding:0 7px}}
 textarea{font:inherit;font-size:13px;line-height:1.45;border:1px solid var(--line-2);border-radius:3px;background:var(--surface);color:inherit;padding:6px 8px;resize:vertical;width:100%;min-width:0}
 .pj{display:flex;gap:2px;align-items:center;min-width:0}
 .pj .ds-row{flex:1;flex-wrap:wrap;gap:0 10px}
@@ -611,7 +617,7 @@ body.embed .st-frame{flex:none}
   <header class="bar">
     <button class="brand" id="brand" type="button" title="Back to import">
       <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 1v5M10 14v5M1 10h5M14 10h5" stroke="currentColor" stroke-width="1.6"/><circle cx="10" cy="10" r="1.8" fill="currentColor"/></svg>
-      <b>Investigations Lab</b><span>Event data explorer</span>
+      <b>Investigations Lab</b><span>Event Data Explorer</span>
     </button>
     <div class="hdr-ds" id="hdr-ds"></div>
     <div id="hdr-nav"></div>
@@ -625,7 +631,7 @@ body.embed .st-frame{flex:none}
     <div class="imp">
       <div>
         <h1>Map and explore <em>event</em> data</h1>
-        <p class="lede">Load a UCDP, ACLED, GDELT, GTD or aid-worker security export, or your own spreadsheet of events with dates and places. The file is read in this browser and never uploaded. The page loads nothing from other sites unless you choose an Esri basemap, whose map tiles come from Esri’s servers and so show Esri the area you are viewing. You check the columns, then filter the events across a map, a timeline, rankings and a table, fix or add events in a sheet, and turn them into a map timeline you can share.</p>
+        <p class="lede">Open a UCDP, ACLED, GDELT, GTD or aid-worker security export, or your own spreadsheet of events. Filter it on a map and a timeline, then share a map timeline. The file stays in this browser.</p>
         <div class="drop" id="drop">
           <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M8 4h12l6 6v20H8z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M20 4v6h6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M17 26V15m-4.5 4.5L17 15l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
           <strong>Drop a CSV or project file here</strong>
@@ -645,6 +651,7 @@ body.embed .st-frame{flex:none}
           <div><dt>Anything else</dt><dd>Any CSV with a date and coordinates. You choose the columns.</dd></div>
           <div><dt>Projects</dt><dd>Project files (<code>.json</code>) saved from this explorer, and maps or map timelines exported from it (<code>.html</code>)</dd></div>
         </dl></details>
+        <details class="fmt-d"><summary>What gets downloaded, and what is kept</summary><p>This page loads nothing from other sites, unless you choose an Esri basemap. Its map tiles come from Esri’s servers, which then see the area you are viewing.</p></details>
       </div>
       <aside class="imp-side">
         <div id="projects" class="loaded" style="margin:0 0 14px"></div>
@@ -670,7 +677,7 @@ body.embed .st-frame{flex:none}
   <section class="screen wrap" id="scr-review" hidden><div class="rev" id="rev"></div></section>
 
   <section class="screen" id="scr-explore" hidden>
-    <div class="exp">
+    <div class="exp own-phone">
       <aside id="side" aria-label="Filters">
         <div class="side-h"><h2 class="eyebrow">Filters</h2><button class="lnk" id="f-reset" type="button">Clear filters</button></div>
         <div id="filters"></div>
@@ -1589,7 +1596,7 @@ function sizeLegend(){
   const nice=v=>{const p=10**Math.floor(Math.log10(v)); return Math.floor(v/p)*p;};
   let vs=[...new Set([S.sizeMax,S.sizeMax/8,S.sizeMax/64].filter(v=>v>=1).map(nice))], rs=vs.map(radius);
   const keep=[0]; for(let i=1;i<vs.length;i++) if((rs[keep[keep.length-1]]-rs[i])*2>=13) keep.push(i); vs=keep.map(i=>vs[i]); rs=keep.map(i=>rs[i]);
-  const R=rs[0]||4, W=R*2+64, H=R*2+6, svg=sv('svg',{width:W,height:H,viewBox:`0 0 ${W} ${H}`,class:'lg-size','aria-hidden':'true'});
+  const R=rs[0]||4, W=R*2+64, H=R*2+16, svg=sv('svg',{width:W,height:H,viewBox:`0 0 ${W} ${H}`,class:'lg-size','aria-hidden':'true'});
   vs.forEach((v,i)=>{const r=rs[i], cy=H-3-r; svg.append(sv('circle',{cx:R+2,cy,r,fill:'none',stroke:PAL.muted,'stroke-width':1}),sv('line',{x1:R+2,x2:R*2+10,y1:cy-r,y2:cy-r,stroke:PAL.line,'stroke-width':1}),sv('text',{x:R*2+14,y:cy-r+4},fC(v)));});
   const what=S.V.sizeBy==='none'?'events':S.V.sizeBy.startsWith('col:')?S.V.sizeBy.slice(4):lab(S.V.sizeBy).toLowerCase();
   return h('div',null,h('div',{class:'lg-t'},(S.V.style==='group'?'Size: total ':'Size: ')+what),svg);

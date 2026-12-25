@@ -1,4 +1,4 @@
-# Image and video search
+# Jepa! Jepa!, image and video search
 
 A browser tool for investigators who need to sort and search a large pile of photos and video. You add images, videos or a whole folder, and the tool keeps them as one collection.
 

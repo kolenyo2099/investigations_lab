@@ -147,9 +147,9 @@ export class VisualizationManager {
                 onSimulationTick: () => {
                     this.scheduleClusterLabelRefresh();
                     const now = performance.now();
-                    if (this._autoFit && this.nodes.length > 0 && now - (this._lastFit || 0) > 1500) {
+                    if (this._autoFit && this.nodes.length > 0 && now - (this._lastFit || 0) > 500) {
                         this._lastFit = now;
-                        this.graph?.fitView(400, 0.15);
+                        this.graph?.fitView(250, 0.12);
                     }
                 },
                 onSimulationEnd: () => {

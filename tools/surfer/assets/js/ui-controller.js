@@ -112,7 +112,7 @@ export function renderLegend() {
   if (mode === 'community') {
     const stats = vizManager.currentClusterStats;
     if (!stats || stats.size === 0) {
-      legendContent.innerHTML = '<div style="font-size:0.75rem; color:#6b7280;">No communities detected. Run "Detect Communities" to see clusters.</div>';
+      legendContent.innerHTML = '<div style="font-size:0.75rem; color:#6b7280;">No communities yet. “Find communities” in the settings groups the dots.</div>';
       return;
     }
 

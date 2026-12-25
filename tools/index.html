@@ -25,20 +25,21 @@
 
     <main id="main" class="portal">
         <h1>Browser tools for open source investigations</h1>
-        <p class="lede">These tools bring machine learning to everyday investigative work, such as checking where a photo was taken, transcribing a recording or finding patterns in a large collection, without asking you to install anything or write code. Your files are processed in your own browser and are never uploaded. Some tools do fetch maps, models, code libraries or public data from outside servers, and each one says which, so you can decide whether that is acceptable for your case.</p>
+        <p class="lede">Check where a photo was taken, transcribe a recording, or find patterns in a large collection, without installing anything.</p>
+        <ul class="terms">
+            <li class="mk-custody"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2 2.5 3.2v4.2c0 3.4 2.3 6.1 5.5 7.4 3.2-1.3 5.5-4 5.5-7.4V3.2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m5.4 8.1 1.8 1.8 3.4-3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Your files are processed in your own browser and never uploaded. Some tools fetch maps, models or public data, and each row says from where.</span></li>
+            <li class="mk-caveat"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 14.8 14H1.2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6.2v3.6M8 11.6v.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>These are working prototypes. Treat what they give you as a lead to verify.</span></li>
+        </ul>
 
-        <dl class="record">
-            <div><dt>Tools</dt><dd><span class="mono" id="count">18</span>, run in your browser</dd></div>
-            <div><dt>Your files</dt><dd class="mk-custody"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2 2.5 3.2v4.2c0 3.4 2.3 6.1 5.5 7.4 3.2-1.3 5.5-4 5.5-7.4V3.2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m5.4 8.1 1.8 1.8 3.4-3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Processed in your own browser, never uploaded</span></dd></div>
-            <div><dt>Servers</dt><dd>Each row lists what its tool contacts</dd></div>
-            <div><dt>Status</dt><dd class="mk-caveat"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 14.8 14H1.2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6.2v3.6M8 11.6v.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>Working prototypes: treat output as a lead to verify</span></dd></div>
-        </dl>
+        <div class="ways">
+            <h2 id="have-h">What do you have?</h2>
+            <div class="filter" id="have" role="group" aria-labelledby="have-h"></div>
+            <h2 id="tools-h">Stage of the method</h2>
+            <div class="filter" id="filter" role="group" aria-labelledby="tools-h"></div>
+        </div>
+        <p class="shown" id="shown" role="status"></p>
 
-        <h2 class="sect" id="tools-h">The tools, by stage of the method</h2>
-        <div class="filter" id="filter" role="group" aria-label="Show tools for a stage"></div>
-        <p class="sr" id="shown" aria-live="polite"></p>
-
-        <div class="tbox" role="region" aria-labelledby="tools-h" tabindex="0">
+        <div class="tbox" role="region" aria-label="The tools" tabindex="0">
             <table class="tools">
                 <thead>
                     <tr><th scope="col">Tool</th><th scope="col">Stage</th><th scope="col">What it does</th><th scope="col">It contacts</th><th scope="col">First download</th><th scope="col"><span class="sr">Open</span></th></tr>

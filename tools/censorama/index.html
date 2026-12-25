@@ -31,7 +31,7 @@
     <div class="imp">
       <div>
         <h1>Watch distressing video with the people masked</h1>
-        <p class="lede">Open a video and a detection model running in this browser covers every person it finds with a solid shape, so you can follow what happens with less exposure to injuries and bodies. The video is read on this device and never uploaded. The default model (12 MB) comes from this site; the alternative models under "More options" download from Hugging Face, and nothing else is contacted.</p>
+        <p class="lede">Every person in the video is covered with a solid shape before you see the picture, so you can follow what happens with less exposure. The video stays on this device.</p>
         <div class="drop" id="drop">
           <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="4" y="7" width="26" height="20" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M14 13v8l7-4z" fill="currentColor"/></svg>
           <strong>Drop a video here</strong>
@@ -40,10 +40,11 @@
           <input type="file" id="file" accept="video/*" hidden>
         </div>
         <p class="imp-msg err" id="impMsg" hidden></p>
+        <details class="fmt-d"><summary>What gets downloaded, and what is kept</summary><p>The default model (12 MB) comes from this site. The other models, offered on the next screen, come from Hugging Face. Nothing else is contacted, and the video is not stored.</p></details>
       </div>
       <aside class="imp-side">
         <p class="eyebrow">Before you start</p>
-        <p class="note">This reduces what you see; it does not guarantee you see nothing. The model can miss people lying on the ground, in unusual poses, partly hidden, very small in the frame or in poor light, and it does not mask blood, injuries or remains on their own. If a missed person would harm you, turn on "Blur the whole picture" while you watch.</p>
+        <p class="note"><b>It can miss people</b>, above all those lying down, partly hidden, very small or in poor light. It does not mask blood, injuries or remains on their own. If a missed person would harm you, turn on “Blur the whole picture” under the video.</p>
         <p class="note">Censorama is a viewing aid, not a way to anonymise footage, and it cannot save a masked copy.</p>
         <p class="hint">For habits that protect you when you review this kind of material, read <a href="https://www.bellingcat.com/resources/2022/11/23/how-to-maintain-mental-hygiene-as-an-open-source-researcher/" target="_blank" rel="noopener">Bellingcat's guide to mental hygiene for open-source researchers</a>.</p>
       </aside>
@@ -73,16 +74,9 @@
   <!-- 3. Watch -->
   <section class="screen" id="scr-work" hidden>
     <div class="exp">
-      <aside class="side">
-        <div class="fsec">
-          <h3 class="fsec-h">Viewing</h3>
-          <label class="chk"><input type="checkbox" id="blurAll"> Blur the whole picture</label>
-          <p class="hint">Use this when the model misses people: everything is blurred, and the people it finds are still covered.</p>
-          <label class="chk"><input type="checkbox" id="gray"> Show in greyscale</label>
-          <label class="chk"><input type="checkbox" id="mute"> Mute the sound</label>
-        </div>
-        <details class="fsec">
-          <summary class="fsec-h">More options: detection</summary>
+      <aside class="side" data-phone="Detection settings" aria-label="Detection settings">
+        <details class="fsec" open>
+          <summary class="fsec-h">Detection</summary>
           <label class="fld"><span>Confidence <span class="val" id="confV">0.35</span></span>
             <input type="range" id="conf" min="0.1" max="0.9" step="0.05" value="0.35"></label>
           <p class="hint">Lower values cover more people and more things that are not people.</p>
@@ -101,10 +95,6 @@
       </aside>
       <main class="main">
         <p class="headline" id="headline"></p>
-        <form id="noteForm" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">
-          <label class="fld" style="flex:1 1 240px"><span>Note on this moment, so nobody has to watch it again</span><input type="text" id="noteText" maxlength="300" autocomplete="off" style="width:100%;max-width:none"></label>
-          <button class="btn" type="submit">Add the note</button>
-        </form>
         <section class="card">
           <div class="stage">
             <canvas id="out" aria-label="Masked video"></canvas>
@@ -115,7 +105,17 @@
             <input type="range" id="seek" min="0" max="0" step="0.04" value="0" aria-label="Position in the video">
             <span class="time" id="time">0:00 / 0:00</span>
           </div>
+          <div class="ctl2 viewing" role="group" aria-label="Viewing">
+            <label class="chk"><input type="checkbox" id="blurAll" aria-describedby="blurHint"> Blur the whole picture</label>
+            <label class="chk"><input type="checkbox" id="gray"> Greyscale</label>
+            <label class="chk"><input type="checkbox" id="mute"> Mute</label>
+            <p class="hint" id="blurHint">Turn on the blur when the model misses people. The people it finds stay covered.</p>
+          </div>
         </section>
+        <form id="noteForm" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">
+          <label class="fld" style="flex:1 1 240px"><span>Note on this moment, so nobody has to watch it again</span><input type="text" id="noteText" maxlength="300" autocomplete="off" style="width:100%;max-width:none"></label>
+          <button class="btn" type="submit">Add the note</button>
+        </form>
         <p class="hint">Masking can miss people, so it lowers your exposure but does not remove it. Jumping to another point darkens the screen until the new picture is masked.</p>
         <section class="card" id="notesCard" hidden>
           <header class="card-h"><div><h3>Your notes</h3><p class="sub">Kept until you close this tab. Save them to a case or download them. No picture is saved with them.</p></div><div class="ctl"><button class="btn sm" type="button" id="notesCsv">Download the notes (.csv)</button></div></header>

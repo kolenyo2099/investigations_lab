@@ -1,6 +1,6 @@
-# Zeeschuim Surfer
+# Schuim Surfer
 
-Zeeschuim Surfer looks for groups of social media accounts that act together. You open an export made with the Zeeschuimer browser extension (X/Twitter, TikTok or Instagram) or a CSV of posts, and Surfer checks which accounts post within seconds of each other, share the same rare links or repost the same accounts. It also maps who mentions, tags and amplifies whom, so you can see where those accounts sit in the wider conversation.
+Schuim Surfer looks for groups of social media accounts that act together. You open an export made with the Zeeschuimer browser extension (X/Twitter, TikTok or Instagram) or a CSV of posts, and Surfer checks which accounts post within seconds of each other, share the same rare links or repost the same accounts. It also maps who mentions, tags and amplifies whom, so you can see where those accounts sit in the wider conversation.
 
 Surfer finds signals to investigate, not proof of coordination. Fan communities, newsrooms, campaigns with volunteers and people reacting to the same breaking news all act together without anything being inauthentic. Read the posts of any account Surfer flags before you draw a conclusion, and never publish a name on the strength of a score alone.
 
