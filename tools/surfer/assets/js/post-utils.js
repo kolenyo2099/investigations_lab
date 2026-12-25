@@ -44,6 +44,18 @@ export function safeExternalUrl(value) {
   return null;
 }
 
+/** Where a post can be read online, or null. */
+export function postUrl(p) {
+  const d = p?.data || {}, name = d.author?.uniqueId, id = d.id || p?.id;
+  if (p?.platform === 'instagram') {
+    const code = d.code || p.code || d.pk;
+    return code ? `https://www.instagram.com/p/${code}/` : null;
+  }
+  if (p?.platform === 'tiktok') return (name && id) ? `https://www.tiktok.com/@${name}/video/${id}` : (p.tiktok_url || d.tiktok_url || d.webVideoUrl || d.shareUrl || null);
+  if (p?.platform === 'twitter') return id ? `https://x.com/${name || 'i'}/status/${id}` : null;
+  return d._csv?.url || null;
+}
+
 /**
  * Check whether a post matches a given node (by ID, label, or normalized identifier).
  */

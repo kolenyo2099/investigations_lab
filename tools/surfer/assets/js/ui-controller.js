@@ -5,9 +5,10 @@
  */
 
 import { escapeHtml, escapeAttr } from './utils.js';
-import { graphData, networkMetrics, communities, vizManager, rawData, filteredData, nodes, cibDetection, adjacency, idToNode, comparisonState, setComparisonState, coordinationGraph } from './state.js';
-import { communityColors, SIGNAL_COLORS } from './visualization.js';
-import { postEngagement, postMatchesNode, normalizeUserIdentifier, safeExternalUrl } from './post-utils.js';
+import { graphData, networkMetrics, communities, vizManager, rawData, filteredData, nodes, cibDetection, adjacency, idToNode, comparisonState, setComparisonState } from './state.js';
+import { communityColors, TOGETHER_COLOR, OTHERS_COLOR } from './visualization.js';
+import { SIGNAL_INFO, countsText, contextLines, fmt, fmtWindow, plural } from './evidence.js';
+import { postEngagement, postMatchesNode, postUrl, safeExternalUrl } from './post-utils.js';
 import { toast } from './notifications.js';
 import { renderVerdict } from './verdicts.js';
 
@@ -40,9 +41,7 @@ export function updateCoach() {
   let hint = '';
   const networkType = networkTypeSelect ? networkTypeSelect.value : 'hashtag';
   if (networkType === 'coordinationNetwork') {
-    const compCount = coordinationGraph?.components?.length ?? 0;
-    const singletons = coordinationGraph?.components?.filter(c => c.length === 1).length ?? 0;
-    hint = `Coordination Network: nodes are flagged accounts, edges are evidence links. ${compCount} connected component${compCount !== 1 ? 's' : ''} (${singletons} singleton${singletons !== 1 ? 's' : ''} flagged by solo indicators). Edge colors show signal type — click a node to see its coordination partners.`;
+    hint = `Each dot is an account in a group, and each line joins two accounts that acted together often enough to count. Click a dot to see with whom, and how often.`;
   } else if (networkType === 'coHashtag') {
     hint = `You're looking at hashtag co-occurrence. Dense cliques can reflect coordinated messaging or just memes — check example posts in the modal.`;
   } else if (networkType === 'userHashtag') {
@@ -78,20 +77,8 @@ export function renderLegend() {
 
   const networkTypeSelect = document.getElementById('network-type');
   if (networkTypeSelect?.value === 'coordinationNetwork') {
-    const signalLabels = {
-      sync: 'Synchronized posting',
-      semantic: 'Semantic caption similarity',
-      template: 'Template caption overlap',
-      urls: 'Shared rare URLs',
-      repost: 'Co-amplified accounts',
-      hashtags: 'Shared rare hashtags',
-      username: 'Similar usernames',
-      creation: 'Clustered account creation',
-    };
-    legendContent.innerHTML = '<div style="font-size:0.7rem; font-weight:700; color:#374151; margin-bottom:0.4rem;">Edge signal type</div>' +
-      Object.entries(signalLabels).map(([sig, label]) =>
-        `<div class="legend-item"><div class="legend-dot" style="background:${SIGNAL_COLORS[sig]};"></div><span>${label}</span></div>`
-      ).join('');
+    legendContent.innerHTML = Object.values(SIGNAL_INFO).map(s =>
+      `<div class="legend-item"><div class="legend-dot" style="background:${s.color};"></div><span>${s.name}</span></div>`).join('');
     return;
   }
 
@@ -99,12 +86,8 @@ export function renderLegend() {
 
   if (mode === 'risk') {
     legendContent.innerHTML = `
-      <div class="risk-ramp" role="img" aria-label="Coordination score colour scale: amber for lower scores grading to deep red for the highest.">
-        <div class="risk-ramp-bar"></div>
-        <div class="risk-ramp-labels"><span>Lower</span><span>Coordination score</span><span>Higher</span></div>
-      </div>
-      <div class="legend-item"><div class="legend-dot" style="background:#d1d5db;"></div><span>Not flagged</span></div>
-      <div class="legend-note">Flagged accounts shade amber → red by score. Open the table view for exact, sortable scores.</div>
+      <div class="legend-item"><div class="legend-dot" style="background:${TOGETHER_COLOR};"></div><span>Acts together with others</span></div>
+      <div class="legend-item"><div class="legend-dot" style="background:${OTHERS_COLOR};"></div><span>Everyone else</span></div>
     `;
     return;
   }
@@ -192,33 +175,6 @@ export function getAllPostsForNode(node) {
 
 export function renderPostHTML(p) {
   const a = p?.data?.author || {};
-  const platform = p.platform || 'unknown';
-
-  let profileUrl, postUrl, platformIcon;
-  if (platform === 'instagram') {
-    profileUrl = a?.uniqueId ? `https://www.instagram.com/${a.uniqueId}` : null;
-    const postCode = p?.data?.code || p?.code || p?.data?.pk;
-    const username = a?.uniqueId || p?.data?.user?.username;
-    postUrl = postCode ? (username ? `https://www.instagram.com/${username}/p/${postCode}/` : `https://www.instagram.com/p/${postCode}/`) : null;
-    platformIcon = '';
-  } else if (platform === 'tiktok') {
-    profileUrl = a?.uniqueId ? `https://www.tiktok.com/@${a.uniqueId}` : null;
-    const username = a?.uniqueId;
-    const videoId = p?.data?.id || p?.id;
-    postUrl = (username && videoId) ? `https://www.tiktok.com/@${username}/video/${videoId}` :
-      (p?.tiktok_url || p?.data?.tiktok_url || p?.data?.webVideoUrl || p?.data?.shareUrl || null);
-    platformIcon = '';
-  } else if (platform === 'twitter') {
-    profileUrl = a?.uniqueId ? `https://x.com/${a.uniqueId}` : null;
-    const username = a?.uniqueId;
-    const tweetId = p?.data?.id || p?.id;
-    postUrl = (username && tweetId) ? `https://x.com/${username}/status/${tweetId}` : null;
-    platformIcon = '';
-  } else {
-    profileUrl = null;
-    postUrl = null;
-    platformIcon = '';
-  }
 
   const capRaw = (p?.data?.desc || '').slice(0, 220);
   const cap = escapeHtml(capRaw);
@@ -228,7 +184,7 @@ export function renderPostHTML(p) {
   const location = p?.data?._instagram?.location;
   const locationText = location ? ` · ${escapeHtml(location.name)}` : '';
 
-  const safePostUrl = safeExternalUrl(postUrl);
+  const safePostUrl = safeExternalUrl(postUrl(p));
   const safeUsername = escapeHtml(a.uniqueId || '(unknown user)');
 
   const postLink = safePostUrl
@@ -237,7 +193,7 @@ export function renderPostHTML(p) {
 
   return `<div style="padding:.6rem .6rem; border:1px solid #eee; border-radius:8px; margin:.45rem 0;">
     <div style="display:flex; justify-content:space-between; align-items:start; gap:0.5rem;">
-      <div style="font-weight:600; flex:1;">${platformIcon} ${a.uniqueId ? '@' + safeUsername : safeUsername}</div>
+      <div style="font-weight:600; flex:1;">${a.uniqueId ? '@' + safeUsername : safeUsername}</div>
       <div style="flex-shrink:0;">${postLink}</div>
     </div>
     <div style="opacity:.95; margin-top:0.25rem;">${cap}${capRaw.length === 220 ? '…' : ''}</div>
@@ -293,7 +249,9 @@ function openComparisonView(primaryNode, comparisonUsername) {
   const primaryPostsHTML = primaryPosts.map(p => renderPostHTML(p)).join('');
   const comparisonPostsHTML = comparisonPosts.map(p => renderPostHTML(p)).join('');
 
+  const pair = primaryNode.together?.partners.find(p => p.id === comparisonNode.together?.id);
   modalBody.innerHTML = `
+    ${pair ? `<p><b>These two accounts: ${countsText(pair)}</b>, within ${fmtWindow(cibDetection.window)} of each other.</p>` : ''}
     <div style="display:grid; grid-template-columns: 1fr 1fr; gap:1rem; margin-bottom:1rem;">
       <div style="border-right: 2px solid #e5e7eb; padding-right:1rem;">
         <h3 style="margin-bottom:0.5rem; color:#111827;">@${safePrimaryLabel}</h3>
@@ -303,11 +261,6 @@ function openComparisonView(primaryNode, comparisonUsername) {
           <div><div class="small" style="color:#6b7280;">Followers</div><div><b>${(primaryNode.followers || 0).toLocaleString()}</b></div></div>
           <div><div class="small" style="color:#6b7280;">Verified</div><div><b>${primaryNode.verified ? 'Yes' : 'No'}</b></div></div>
         </div>
-        ${primaryNode.suspicious ? `
-        <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:0.5rem; margin-bottom:0.5rem; font-size:0.75rem;">
-          <div style="font-weight:700; color:#991b1b;">Coordination score: ${primaryNode.cibScore}/100</div>
-        </div>
-        ` : ''}
         <div style="margin-top:0.75rem; margin-bottom:0.5rem; font-weight:700;">Example posts (${primaryPosts.length})</div>
         <div style="max-height:400px; overflow-y:auto;">
           ${primaryPostsHTML || '<div class="small" style="color:#6b7280;">No posts found</div>'}
@@ -321,11 +274,6 @@ function openComparisonView(primaryNode, comparisonUsername) {
           <div><div class="small" style="color:#6b7280;">Followers</div><div><b>${(comparisonNode.followers || 0).toLocaleString()}</b></div></div>
           <div><div class="small" style="color:#6b7280;">Verified</div><div><b>${comparisonNode.verified ? 'Yes' : 'No'}</b></div></div>
         </div>
-        ${comparisonNode.suspicious ? `
-        <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:0.5rem; margin-bottom:0.5rem; font-size:0.75rem;">
-          <div style="font-weight:700; color:#991b1b;">Coordination score: ${comparisonNode.cibScore}/100</div>
-        </div>
-        ` : ''}
         <div style="margin-top:0.75rem; margin-bottom:0.5rem; font-weight:700;">Example posts (${comparisonPosts.length})</div>
         <div style="max-height:400px; overflow-y:auto;">
           ${comparisonPostsHTML || '<div class="small" style="color:#6b7280;">No posts found</div>'}
@@ -350,6 +298,22 @@ export function openNodeModal(node) {
   fillNodeModal(node);
   renderVerdict(node, document.getElementById('modal-body'));
 }
+/** Whom an account acts together with, and how often. Counts only. */
+function togetherHTML(node) {
+  const x = node.together;
+  if (!x) return '';
+  const g = cibDetection.groups[x.group], also = contextLines(g), shown = x.partners.slice(0, 50);
+  return `<div class="together">
+    <h3>Acts together with ${plural(x.partners.length, 'account')}</h3>
+    <p class="hint">Group ${x.group + 1}, ${plural(g.users.length, 'account')}. Counted within ${fmtWindow(cibDetection.window)}. Choose an account to compare the two.</p>
+    <table><thead><tr><th>Account</th><th>Times together</th><th>Same links</th><th>Same reposts</th></tr></thead><tbody>
+      ${shown.map(p => `<tr><td><a href="#" class="comparison-link" data-username="${escapeAttr(p.name)}">@${escapeHtml(p.name)}</a></td><td>${fmt(p.sync)}</td><td>${fmt(p.links)}</td><td>${fmt(p.reposts)}</td></tr>`).join('')}
+    </tbody></table>
+    ${x.partners.length > shown.length ? `<p class="hint">${fmt(x.partners.length - shown.length)} more in the report.</p>` : ''}
+    ${also.length ? `<p class="hint">In this group: ${also.join('; ')}.</p>` : ''}
+  </div>`;
+}
+
 function fillNodeModal(node) {
   const modalEl = document.getElementById('node-modal');
   const modalBody = document.getElementById('modal-body');
@@ -367,85 +331,6 @@ function fillNodeModal(node) {
   else if (node.type === 'hashtag') prefix = '#';
   else if (node.type === 'location') prefix = '';
   if (modalTitle) modalTitle.textContent = `${prefix}${String(node.label || node.id)}`;
-
-  // Coordination-network-specific modal
-  const networkTypeSelect = document.getElementById('network-type');
-  if (networkTypeSelect?.value === 'coordinationNetwork' && coordinationGraph) {
-    const nodeLinks = coordinationGraph.links.filter(
-      l => l.source === node.id || l.target === node.id
-    );
-    const signalLabels = {
-      sync: 'Synchronized posting',
-      semantic: 'Semantic similarity',
-      template: 'Template captions',
-      urls: 'Shared rare URLs',
-      repost: 'Co-amplified accounts',
-      hashtags: '#Shared rare hashtags',
-      username: 'Similar usernames',
-      creation: 'Clustered creation',
-    };
-    // Group partners by signal type
-    const bySignal = new Map();
-    for (const link of nodeLinks) {
-      const partnerId = link.source === node.id ? link.target : link.source;
-      const partnerLabel = coordinationGraph.nodes.find(n => n.id === partnerId)?.label || partnerId;
-      for (const sig of link.signals) {
-        if (!bySignal.has(sig)) bySignal.set(sig, []);
-        bySignal.get(sig).push({ id: partnerId, label: partnerLabel, weight: link.weight });
-      }
-    }
-
-    const score = cibDetection?.userScores?.get(node.id);
-    const reasons = cibDetection?.userReasons?.get(node.id) || [];
-
-    let partnersHTML = '';
-    if (bySignal.size === 0) {
-      partnersHTML = '<div style="color:#6b7280; font-size:0.85rem;">No links to other flagged accounts. This account was flagged by signals about its own posting (such as rhythm, volume or posting around the clock).</div>';
-    } else {
-      for (const [sig, partners] of bySignal) {
-        const label = signalLabels[sig] || sig;
-        const color = SIGNAL_COLORS[sig] || '#6b7280';
-        const partnerList = partners.map(p =>
-          `<a href="#" class="coord-partner-link" data-partner-id="${escapeAttr(p.id)}" style="color:${color}; text-decoration:underline; font-weight:600; cursor:pointer;">${escapeHtml(p.label)}</a>`
-        ).join(', ');
-        partnersHTML += `<div style="margin-bottom:0.6rem;">
-          <div style="font-weight:700; color:${color}; font-size:0.8rem; margin-bottom:0.25rem;">${label}</div>
-          <div style="font-size:0.85rem;">${partnerList}</div>
-        </div>`;
-      }
-    }
-
-    if (modalBody) modalBody.innerHTML = `
-      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:8px;">
-        <div><div class="small" style="color:#6b7280;">Type</div><div><b>${escapeHtml(node.type)}</b></div></div>
-        <div><div class="small" style="color:#6b7280;">Degree</div><div><b>${nodeLinks.length} partner${nodeLinks.length !== 1 ? 's' : ''}</b></div></div>
-        ${score !== undefined ? `<div><div class="small" style="color:#6b7280;">Coordination score</div><div><b style="color:#991b1b;">${score}/100</b></div></div>` : ''}
-      </div>
-      ${reasons.length ? `
-      <div class="warning-box" style="margin:.5rem 0;">
-        <div style="font-weight:700; color:#991b1b; margin-bottom:.3rem;">Signals</div>
-        <ul style="margin:0; padding-left:1.2rem; list-style:disc; font-size:0.8rem; color:#7f1d1d;">
-          ${reasons.map(r => `<li>${escapeHtml(r)}</li>`).join('')}
-        </ul>
-      </div>` : ''}
-      <div style="margin:.6rem 0 .3rem; font-weight:700;">Coordination partners (${nodeLinks.length})</div>
-      ${partnersHTML}
-    `;
-
-    setTimeout(() => {
-      modalBody.querySelectorAll('.coord-partner-link').forEach(link => {
-        link.addEventListener('click', (e) => {
-          e.preventDefault();
-          const partnerId = link.getAttribute('data-partner-id');
-          const partnerNode = coordinationGraph.nodes.find(n => n.id === partnerId);
-          if (partnerNode) openComparisonView(node, partnerNode.label);
-        });
-      });
-    }, 0);
-
-    if (modalEl) modalEl.style.display = 'flex';
-    return;
-  }
 
   const nbs = Array.from(adjacency.get(node.id) || []);
   const neighborHTML = nbs.slice(0, 14).map(id => {
@@ -471,43 +356,6 @@ function fillNodeModal(node) {
     ? `max-height:300px; overflow-y:auto; border:1px solid #e5e7eb; border-radius:8px; padding:.5rem; background:#fafafa;`
     : '';
 
-  let cibReasonsHTML = '';
-  if (node.cibReasons && node.cibReasons.length) {
-    cibReasonsHTML = node.cibReasons.map(reason => {
-      const multiUserPattern = /^((?:Synchronized posting|Rare hashtag combinations|Similar username pattern|Semantically similar captions|Template caption)[^:]*with:\s*)(.+)$/;
-      const multiUserMatch = reason.match(multiUserPattern);
-
-      if (multiUserMatch && multiUserMatch[2]) {
-        let usernameText = multiUserMatch[2];
-        let moreSuffix = '';
-        const moreMatch = usernameText.match(/(.+?)\s+(and\s+\d+\s+more)$/);
-        if (moreMatch) {
-          usernameText = moreMatch[1];
-          moreSuffix = moreMatch[2];
-        }
-        const usernames = usernameText.split(',').map(u => u.trim()).filter(u => u.length > 0);
-        const clickableUsernames = usernames.map(username => {
-          return `<a href="#" class="comparison-link" data-username="${escapeAttr(username)}" style="color:#dc2626; text-decoration:underline; font-weight:600; cursor:pointer;">${escapeHtml(username)}</a>`;
-        });
-        const clickableReason = escapeHtml(multiUserMatch[1]) + clickableUsernames.join(', ') + (moreSuffix ? ' ' + escapeHtml(moreSuffix) : '');
-        return `<li style="margin:.15rem 0; color:#991b1b;">${clickableReason}</li>`;
-      }
-
-      const withPattern = /with\s+(@?)([a-zA-Z0-9_.-]+)/;
-      const match = reason.match(withPattern);
-      if (match && match[2]) {
-        const username = match[2];
-        const clickableReason = reason.replace(
-          match[0],
-          `with <a href="#" class="comparison-link" data-username="${escapeAttr(username)}" style="color:#dc2626; text-decoration:underline; font-weight:600; cursor:pointer;">${escapeHtml(match[1])}${escapeHtml(username)}</a>`
-        );
-        return `<li style="margin:.15rem 0; color:#991b1b;">${clickableReason}</li>`;
-      }
-
-      return `<li style="margin:.15rem 0; color:#991b1b;">${escapeHtml(reason)}</li>`;
-    }).join('');
-  }
-
   if (modalBody) modalBody.innerHTML = `
     <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:8px;">
       <div><div class="small" style="color:#6b7280;">Type</div><div><b>${escapeHtml(node.type)}</b></div></div>
@@ -521,20 +369,7 @@ function fillNodeModal(node) {
         : `<div><div class="small" style="color:#6b7280;">Usage count</div><div><b>${node.count || 0}</b></div></div><div></div>`}
     </div>
 
-    ${node.suspicious ? `
-    <div class="warning-box" style="margin:.5rem 0;">
-      <div style="font-weight:700; color:#991b1b; margin-bottom:.4rem;">Flagged (coordination score ${node.cibScore}/100)</div>
-      <div style="font-size:0.75rem; color:#7f1d1d; margin-bottom:.3rem;"><b>Indicators triggered:</b></div>
-      <ul style="margin:0; padding-left:1.2rem; list-style:disc;">
-        ${cibReasonsHTML}
-      </ul>
-      <p style="margin-top:.4rem;"><strong>Note:</strong> These are behavioral indicators. Verify with manual inspection before drawing conclusions.</p>
-    </div>
-    ` : (cibReasonsHTML ? `
-    <div class="note" style="margin:.5rem 0;">
-      <div style="font-weight:700; margin-bottom:.3rem;">Not flagged: these signals do not meet the flagging rule</div>
-      <ul style="margin:0; padding-left:1.2rem; list-style:disc;">${cibReasonsHTML}</ul>
-    </div>` : '')}
+    ${togetherHTML(node)}
 
     <div class="small" style="background:#fff7ed; border:1px solid #fde7c7; padding:.6rem .7rem; border-radius:8px; margin:.4rem 0;">
       <b>Why it matters:</b> ${escapeHtml(teach)}
@@ -556,8 +391,7 @@ function fillNodeModal(node) {
     comparisonLinks.forEach(link => {
       link.addEventListener('click', (e) => {
         e.preventDefault();
-        const username = link.getAttribute('data-username');
-        openComparisonView(node, username);
+        openComparisonView(node, link.dataset.username);
       });
     });
   }, 0);
@@ -575,17 +409,9 @@ export function showNodeInfo(node) {
   if (node.followers !== undefined) html += `<div class="info-row"><span class="info-label">Followers:</span> <span class="info-value">${(node.followers || 0).toLocaleString()}</span></div>`;
   if (node.count !== undefined) html += `<div class="info-row"><span class="info-label">Usage:</span> <span class="info-value">${node.count} posts</span></div>`;
   if (node.suspicious) {
-    html += `<div class="info-row"><span class="cib-indicator">SUSPICIOUS ACTIVITY</span></div>`;
-    const score = node.cibScore || (cibDetection?.userScores?.get(node.id));
-    if (score) html += `<div class="info-row"><span class="info-label">CIB Score:</span> <span class="cib-score">${score}/100</span></div>`;
-    const reasons = cibDetection?.userReasons?.get(node.id);
-    if (reasons && reasons.length > 0) {
-      html += `<div style="margin-top:0.5rem; border-top:1px solid #eee; padding-top:0.5rem;">`;
-      html += `<div class="info-label" style="margin-bottom:0.25rem;">Detection Reasons:</div>`;
-      html += `<ul style="padding-left:1rem; margin:0; font-size:0.75rem; color:#dc2626;">`;
-      reasons.forEach(r => html += `<li>${escapeHtml(r)}</li>`);
-      html += `</ul></div>`;
-    }
+    const x = node.together;
+    html += `<div class="info-row"><span class="info-label">Acts together with:</span> <span class="info-value">${plural(x.partners.length, 'account')}</span></div>`;
+    html += `<div class="info-row"><span class="info-label">Most with one account:</span> <span class="info-value">${countsText(x)}</span></div>`;
   }
   if (communities && communities.communities.has(node.id)) {
     const cid = communities.communities.get(node.id);

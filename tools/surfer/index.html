@@ -43,7 +43,7 @@
         <div class="imp">
           <div>
             <h1>Find accounts that act together</h1>
-            <p class="lede">Open a social media export to find groups of accounts that post within seconds of each other, share the same rare links or repost the same accounts. The file stays in this browser.</p>
+            <p class="lede">Open a social media export to find groups of accounts that repeatedly post at the same time, post the same links or repost the same posts, more often than chance explains. The file stays in this browser.</p>
 
             <div class="drop" id="drop-zone">
               <strong>Drop a file here</strong>
@@ -61,7 +61,7 @@
               <div><dt>Saved projects</dt><dd>A .json.gz file saved from Surfer, with its results and settings.</dd></div>
               <div><dt>Size</dt><dd>Tested with 50,000 posts. Larger files work but the network view gets slow.</dd></div>
             </dl>
-            <details class="fmt-d"><summary>What gets downloaded, and what is kept</summary><p>Nothing, unless you leave the text-similarity check on: it fetches a 135&nbsp;MB multilingual model from huggingface.co and the code that runs it from cdn.jsdelivr.net, once. No posts are sent to either.</p></details>
+            <details class="fmt-d"><summary>What gets downloaded, and what is kept</summary><p>Nothing, unless you ask Surfer to compare texts by meaning: that fetches a 135&nbsp;MB multilingual model from huggingface.co and the code that runs it from cdn.jsdelivr.net, once. No posts are sent to either.</p></details>
       </div>
 
           <aside class="imp-side" aria-label="Samples">
@@ -70,7 +70,7 @@
               <span class="badge">Sample</span>
               <strong>An invented election dataset from X</strong>
               <span class="hint">1,500 made-up posts in five languages from about 260 accounts. Twelve of them were
-                written to act together, so you can see what the signals look like.</span>
+                written to act together, so you can see what that looks like.</span>
               <span class="go">Open the sample</span>
             </button>
             <p class="note">Surfer finds accounts that act together. That is a reason to look closer, not proof of
@@ -88,8 +88,8 @@
             <p class="eyebrow" id="check-file"></p>
             <h2 id="check-title"></h2>
             <ul class="checks" id="check-list"></ul>
-            <p class="note">The behavioural signals (timing, shared links, reposts) are the strongest. Text similarity is
-              secondary, because paraphrasing, including by language models, defeats it.</p>
+            <p class="note">Accounts are grouped by what they do: when they post, which links they post and which posts they
+              repost. Similar names or similar wording never put an account in a group.</p>
             <details class="mapping">
               <summary>What was read</summary>
               <div id="check-detail" class="hint"></div>
@@ -105,20 +105,23 @@
 
     <!-- 3. Work -->
     <div class="screen exp" id="scr-work" hidden>
-      <aside id="side" data-phone="Settings and filters" aria-label="Signals and filters">
+      <aside id="side" data-phone="Settings and filters" aria-label="Settings and filters">
         <section class="fsec">
           <h2 class="fsec-h">What counts as acting together</h2>
           <label class="fld" style="margin-top:12px">
-            <span>Strictness <span class="val" id="threshold-value">Medium</span></span>
-            <input type="range" id="cib-threshold" min="1" max="10" step="1" value="5" aria-describedby="threshold-hint">
+            <span>Within how long of each other</span>
+            <select id="time-window">
+              <option value="10">10 seconds</option>
+              <option value="30">30 seconds</option>
+              <option value="60" selected>1 minute</option>
+              <option value="300">5 minutes</option>
+              <option value="900">15 minutes</option>
+              <option value="1800">30 minutes</option>
+            </select>
           </label>
-          <p class="hint" id="threshold-hint">Lenient finds more groups and more false alarms; strict finds fewer, clearer ones.</p>
-          <label class="fld" style="margin-top:10px">
-            <span>Posted together within <span class="val" id="time-window-value">5 minutes</span></span>
-            <input type="range" id="time-window" min="1" max="1800" step="1" value="300">
-          </label>
-          <p class="hint">Two accounts count as synchronized when they post this close together, more than once.</p>
-          <button type="button" class="lnk" id="cib-settings-btn" disabled title="Load a dataset first">All detection settings</button>
+          <p class="hint">Two accounts must do so repeatedly. Surfer measures how often that happens by chance in your data and asks for more than that. On busy days a shorter time tells more apart.</p>
+          <label class="chk" style="margin-top:10px"><input type="checkbox" id="compare-meaning"> Also compare what the groups wrote, by meaning</label>
+          <p class="hint">Downloads a 135 MB language model once. It adds a count to each group and does not change who is in it.</p>
         </section>
 
         <section class="fsec">
@@ -141,7 +144,7 @@
             <span>Colour by</span>
             <select id="viz-mode">
               <option value="community">Community</option>
-              <option value="risk">Coordination score</option>
+              <option value="risk">Acting together</option>
             </select>
           </label>
           <label class="fld" style="margin-top:8px">
@@ -179,16 +182,16 @@
             <button class="btn sm" id="save-project-btn" disabled>Save the project</button>
             <p class="hint">Saves the data, results and settings as one .json.gz file you can open again here.</p>
             <button class="btn sm" id="export-report-btn" disabled title="Run the coordination check first">Download the report (HTML)</button>
-            <button class="btn sm" id="export-csv-btn" disabled title="Run the coordination check first">Download flagged accounts (CSV)</button>
+            <button class="btn sm" id="export-csv-btn" disabled title="Run the coordination check first">Download the accounts (CSV)</button>
             <button class="btn sm" id="export-btn" disabled title="Load a dataset first">Download the network (JSON)</button>
-            <p class="hint">The report is a single file that opens offline. Test posts are never exported.</p>
+            <p class="hint">The report lists the counts and the posts behind them, in one file that opens offline.</p>
           </div>
         </details>
 
         <details class="fsec" id="synthetic-panel">
-          <summary class="fsec-h">Test the detectors</summary>
-          <p class="hint">Plant a made-up group of accounts that act together, run the check, and see which signals catch
-            it. Planted posts are marked, can be removed, and are left out of every export.</p>
+          <summary class="fsec-h">Test the check</summary>
+          <p class="hint">Plant a made-up group of accounts that act together, run the check, and see whether it is
+            found. Planted posts are marked, and nothing can be exported until you remove them.</p>
           <button type="button" class="lnk" id="synthetic-toggle-btn" hidden>Options</button>
           <div id="synthetic-options" class="side-stack">
             <label class="fld"><span>Accounts in the group</span><input type="number" id="syn-size" min="3" max="50" step="1" value="6"></label>
@@ -232,7 +235,7 @@
         <div class="stats" id="stats">
           <div class="stat"><div class="v" id="stat-posts">0</div><div class="s">posts</div></div>
           <div class="stat"><div class="v" id="stat-users">0</div><div class="s">accounts</div></div>
-          <div class="stat"><div class="v" id="stat-suspicious">0</div><div class="s">flagged accounts</div></div>
+          <div class="stat"><div class="v" id="stat-suspicious">0</div><div class="s">acting together</div></div>
           <div class="stat"><div class="v" id="stat-nodes">0</div><div class="s">dots in the network</div></div>
           <div class="stat"><div class="v" id="stat-edges">0</div><div class="s">connections</div></div>
           <div class="stat"><div class="v" id="stat-communities">0</div><div class="s">communities</div></div>
@@ -246,59 +249,12 @@
         <section class="card" id="cib-panel" style="display:none" aria-labelledby="cib-h">
           <div class="card-h">
             <div>
-              <h3 id="cib-h">Coordination signals</h3>
-              <p class="sub">Signals to investigate, not proof of coordination. Fan communities, newsrooms and volunteer
+              <h3 id="cib-h">Accounts acting together</h3>
+              <p class="sub">Something to investigate, not proof of coordination. Fan communities, newsrooms and volunteer
                 campaigns also act together, so read the posts before drawing conclusions.</p>
             </div>
           </div>
           <div id="cib-results"></div>
-        </section>
-
-        <!-- Advanced detection settings (opened from the sidebar) -->
-        <section class="card" id="cib-settings-panel" style="display:none" aria-labelledby="cs-h">
-          <div class="card-h">
-            <div>
-              <h3 id="cs-h">Detection settings</h3>
-              <p class="sub">The strictness slider sets all of these. Change any value here to override it; point at a
-                label for what it does.</p>
-            </div>
-            <button type="button" class="btn sm ghost" id="close-cib-settings">Close</button>
-          </div>
-          <p class="hint pad" id="sensitivity-preset-indicator">Current preset: Medium (5)</p>
-          <div class="settings-grid">
-            <p class="eyebrow span">Acting together</p>
-            <label class="fld" title="Minimum synchronized posts between two accounts before they are flagged"><span>Synchronized posts needed</span><input type="number" id="param-min-sync-posts" min="2" max="10" step="1" value="2"></label>
-            <label class="fld" title="Minimum accounts sharing the same rare link to flag a group"><span>Accounts sharing a link</span><input type="number" id="param-min-url-group" min="2" max="20" step="1" value="3"></label>
-            <label class="fld" title="A link counts as rare only if no more than this share of all accounts posted it (0.1 to 0.8)"><span>Rare link ceiling</span><input type="number" id="param-url-rarity" min="0.1" max="0.8" step="0.05" value="0.5"></label>
-            <label class="fld" title="Minimum accounts reposting the same account to flag a group (X/Twitter)"><span>Accounts reposting the same account</span><input type="number" id="param-min-repost-group" min="2" max="20" step="1" value="3"></label>
-            <label class="fld" title="An account counts as rarely reposted only if no more than this share of accounts repost it"><span>Rare repost ceiling</span><input type="number" id="param-repost-rarity" min="0.1" max="0.8" step="0.05" value="0.5"></label>
-
-            <p class="eyebrow span">Account behaviour</p>
-            <label class="fld" title="Minimum posts in the time window to count as a burst (3 to 10)"><span>Posts in a burst</span><input type="number" id="param-burst-posts" min="3" max="10" step="1" value="5"></label>
-            <label class="fld" title="How regular posting must be to count as clockwork (coefficient of variation, 0 to 0.5; lower is more regular)"><span>Clockwork regularity</span><input type="number" id="param-rhythm-cv" min="0" max="0.5" step="0.05" value="0.1"></label>
-            <label class="fld" title="Longest gap in seconds that still counts as posting around the clock (3600 to 14400)"><span>Around-the-clock gap (seconds)</span><input type="number" id="param-night-gap" min="3600" max="14400" step="1800" value="7200"></label>
-            <label class="fld" title="Z-score above which an account's post count is unusually high (1 to 4)"><span>High volume z-score</span><input type="number" id="param-zscore-threshold" min="1" max="4" step="0.5" value="2"></label>
-            <label class="fld" title="Minimum posts before an account is checked for high volume (5 to 25)"><span>Posts before volume check</span><input type="number" id="param-min-highvolume-posts" min="5" max="25" step="1" value="5"></label>
-            <label class="fld" title="Minimum accounts created close together to count as a creation cluster (3 to 10)"><span>Accounts created together</span><input type="number" id="param-cluster-size" min="3" max="10" step="1" value="5"></label>
-            <label class="fld" title="TF-IDF score above which a hashtag combination counts as rare (0 to 2)"><span>Rare hashtag score</span><input type="number" id="param-tfidf-threshold" min="0" max="2" step="0.1" value="0.5"></label>
-            <label class="fld" title="Minimum accounts in a rare hashtag group (3 to 15)"><span>Accounts in a hashtag group</span><input type="number" id="param-min-hashtag-group" min="3" max="15" step="1" value="3"></label>
-            <label class="fld" title="How alike two usernames must be (Levenshtein similarity, 0 to 1)"><span>Username likeness</span><input type="number" id="param-username-threshold" min="0" max="1" step="0.05" value="0.8"></label>
-            <label class="fld" title="Minimum accounts in a group of similar usernames (3 to 12)"><span>Accounts with similar names</span><input type="number" id="param-min-username-group" min="3" max="12" step="1" value="3"></label>
-
-            <p class="eyebrow span">Similar text (secondary)</p>
-            <label class="fld" title="Compares captions with a multilingual model that runs in this browser. Turn it off to skip the model download and run faster."><span>Text similarity model</span>
-              <select id="param-semantic-enabled">
-                <option value="true">On (downloads 135 MB once)</option>
-                <option value="false">Off</option>
-              </select>
-            </label>
-            <label class="fld" title="Cosine similarity above which two captions count as near copies (0 to 1)"><span>Text likeness</span><input type="number" id="param-semantic-threshold" min="0" max="1" step="0.05" value="0.85"></label>
-            <label class="fld" title="Share of five-word sequences two captions must have in common to count as one template (0 to 1)"><span>Template overlap</span><input type="number" id="param-ngram-threshold" min="0" max="1" step="0.05" value="0.3"></label>
-
-            <p class="eyebrow span">Scoring</p>
-            <label class="fld" title="How much each extra signal adds to an account's score (0.1 to 0.5)"><span>Extra signal bonus</span><input type="number" id="param-cross-multiplier" min="0.1" max="0.5" step="0.05" value="0.3"></label>
-          </div>
-          <div class="pad"><button type="button" class="btn sm" id="reset-cib-params">Reset to the preset</button></div>
         </section>
 
         <section class="card" id="timeline-strip" aria-labelledby="tl-h">

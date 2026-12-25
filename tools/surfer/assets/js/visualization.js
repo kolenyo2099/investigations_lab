@@ -3,19 +3,9 @@
 // vendored bundle and update this path. (Previously fetched from unpkg at runtime.)
 import { Graph } from './vendor/cosmos-graph-2.5.0.js';
 import { safeMax, safeMin, escapeHtml } from './utils.js';
-import { riskColor, UNFLAGGED_COLOR } from './risk-color.js';
+import { SIGNAL_INFO } from './evidence.js';
 
-// Signal type colors for coordination graph edges
-export const SIGNAL_COLORS = {
-    sync: '#ef4444',
-    semantic: '#8b5cf6',
-    template: '#f97316',
-    hashtags: '#10b981',
-    username: '#3b82f6',
-    creation: '#f59e0b',
-    urls: '#0ea5e9',
-    repost: '#a855f7',
-};
+export const TOGETHER_COLOR = '#c8102e', OTHERS_COLOR = '#d1d5db';
 
 // Constants
 export const NODE_TYPE_COLORS = {
@@ -312,7 +302,7 @@ export class VisualizationManager {
             const weight = link.weight || 1;
             const alpha = Math.min(0.55 + weight * 0.08, 0.88);
             const edgeHex = link.color || (link.signals?.length > 0
-                ? (SIGNAL_COLORS[link.signals[0]] || '#6b7280')
+                ? (SIGNAL_INFO[link.signals[0]]?.color || '#6b7280')
                 : '#6b7280');
             const [r, g, b, a] = hexToFloatColor(edgeHex, alpha);
             linkColorValues.push(r, g, b, a);
@@ -333,12 +323,8 @@ export class VisualizationManager {
     getNodeColor(node) {
         if (!node) return NODE_TYPE_COLORS.default;
 
-        // Mode: Risk Analysis — graded amber→deep-red ramp by CIB score so
-        // severity is visible at a glance; unflagged nodes stay muted grey.
-        if (this.mode === 'risk') {
-            if (node.suspicious) return riskColor(node.cibScore ?? 0);
-            return UNFLAGGED_COLOR;
-        }
+        // Mode: acting together — accounts in a group, against everyone else in grey.
+        if (this.mode === 'risk') return node.suspicious ? TOGETHER_COLOR : OTHERS_COLOR;
 
         // Mode: Community — colour by cluster
         if (this.communities?.communities) {

@@ -1,934 +1,136 @@
 /**
- * Report Generator Module
- * Generates HTML and CSV reports for CIB investigation results.
+ * The report (one HTML file, no scripts, contacts no server) and the CSV of accounts.
+ * Both give counts and the posts behind them. They do not interpret: no scores, no risk levels, no advice.
  */
 import { VERDICTS, verdictFor } from './verdicts.js';
-import { safeMax, safeMin, escapeHtml } from './utils.js';
-import { FLAG_RULE_TEXT } from './cib-algorithms.js';
+import { escapeHtml as esc, safeMax, safeMin } from './utils.js';
+import { postUrl, safeExternalUrl } from './post-utils.js';
+import { SIGNALS } from './co-action.js';
+import { SIGNAL_INFO, accountIndex, contextLines, fmt, fmtWindow, groupEvidence, plural, rowsByGroup, rowsFromPosts } from './evidence.js';
 
-function safeJsonForScript(value) {
-  return JSON.stringify(value)
-    .replace(/<\//g, '<\\/')
-    .replace(/<!--/g, '<\\!--')
-    .replace(/\u2028/g, '\\u2028')
-    .replace(/\u2029/g, '\\u2029');
+const GROUPS = 25, LANES = 40, ROWS = 200, POSTS = 50, TEXT = 240; // the most of each written out; the report says what it leaves out
+const iso = (t) => new Date(t * 1000).toISOString();
+const when = (t) => (t > 0 ? iso(t).slice(0, 19).replace('T', ' ') : '');
+const day = (t) => (t > 0 ? iso(t).slice(0, 10) : ''), dated = (t) => `<span class="nb">${day(t)}</span>`;
+const one = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 1 });
+const span = (s) => (s < 120 ? `${fmt(s)} s` : s < 7200 ? `${one(s / 60)} min` : `${one(s / 3600)} h`);
+const table = (head, rows, cls = '') => `<div class="tw"><table class="${cls}"><thead><tr>${head.map(h => `<th${h[0] === '#' ? ' class="n"' : ''}>${esc(h.replace(/^#/, ''))}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td${head[i][0] === '#' ? ' class="n"' : ''}>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const left = (total, shown, what) => (total > shown ? `<p class="s">${fmt(total - shown)} more ${what} not listed.</p>` : '');
+
+/** One line of marks per account from the group's first post to its last: its posts, and those posted together. */
+function strip(users, rows, evidence, names) {
+  const ts = rows.map(r => r.t).filter(t => t > 0), from = safeMin(ts), to = safeMax(ts), label = to - from < 3 * 86400 ? (t) => when(t).slice(0, 16) : day;
+  const lanes = users.slice(0, LANES), at = new Map(lanes.map((u, i) => [u, i])), W = 900, L = 170, H = 15;
+  const x = (t) => (L + (to > from ? (t - from) / (to - from) : 0.5) * (W - L - 8)).toFixed(1), y = (u) => at.get(u) * H + 10;
+  const together = new Set(evidence.moments.flatMap(m => m.posts)), h = lanes.length * H + 24;
+  // Many posts fall on the same pixel; one mark is enough.
+  const seen = new Set(), mark = (r) => {
+    if (!at.has(r.user) || !(r.t > 0)) return '';
+    const on = together.has(r), k = `${x(r.t)}|${r.user}|${on}`;
+    if (seen.has(k)) return '';
+    seen.add(k);
+    return on ? `<rect x="${(x(r.t) - 1).toFixed(1)}" y="${y(r.user) - 5}" width="2" height="10" fill="#c8102e"/>` : `<circle cx="${x(r.t)}" cy="${y(r.user)}" r="1.6" fill="#8b94a0"/>`;
+  };
+  return `<svg viewBox="0 0 ${W} ${h}" role="img" aria-label="Posts of each account over time">
+${lanes.map(u => `<line x1="${L}" x2="${W - 8}" y1="${y(u)}" y2="${y(u)}" stroke="#e3e6ea"/><text x="${L - 8}" y="${y(u) + 4}" text-anchor="end">${esc('@' + names.get(u)).slice(0, 60)}</text>`).join('')}
+${rows.filter(r => !together.has(r)).map(mark).join('')}${rows.filter(r => together.has(r)).map(mark).join('')}
+<text x="${L}" y="${h - 2}">${label(from)}</text><text x="${W - 8}" y="${h - 2}" text-anchor="end">${label(to)}</text></svg>
+<p class="s"><i class="k r"></i> posted within the time window of another account in the group <i class="k g"></i> other posts${left(users.length, LANES, 'accounts').replace(/<\/?p[^>]*>/g, ' ')}</p>`;
 }
 
-// =========================
-// HTML Report Generation
-// =========================
-/** Read the vendored cosmos.gl bundle as base64, for embedding in a report. */
-export async function loadCosmosModuleB64() {
-  const res = await fetch(new URL('./vendor/cosmos-graph-2.5.0.js', import.meta.url));
-  if (!res.ok) throw new Error(`Could not read the vendored cosmos.gl bundle (${res.status})`);
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  return btoa(binary);
+function postList(rows, posts, names) {
+  return `<ul class="posts">${rows.slice(0, POSTS).map(r => {
+    const url = safeExternalUrl(postUrl(posts[r.i])), text = r.text.length > TEXT ? r.text.slice(0, TEXT) + '…' : r.text;
+    return `<li><span class="s">${when(r.t)}</span> <b>@${esc(names.get(r.user))}</b> ${esc(text)}${url ? ` <a href="${esc(url)}" rel="noopener noreferrer">post</a>` : ''}</li>`;
+  }).join('')}</ul>${left(rows.length, POSTS, 'posts')}`;
 }
 
-export function generateInvestigationReport(cibDetection, filteredData, params, staticInfo, graphData) {
-  const { timestamp, platformText, thresholdText, timeWindowText, networkSnapshotUrl, cosmosModuleB64 } = staticInfo;
-
-  // Calculate statistics
-  const totalSuspicious = cibDetection.suspiciousUsers.size;
-  const scores = Array.from(cibDetection.userScores.values());
-  const critical = scores.filter(s => s >= 86).length;
-  const high = scores.filter(s => s >= 61 && s < 86).length;
-  const medium = scores.filter(s => s >= 31 && s < 61).length;
-  const low = scores.filter(s => s < 31).length;
-
-  // Get dataset info
-  const totalPosts = filteredData.length;
-  const uniqueUsers = new Set(filteredData.map(p => p.data?.author?.id).filter(Boolean)).size;
-  const suspicionRate = uniqueUsers > 0 ? ((totalSuspicious / uniqueUsers) * 100).toFixed(1) : '0.0';
-  const timestamps = filteredData.map(p => p.data?.createTime).filter(Boolean);
-  const minDate = timestamps.length > 0 ? new Date(safeMin(timestamps) * 1000).toLocaleDateString() : 'N/A';
-  const maxDate = timestamps.length > 0 ? new Date(safeMax(timestamps) * 1000).toLocaleDateString() : 'N/A';
-
-  // Collect top offenders
-  const topOffenders = Array.from(cibDetection.suspiciousUsers)
-    .map(userId => ({
-      userId,
-      score: cibDetection.userScores.get(userId) || 0,
-      reasons: cibDetection.userReasons.get(userId) || [],
-      userData: filteredData.find(p => p.data?.author?.id === userId)?.data?.author || {}
-    }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 20); // Top 20
-  const graphDataJson = safeJsonForScript(graphData || { nodes: [], links: [] });
-
-  // Build HTML
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Coordination signals report, ${escapeHtml(timestamp)}</title>
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { 
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      line-height: 1.6;
-      color: #1f2937;
-      background: #f9fafb;
-      padding: 2rem;
-    }
-    .container { max-width: 1200px; margin: 0 auto; background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
-    .header { border-bottom: 3px solid #dc2626; padding-bottom: 1.5rem; margin-bottom: 2rem; }
-    h1 { color: #dc2626; font-size: 2rem; margin-bottom: 0.5rem; }
-    .subtitle { color: #6b7280; font-size: 0.875rem; }
-    .section { margin: 2rem 0; }
-    h2 { color: #111827; font-size: 1.5rem; margin-bottom: 1rem; border-left: 4px solid #dc2626; padding-left: 1rem; }
-    h3 { color: #374151; font-size: 1.25rem; margin: 1.5rem 0 1rem; }
-    .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin: 1.5rem 0; }
-    .stat-box { background: #f3f4f6; padding: 1.25rem; border-radius: 8px; text-align: center; }
-    .stat-box.critical { background: #fee2e2; border: 2px solid #dc2626; }
-    .stat-box.high { background: #fed7aa; border: 2px solid #ea580c; }
-    .stat-box.medium { background: #fef3c7; border: 2px solid #d97706; }
-    .stat-label { font-size: 0.75rem; color: #6b7280; text-transform: uppercase; font-weight: 600; }
-    .stat-value { font-size: 2rem; font-weight: 700; color: #111827; margin-top: 0.25rem; }
-    .indicator-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem; margin: 1.5rem 0; }
-    .indicator-box { background: #f9fafb; border: 1px solid #e5e7eb; padding: 1rem; border-radius: 8px; }
-    .indicator-box strong { display: block; color: #111827; margin-bottom: 0.25rem; }
-    table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.875rem; }
-    th { background: #111827; color: white; padding: 0.75rem; text-align: left; font-weight: 600; }
-    td { padding: 0.75rem; border-bottom: 1px solid #e5e7eb; }
-    tr:hover { background: #f9fafb; }
-    .risk-badge { 
-      display: inline-block; 
-      padding: 0.25rem 0.75rem; 
-      border-radius: 9999px; 
-      font-size: 0.75rem; 
-      font-weight: 600;
-      text-transform: uppercase;
-    }
-    .risk-critical { background: #fee2e2; color: #991b1b; }
-    .risk-high { background: #fed7aa; color: #9a3412; }
-    .risk-medium { background: #fef3c7; color: #92400e; }
-    .risk-low { background: #dbeafe; color: #1e40af; }
-    .warning-box { background: #fef3c7; border: 2px solid #f59e0b; padding: 1rem; border-radius: 8px; margin: 1rem 0; }
-    .warning-box strong { color: #92400e; }
-    .footer { margin-top: 3rem; padding-top: 2rem; border-top: 1px solid #e5e7eb; text-align: center; color: #6b7280; font-size: 0.875rem; }
-    .key-findings { background: #f3f6fa; border-left: 4px solid #003262; padding: 1rem; margin: 1rem 0; }
-    .key-findings ul { margin-left: 1.5rem; margin-top: 0.5rem; }
-    .key-findings li { margin: 0.5rem 0; color: #0b1f3a; }
-    ul.reasons { list-style: disc; margin-left: 1.5rem; font-size: 0.875rem; color: #4b5563; }
-    ul.reasons li { margin: 0.25rem 0; }
-    .params-box { background: #f3f4f6; padding: 1rem; border-radius: 8px; font-size: 0.875rem; }
-    .params-box code { background: #e5e7eb; padding: 0.125rem 0.375rem; border-radius: 4px; }
-    @media print { body { background: white; padding: 0; } .container { box-shadow: none; } }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <div class="header">
-      <h1>Coordination signals report</h1>
-      <div class="subtitle">Made with Schuim Surfer on ${escapeHtml(timestamp)} from ${escapeHtml(platformText)}</div>
-    </div>
-
-    <div class="section">
-      <h2>Executive Summary</h2>
-      <div class="summary-grid">
-        <div class="stat-box">
-          <div class="stat-label">Posts analysed</div>
-          <div class="stat-value">${totalPosts.toLocaleString()}</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label">Accounts</div>
-          <div class="stat-value">${uniqueUsers.toLocaleString()}</div>
-        </div>
-        <div class="stat-box critical">
-          <div class="stat-label">Flagged accounts</div>
-          <div class="stat-value">${totalSuspicious}</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label">Share of accounts flagged</div>
-          <div class="stat-value">${suspicionRate}%</div>
-        </div>
-      </div>
-
-      <div class="summary-grid">
-        <div class="stat-box critical">
-          <div class="stat-label">Score 86 to 100</div>
-          <div class="stat-value">${critical}</div>
-        </div>
-        <div class="stat-box high">
-          <div class="stat-label">Score 61 to 85</div>
-          <div class="stat-value">${high}</div>
-        </div>
-        <div class="stat-box medium">
-          <div class="stat-label">Score 31 to 60</div>
-          <div class="stat-value">${medium}</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label">Score 0 to 30</div>
-          <div class="stat-value">${low}</div>
-        </div>
-      </div>
-
-      <p><strong>Data Range:</strong> ${escapeHtml(minDate)} to ${escapeHtml(maxDate)}</p>
-      <p><strong>Strictness:</strong> ${escapeHtml(thresholdText || 'N/A')}</p>
-    </div>
-
-    <div class="section">
-      <h2>Key findings</h2>
-      <p class="lead-note">These are signals to investigate, not proof of coordination. Fan communities, newsrooms and volunteer campaigns also act together. Read the posts of each account before drawing conclusions.</p>
-      <p class="lead-note">${escapeHtml(FLAG_RULE_TEXT)}</p>
-      <div class="key-findings">
-        <strong>Acting together (strongest signals)</strong>
-        <ul>
-          <li><strong>${(cibDetection.indicators.coActionAccounts || 0).toLocaleString()} accounts</strong> in ${cibDetection.indicators.coActionGroups || 0} groups posted in sync, shared the same rare links or reposted the same accounts within the time window (${escapeHtml(timeWindowText || '')}).</li>
-          <li>Synchronized posting: ${cibDetection.indicators.synchronized || 0} account pairs.</li>
-          <li>Shared rare links: ${cibDetection.indicators.urlCoverage === 0 ? 'no links in this data' : (cibDetection.indicators.urlCoshare || 0) + ' links'}.</li>
-          <li>Reposting the same accounts: ${cibDetection.indicators.repostCoverage === 0 ? 'no reposts in this data' : (cibDetection.indicators.repost || 0) + ' amplified accounts'}.</li>
-        </ul>
-      </div>
-    </div>
-
-    <div class="section">
-      <h2>Weaker signals</h2>
-      <div class="indicator-grid">
-        <div class="indicator-box"><strong>Posting bursts</strong>${cibDetection.indicators.temporalBursts || 0} accounts</div>
-        <div class="indicator-box"><strong>Unusually many posts</strong>${cibDetection.indicators.highVolume || 0} accounts</div>
-        <div class="indicator-box"><strong>Accounts created together</strong>${cibDetection.indicators.accountCreationClusters || 0} clusters</div>
-        <div class="indicator-box"><strong>Rare hashtag combinations (context only)</strong>${cibDetection.indicators.identicalHashtags || 0} accounts</div>
-        <div class="indicator-box"><strong>Similar usernames</strong>${cibDetection.indicators.similarUsernames || 0} accounts</div>
-        <div class="indicator-box"><strong>Near-identical meaning (secondary)</strong>${cibDetection.indicators.semanticDuplicates || 0} caption pairs</div>
-        <div class="indicator-box"><strong>Same template (secondary)</strong>${cibDetection.indicators.templateCaptions || 0} caption pairs</div>
-      </div>
-      <p>Text similarity is secondary: a group can have a language model reword every post, and unrelated people quoting the same news write alike.</p>
-    </div>
-
-    <div class="section">
-      <h2>Visual Analysis</h2>
-
-      <h3>Network Graph</h3>
-
-      <!-- Interactive Graph Section using Cosmos.GL (same as main app) -->
-      ${graphData ? `
-      <style>
-        #report-graph-container {
-          width: 100%;
-          height: 600px;
-          position: relative;
-          border: 1px solid #e5e7eb;
-          border-radius: 8px;
-          overflow: hidden;
-          background: #ffffff;
-        }
-        #report-graph-container canvas {
-          width: 100%;
-          height: 100%;
-          display: block;
-        }
-        #report-tooltip {
-          position: absolute;
-          pointer-events: none;
-          display: none;
-          background: #111827;
-          color: #fff;
-          padding: 0.4rem 0.6rem;
-          border-radius: 0.375rem;
-          font-size: 12px;
-          box-shadow: 0 6px 20px rgba(0,0,0,0.2);
-          z-index: 10;
-          max-width: 250px;
-        }
-        #report-modal {
-          position: fixed;
-          inset: 0;
-          background: rgba(0,0,0,0.5);
-          display: none;
-          align-items: center;
-          justify-content: center;
-          z-index: 1000;
-        }
-        #report-modal.active { display: flex; }
-        #report-modal-content {
-          width: min(700px, 90vw);
-          max-height: 80vh;
-          overflow: auto;
-          background: #fff;
-          border-radius: 12px;
-          box-shadow: 0 20px 60px rgba(0,0,0,0.35);
-        }
-        #report-modal-header {
-          padding: 16px 18px;
-          border-bottom: 1px solid #eee;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-        }
-        #report-modal-title {
-          font-weight: 700;
-          font-size: 16px;
-        }
-        #report-modal-close {
-          border: none;
-          background: #f3f4f6;
-          padding: 0.4rem 0.6rem;
-          border-radius: 8px;
-          cursor: pointer;
-        }
-        #report-modal-body {
-          padding: 16px 18px;
-          font-size: 14px;
-        }
-      </style>
-
-      <div id="report-graph-container"></div>
-      <div id="report-tooltip"></div>
-
-      <!-- Modal for node details -->
-      <div id="report-modal">
-        <div id="report-modal-content">
-          <div id="report-modal-header">
-            <div id="report-modal-title">Node Details</div>
-            <button id="report-modal-close">Close</button>
-          </div>
-          <div id="report-modal-body"></div>
-        </div>
-      </div>
-
-      <!-- Network Legend -->
-      <div style="background: #f9fafb; padding: 0.75rem; border-radius: 6px; border: 1px solid #e5e7eb; font-size: 0.75rem; margin-top: 0.5rem;">
-        <div style="font-weight: 600; margin-bottom: 0.5rem; color: #374151;">Graph Legend</div>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.5rem;">
-          <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <span style="width: 10px; height: 10px; background: #dc2626; border-radius: 50%; display: inline-block;"></span>
-            <span>Suspicious Account</span>
-          </div>
-          <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <span style="width: 10px; height: 10px; background: #3b82f6; border-radius: 50%; display: inline-block;"></span>
-            <span>Verified Account</span>
-          </div>
-          <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <span style="width: 10px; height: 10px; background: #8b5cf6; border-radius: 50%; display: inline-block;"></span>
-            <span>Regular User</span>
-          </div>
-          <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <span style="width: 10px; height: 10px; background: #10b981; border-radius: 50%; display: inline-block;"></span>
-            <span>Hashtag</span>
-          </div>
-          <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <span style="width: 10px; height: 10px; background: #f59e0b; border-radius: 50%; display: inline-block;"></span>
-            <span>Location</span>
-          </div>
-        </div>
-      </div>
-
-      <script type="module">
-        // cosmos.gl 2.5.0 is embedded below (base64) so the report opens offline
-        // and contacts no server.
-        const { Graph } = await import('data:text/javascript;base64,${cosmosModuleB64 || ''}');
-
-        (function() {
-          const graphData = ${graphDataJson};
-          const container = document.getElementById('report-graph-container');
-          const tooltip = document.getElementById('report-tooltip');
-          const modal = document.getElementById('report-modal');
-          const modalTitle = document.getElementById('report-modal-title');
-          const modalBody = document.getElementById('report-modal-body');
-          const modalClose = document.getElementById('report-modal-close');
-
-          const NODE_SIZE_MIN = 6;
-          const NODE_SIZE_MAX = 24;
-
-          // Safe min/max for large datasets
-          function safeMax(array) {
-            if (!array || array.length === 0) return 0;
-            let max = array[0];
-            for (let i = 1; i < array.length; i++) {
-              if (array[i] > max) max = array[i];
-            }
-            return max;
-          }
-
-          function safeMin(array) {
-            if (!array || array.length === 0) return 0;
-            let min = array[0];
-            for (let i = 1; i < array.length; i++) {
-              if (array[i] < min) min = array[i];
-            }
-            return min;
-          }
-
-          // Helper: hex to float color
-          function hexToFloatColor(hex, alpha = 1) {
-            const normalized = hex.replace('#', '');
-            const bigint = parseInt(normalized, 16);
-            const r = (bigint >> 16) & 255;
-            const g = (bigint >> 8) & 255;
-            const b = bigint & 255;
-            return [r / 255, g / 255, b / 255, alpha];
-          }
-
-          function esc(value) {
-            return String(value ?? '')
-              .replace(/&/g, '&amp;')
-              .replace(/</g, '&lt;')
-              .replace(/>/g, '&gt;')
-              .replace(/"/g, '&quot;')
-              .replace(/'/g, '&#39;');
-          }
-
-          // Get node color
-          function getNodeColor(node) {
-            if (node.suspicious) return '#dc2626';
-            if (node.type === 'user') {
-              return node.verified ? '#3b82f6' : '#8b5cf6';
-            }
-            if (node.type === 'hashtag') return '#10b981';
-            if (node.type === 'location') return '#f59e0b';
-            return '#6b7280';
-          }
-
-          // Get node size
-          function getNodeSize(node) {
-            const degree = node.degree || 0;
-            if (degree === 0) return 8;
-            const metric = Math.log10(degree + 1);
-            const metrics = graphData.nodes.map(n => Math.log10((n.degree || 0) + 1));
-            const min = safeMin(metrics);
-            const max = safeMax(metrics);
-            if (max <= min) return 10;
-            const normalized = (metric - min) / (max - min);
-            return NODE_SIZE_MIN + normalized * (NODE_SIZE_MAX - NODE_SIZE_MIN);
-          }
-
-          // Build geometry
-          const nodes = graphData.nodes.map((n, i) => ({ ...n, index: i }));
-          const nodeIndex = new Map(nodes.map(n => [n.id, n.index]));
-
-          const pointPositions = new Float32Array(nodes.length * 2);
-          const pointColors = new Float32Array(nodes.length * 4);
-          const pointSizes = new Float32Array(nodes.length);
-
-          nodes.forEach((node, index) => {
-            // Use provided positions or fall back to circular layout
-            pointPositions[index * 2] = node.x || 0;
-            pointPositions[index * 2 + 1] = node.y || 0;
-
-            const [r, g, b, a] = hexToFloatColor(getNodeColor(node));
-            pointColors.set([r, g, b, a], index * 4);
-            pointSizes[index] = getNodeSize(node);
-          });
-
-          const linkPairs = [];
-          const linkColorValues = [];
-          const linkWidths = [];
-
-          (graphData.links || []).forEach(link => {
-            const sourceIndex = nodeIndex.get(link.source.id || link.source);
-            const targetIndex = nodeIndex.get(link.target.id || link.target);
-            if (sourceIndex === undefined || targetIndex === undefined) return;
-
-            linkPairs.push(sourceIndex, targetIndex);
-            const weight = link.weight || 1;
-            const alpha = Math.min(0.6 + weight * 0.1, 0.9);
-            const [r, g, b] = hexToFloatColor('#6b7280', alpha);
-            linkColorValues.push(r, g, b, alpha);
-            linkWidths.push(Math.max(0.8, Math.min(weight * 0.8, 3.0)));
-          });
-
-          // Initialize Cosmos.GL graph
-          const graph = new Graph(container, {
-            backgroundColor: '#ffffff',
-            pointColor: '#9ca3af',
-            pointSize: 6,
-            linkColor: '#d1d5db',
-            linkWidth: 0.6,
-            enableSimulation: false,  // FROZEN - no simulation
-            enableDrag: false,         // Disable dragging for static report
-            hoveredPointCursor: 'pointer',
-          });
-
-          graph.setPointPositions(pointPositions);
-          graph.setPointSizes(pointSizes);
-          graph.setPointColors(pointColors);
-          graph.setLinks(new Float32Array(linkPairs));
-          graph.setLinkColors(new Float32Array(linkColorValues));
-          graph.setLinkWidths(new Float32Array(linkWidths));
-          graph.render();
-
-          // Fit view to show entire graph
-          const allIndices = nodes.map((_, i) => i);
-          graph.fitViewByPointIndices(allIndices, 0, 0.15);
-
-          // Tooltip handlers
-          let hoveredNode = null;
-          graph.setConfig({
-            onPointMouseOver: (index, position, event) => {
-              const node = nodes[index];
-              if (!node) return;
-              hoveredNode = node;
-
-              const label = node.label || node.id;
-              let prefix = '';
-              if (node.type === 'user') prefix = '@';
-              else if (node.type === 'hashtag') prefix = '#';
-              else if (node.type === 'location') prefix = '';
-
-              const deg = node.degree || 0;
-              const meta = node.type === 'user'
-                ? \`\${node.verified ? 'Verified · ' : ''}\${(node.followers || 0).toLocaleString()} followers\`
-                : \`\${node.count || 0} posts\`;
-
-              tooltip.innerHTML = \`<div style="font-weight:600">\${esc(prefix + label)}</div>\` +
-                \`<div style="opacity:.85">\${esc(node.type)} · degree \${deg}\${meta ? ' · ' + esc(meta) : ''}</div>\`;
-              tooltip.style.display = 'block';
-
-              // Position tooltip - check if event has clientX/clientY
-              if (event && event.clientX !== undefined && event.clientY !== undefined) {
-                const offset = 10;
-                const containerRect = container.getBoundingClientRect();
-                tooltip.style.left = \`\${event.clientX - containerRect.left + offset}px\`;
-                tooltip.style.top = \`\${event.clientY - containerRect.top + offset}px\`;
-              } else if (position && position.length >= 2) {
-                // Fallback to using position if event doesn't have clientX/Y
-                tooltip.style.left = \`\${position[0] + 10}px\`;
-                tooltip.style.top = \`\${position[1] + 10}px\`;
-              }
-
-              graph.selectPointByIndex(index, true);
-            },
-            onPointMouseOut: () => {
-              hoveredNode = null;
-              tooltip.style.display = 'none';
-              graph.unselectPoints();
-            },
-            onPointClick: (index) => {
-              const node = nodes[index];
-              if (!node) return;
-              openModal(node);
-            },
-            onMouseMove: (index, position, event) => {
-              if (hoveredNode && event && event.clientX !== undefined && event.clientY !== undefined) {
-                const offset = 10;
-                const containerRect = container.getBoundingClientRect();
-                tooltip.style.left = \`\${event.clientX - containerRect.left + offset}px\`;
-                tooltip.style.top = \`\${event.clientY - containerRect.top + offset}px\`;
-              }
-            }
-          });
-
-          // Modal handlers
-          function openModal(node) {
-            let prefix = '';
-            if (node.type === 'user') prefix = '@';
-            else if (node.type === 'hashtag') prefix = '#';
-            else if (node.type === 'location') prefix = '';
-            modalTitle.textContent = \`\${prefix}\${node.label || node.id}\`;
-
-            let cibSection = '';
-            if (node.suspicious && node.cibReasons && node.cibReasons.length > 0) {
-              cibSection = \`
-                <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:0.75rem; margin-bottom:1rem;">
-                  <div style="font-weight:700; color:#991b1b; margin-bottom:0.5rem;">Coordination score: \${node.cibScore || 0}/100</div>
-                  <div style="font-size:0.875rem; color:#7f1d1d;">
-                    <strong>Reasons:</strong>
-                    <ul style="margin:0.5rem 0 0 1.5rem; list-style:disc;">
-                      \${node.cibReasons.map(r => \`<li style="margin:0.25rem 0;">\${esc(r)}</li>\`).join('')}
-                    </ul>
-                  </div>
-                </div>
-              \`;
-            }
-
-            modalBody.innerHTML = \`
-              <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:1rem;">
-                <div><div style="font-size:0.75rem; color:#6b7280;">Type</div><div><b>\${esc(node.type)}</b></div></div>
-                <div><div style="font-size:0.75rem; color:#6b7280;">Degree</div><div><b>\${node.degree || 0}</b></div></div>
-                \${node.type === 'user' ? \`
-                  <div><div style="font-size:0.75rem; color:#6b7280;">Followers</div><div><b>\${(node.followers || 0).toLocaleString()}</b></div></div>
-                  <div><div style="font-size:0.75rem; color:#6b7280;">Verified</div><div><b>\${node.verified ? 'Yes' : 'No'}</b></div></div>
-                \` : \`
-                  <div><div style="font-size:0.75rem; color:#6b7280;">Usage count</div><div><b>\${node.count || 0}</b></div></div>
-                  <div></div>
-                \`}
-              </div>
-              \${cibSection}
-              <div style="font-size:0.875rem; color:#6b7280; font-style:italic;">
-                This is a static snapshot. For full analysis, use the main application.
-              </div>
-            \`;
-
-            modal.classList.add('active');
-          }
-
-          modalClose.addEventListener('click', () => {
-            modal.classList.remove('active');
-          });
-
-          modal.addEventListener('click', (e) => {
-            if (e.target === modal) {
-              modal.classList.remove('active');
-            }
-          });
-        })();
-      </script>
-      <p style="text-align:center; font-size: 0.75rem; color: #6b7280; margin-top: 0.5rem;">
-        Interactive Network: Hover nodes for details, click for more information. This is a static snapshot - simulation is frozen.
-      </p>
-      ` : '<p>No graph data available.</p>'}
-      
-      <h3>Suspicious Activity Timeline</h3>
-      <div style="margin-top: 1rem; padding: 1rem; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px;">
-        ${(() => {
-      // Advanced SVG Chart Generation with Axes and Labels
-      const suspiciousPosts = filteredData.filter(p => cibDetection.suspiciousUsers.has(p.data?.author?.id));
-      if (suspiciousPosts.length === 0) return '<p class="text-gray-500 italic p-4 text-center">No suspicious activity detected to chart.</p>';
-
-      const timestamps = suspiciousPosts.map(p => p.data?.createTime).filter(t => t).sort((a, b) => a - b);
-      if (timestamps.length === 0) return '';
-
-      const minT = timestamps[0];
-      const maxT = timestamps[timestamps.length - 1];
-      const range = maxT - minT || 1;
-
-      // Chart Dimensions
-      const width = 800;
-      const height = 250;
-      const margin = { top: 20, right: 30, bottom: 40, left: 50 };
-      const chartW = width - margin.left - margin.right;
-      const chartH = height - margin.top - margin.bottom;
-
-      // Binning (Daily or dynamic bins)
-      const binCount = 60;
-      const bins = new Array(binCount).fill(0);
-      timestamps.forEach(t => {
-        const idx = Math.floor(((t - minT) / range) * (binCount - 1));
-        bins[idx]++;
-      });
-
-      const maxCount = safeMax(bins) || 1;
-
-      // Generate Gridlines (Y-Axis)
-      const gridLines = [0, 0.25, 0.5, 0.75, 1].map(p => {
-        const val = Math.round(maxCount * p);
-        const y = chartH - (val / maxCount) * chartH;
-        return `
-                    <line x1="${margin.left}" y1="${y + margin.top}" x2="${width - margin.right}" y2="${y + margin.top}" stroke="#e5e7eb" stroke-width="1" stroke-dasharray="4 4" />
-                    <text x="${margin.left - 10}" y="${y + margin.top + 4}" font-family="sans-serif" font-size="10" fill="#6b7280" text-anchor="end">${val}</text>
-                `;
-      }).join('');
-
-      // Generate Bars
-      let barSvg = '';
-      bins.forEach((count, i) => {
-        if (count === 0) return;
-        const barH = (count / maxCount) * chartH;
-        const barW = (chartW / binCount) - 2;
-        const x = margin.left + (i * (chartW / binCount));
-        const y = margin.top + (chartH - barH);
-
-        // Color intensity based on height
-        const opacity = 0.5 + (count / maxCount) * 0.5;
-
-        barSvg += `<rect x="${x}" y="${y}" width="${Math.max(1, barW)}" height="${barH}" fill="#dc2626" fill-opacity="${opacity}" />`;
-
-        // Tooltip title
-        barSvg += `<title>${new Date((minT + (i / binCount) * range) * 1000).toLocaleDateString()}: ${count} posts</title>`;
-      });
-
-      // Generate X-Axis Labels (Date Ticks)
-      const xLabels = [0, 0.25, 0.5, 0.75, 1].map(p => {
-        const t = minT + (range * p);
-        const date = new Date(t * 1000);
-        const x = margin.left + (p * chartW);
-        const label = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-        return `<text x="${x}" y="${height - 10}" font-family="sans-serif" font-size="11" fill="#4b5563" text-anchor="middle">${label}</text>`;
-      }).join('');
-
-      // Peak annotation
-      const peakBinIdx = bins.indexOf(maxCount);
-      const peakX = margin.left + (peakBinIdx * (chartW / binCount)) + (chartW / binCount) / 2;
-      const peakY = margin.top + (chartH - ((maxCount / maxCount) * chartH)) - 5;
-
-      return `
-                <div style="width: 100%; overflow-x: auto;">
-                    <svg viewBox="0 0 ${width} ${height}" style="width: 100%; min-width: 600px;">
-                        <!-- Background -->
-                        <rect width="${width}" height="${height}" fill="#fff" />
-                        
-                        <!-- Gridlines -->
-                        ${gridLines}
-                        <line x1="${margin.left}" y1="${margin.top}" x2="${margin.left}" y2="${height - margin.bottom}" stroke="#9ca3af" stroke-width="1" />
-                        <line x1="${margin.left}" y1="${height - margin.bottom}" x2="${width - margin.right}" y2="${height - margin.bottom}" stroke="#9ca3af" stroke-width="1" />
-                        
-                        <!-- Data -->
-                        ${barSvg}
-                        
-                        <!-- Labels -->
-                        ${xLabels}
-                        
-                        <!-- Axis Titles -->
-                        <text x="${15}" y="${height / 2}" transform="rotate(-90 15,${height / 2})" font-family="sans-serif" font-size="11" fill="#6b7280" text-anchor="middle">Posts Volume</text>
-                        
-                        <!-- Peak Annotation -->
-                        <text x="${peakX}" y="${peakY}" font-family="sans-serif" font-size="10" font-weight="bold" fill="#dc2626" text-anchor="middle">Peak: ${maxCount}</text>
-                    </svg>
-                </div>
-            `;
-    })()}
-        <p style="text-align:center; font-size: 0.75rem; color: #6b7280; margin-top: 0.5rem;">Timeline of posts from flagged accounts</p>
-      </div>
-    </div>
-    
-    <div class="section">
-      <h2>Concrete Evidence Samples</h2>
-      
-      ${cibDetection.indicators.identicalHashtagsDetails && cibDetection.indicators.identicalHashtagsDetails.length > 0 ? `
-      <h3>Repetitive Hashtag Campaigns</h3>
-      <table>
-        <thead><tr><th>Hashtags Used together</th><th>User Count</th></tr></thead>
-        <tbody>
-          ${cibDetection.indicators.identicalHashtagsDetails.map(d => `
-            <tr><td><code style="font-size:0.75rem;">${escapeHtml(d.tags)}</code></td><td><strong>${d.count}</strong></td></tr>
-          `).join('')}
-        </tbody>
-      </table>` : ''}
-      
-      ${cibDetection.indicators.semanticDuplicatesDetails && cibDetection.indicators.semanticDuplicatesDetails.length > 0 ? `
-      <h3>Coordinated Messaging (Semantic Duplicates)</h3>
-      <table>
-        <thead><tr><th>Similarity</th><th>Caption Sample 1</th><th>Caption Sample 2</th></tr></thead>
-        <tbody>
-          ${cibDetection.indicators.semanticDuplicatesDetails.slice(0, 10).map(d => `
-            <tr>
-              <td>${d.similarity}</td>
-              <td style="font-size:0.75rem;">${escapeHtml(d.captions[0])}...</td>
-              <td style="font-size:0.75rem;">${escapeHtml(d.captions[1])}...</td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>` : ''}
-    </div>
-
-    <div class="section">
-      <h2>Top ${Math.min(20, topOffenders.length)} flagged accounts</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Rank</th>
-            <th>Username</th>
-            <th>Risk Score</th>
-            <th>Risk Level</th>
-            <th>Indicators</th>
-            <th>Key Reasons</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${topOffenders.map((offender, idx) => {
-      const riskClass = offender.score >= 86 ? 'risk-critical' :
-        offender.score >= 61 ? 'risk-high' :
-          offender.score >= 31 ? 'risk-medium' : 'risk-low';
-      const riskLevel = offender.score >= 86 ? 'Critical' :
-        offender.score >= 61 ? 'High' :
-          offender.score >= 31 ? 'Medium' : 'Low';
-      return `
-            <tr>
-              <td><strong>${idx + 1}</strong></td>
-              <td>${escapeHtml(offender.userData.uniqueId || offender.userData.nickname || offender.userId)}</td>
-              <td><strong>${offender.score}</strong>/100</td>
-              <td><span class="risk-badge ${riskClass}">${riskLevel}</span></td>
-              <td>${offender.reasons.length}</td>
-              <td style="max-width: 400px;">
-                ${verdictFor(offender.userId) ? `<p><strong>${escapeHtml(VERDICTS[verdictFor(offender.userId).v])}</strong>, by a person. ${escapeHtml(verdictFor(offender.userId).note)}</p>` : ''}
-                <ul class="reasons">
-                  ${offender.reasons.slice(0, 3).map(r => `<li>${escapeHtml(r)}</li>`).join('')}
-                  ${offender.reasons.length > 3 ? `<li><em>+${offender.reasons.length - 3} more...</em></li>` : ''}
-                </ul>
-              </td>
-            </tr>
-            `;
-    }).join('')}
-        </tbody>
-      </table>
-    </div>
-
-    ${staticInfo.coordinationGraph?.components?.length > 0 ? (() => {
-  const comps = staticInfo.coordinationGraph.components;
-  const coordUserScores = cibDetection.userScores;
-  const coordUserReasons = cibDetection.userReasons;
-  const connectedComps = comps.filter(c => c.length > 1);
-  const singletons = comps.filter(c => c.length === 1);
-  const rows = connectedComps.slice(0, 30).map((comp, i) => {
-    const memberList = comp
-      .sort((a, b) => (coordUserScores.get(b) || 0) - (coordUserScores.get(a) || 0))
-      .map(uid => {
-        const score = coordUserScores.get(uid) || 0;
-        const label = staticInfo.coordinationGraph.nodes.find(n => n.id === uid)?.label || uid;
-        return `<span title="${escapeHtml(uid)}" style="background:#fef2f2; border:1px solid #fecaca; padding:.1rem .35rem; border-radius:4px; font-size:0.8rem; margin:.1rem; display:inline-block;">${escapeHtml(label)} (${score})</span>`;
-      }).join(' ');
-    const signalSet = new Set();
-    staticInfo.coordinationGraph.links
-      .filter(l => comp.includes(l.source) || comp.includes(l.target))
-      .forEach(l => l.signals?.forEach(s => signalSet.add(s)));
-    return `<tr><td style="padding:.5rem; border:1px solid #e5e7eb; white-space:nowrap;">${i + 1}</td>
-      <td style="padding:.5rem; border:1px solid #e5e7eb;">${comp.length}</td>
-      <td style="padding:.5rem; border:1px solid #e5e7eb;">${Array.from(signalSet).join(', ')}</td>
-      <td style="padding:.5rem; border:1px solid #e5e7eb;">${memberList}</td></tr>`;
-  }).join('');
-  return `
-    <div class="section">
-      <h2>Coordinated Clusters</h2>
-      <p style="color:#6b7280; margin-bottom:1rem;">${connectedComps.length} connected cluster${connectedComps.length !== 1 ? 's' : ''} found (${singletons.length} isolated flagged account${singletons.length !== 1 ? 's' : ''} with no pairwise partner).</p>
-      <table style="width:100%; border-collapse:collapse; font-size:0.875rem;">
-        <thead><tr style="background:#f9fafb;">
-          <th style="padding:.5rem; border:1px solid #e5e7eb; text-align:left;">#</th>
-          <th style="padding:.5rem; border:1px solid #e5e7eb; text-align:left;">Size</th>
-          <th style="padding:.5rem; border:1px solid #e5e7eb; text-align:left;">Signals</th>
-          <th style="padding:.5rem; border:1px solid #e5e7eb; text-align:left;">Members (risk score)</th>
-        </tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-    </div>`;
-})() : ''}
-
-    <div class="section">
-      <h2>Detection Parameters Used</h2>
-      <div class="params-box">
-        <p><strong>Configuration:</strong></p>
-        <ul style="margin-left: 1.5rem; margin-top: 0.5rem;">
-          <li>Semantic Similarity: ${params.semanticEnabled ? `Enabled (threshold: ${params.semanticThreshold})` : 'Disabled'}</li>
-          <li>Time Window: ${timeWindowText || 'N/A'}</li>
-          <li>N-gram Overlap: ${params.ngramThreshold}</li>
-          <li>Username Similarity: ${params.usernameThreshold}</li>
-          <li>TF-IDF Threshold: ${params.tfidfThreshold}</li>
-          <li>Z-Score Threshold: ${params.zscoreThreshold}</li>
-          <li>Burst Min Posts: ${params.burstPosts}</li>
-          <li>Rhythm CV Threshold: ${params.rhythmCV}</li>
-          <li>Night Gap: ${params.nightGap}s</li>
-          <li>Cluster Min Size: ${params.clusterSize}</li>
-          <li>Cross-Indicator Bonus: ${params.crossMultiplier}</li>
-        </ul>
-      </div>
-    </div>
-
-    <div class="section">
-      <div class="warning-box">
-        <strong>Read this before using the findings</strong>
-        <p style="margin-top: 0.5rem;">
-          This report lists signals to investigate, not proof of coordination or of inauthentic activity.
-          Activism, campaigns with volunteers, fan communities and people reacting to the same news all trigger them.
-          Check every flagged account by reading its posts, and do not publish a name on the strength of a score alone.
-        </p>
-      </div>
-    </div>
-
-    <div class="section">
-      <h2>Recommended Actions</h2>
-      <ol style="margin-left: 2rem; line-height: 2;">
-        <li><strong>Manual Review:</strong> Investigate the top ${Math.min(10, critical + high)} high-risk accounts in detail</li>
-        <li><strong>Content Analysis:</strong> Examine post content for narrative themes and coordination patterns</li>
-        <li><strong>Temporal Analysis:</strong> Review activity timelines for unusual patterns</li>
-        <li><strong>Network Analysis:</strong> Examine connections between flagged accounts</li>
-        <li><strong>Context Research:</strong> Investigate surrounding events that may explain coordinated activity</li>
-        <li><strong>Cross-Platform Check:</strong> Look for similar patterns on other social media platforms</li>
-        <li><strong>Documentation:</strong> Preserve evidence (screenshots, URLs, timestamps) for further investigation</li>
-      </ol>
-    </div>
-
-    <div class="footer">
-      <p><strong>Made with Schuim Surfer</strong>, HRI Lab toolkit. The file was analysed in a browser and opens offline.</p>
-      <p>Report generated: ${escapeHtml(timestamp)}</p>
-      <p style="margin-top: 1rem; font-size: 0.75rem; color: #9ca3af;">
-        This is an automated analysis report. All findings should be verified by qualified investigators.
-      </p>
-    </div>
-  </div>
-</body>
-</html>`;
-
-  return html;
-}
-
-// =========================
-// CSV Report Generation
-// =========================
-export function generateCSVReport(cibDetection, filteredData) {
-  // Collect all suspicious users with data
-  const rows = [];
-  const headers = [
-    'User ID', 'Username', 'Risk Score', 'Risk Level', 'Indicator Count',
-    'Indicators', 'Followers', 'Verified', 'Posts in Dataset',
-    'Avg Engagement', 'Detection Reasons', 'Verdict by a person', 'Why'
-  ];
-  rows.push(headers);
-
-  // Group posts by user for stats
-  const userPosts = new Map();
-  filteredData.forEach(p => {
-    const uid = p.data?.author?.id;
-    if (uid) {
-      if (!userPosts.has(uid)) userPosts.set(uid, []);
-      userPosts.get(uid).push(p);
-    }
+function groupSection(g, i, rows, posts, det, authors) {
+  const e = groupEvidence(rows, det.window), index = accountIndex(det), names = det.names;
+  const by = new Map(g.users.map(u => [u, []]));
+  rows.forEach(r => by.get(r.user).push(r));
+  const users = [...g.users].sort((a, b) => index.get(b).sync - index.get(a).sync || index.get(b).links - index.get(a).links || by.get(b).length - by.get(a).length);
+  const accounts = users.map(u => {
+    const x = index.get(u), a = authors.get(u) || {}, v = verdictFor(u), times = by.get(u).map(r => r.t).filter(t => t > 0);
+    return [`@${esc(names.get(u))}`, fmt(by.get(u).length), dated(safeMin(times)), dated(safeMax(times)), fmt(x.partners.length), fmt(x.sync), fmt(x.links), fmt(x.reposts), dated(a.created), a.followers == null ? '' : fmt(a.followers), v ? `${esc(VERDICTS[v.v])}${v.note ? `: ${esc(v.note)}` : ''}` : ''];
   });
+  const open = (list, label) => `<details><summary>${label}</summary>${postList(list, posts, names)}</details>`;
+  const shared = (list, title, what, item) => (list.length ? `<h3>${title}</h3>${table(['First time (UTC)', '#Accounts', '#Shortest gap', what], list.slice(0, ROWS).map(x => [`<span class="nb">${when(x.start)}</span>`, fmt(x.accounts), span(x.seconds), `${item(x)}${open(x.posts, plural(x.posts.length, 'post'))}`]))}${left(list.length, ROWS, 'items')}` : '');
+  const reposted = (x) => (/^\d+$/.test(x.item) ? `<a href="https://x.com/i/status/${x.item}" rel="noopener noreferrer">${esc(posts[x.posts[0].i]?.data?.repost?.targetName ? '@' + posts[x.posts[0].i].data.repost.targetName : x.item)}</a>` : esc(x.item));
+  const also = contextLines(g);
+  return `<section id="g${i + 1}"><h2>Group ${i + 1}: ${plural(g.users.length, 'account')}</h2>
+<dl class="nums">${[[e.moments.length, 'times together'], [e.links.length, 'links shared'], [e.reposts.length, 'posts reposted together'], [rows.length, 'posts in all']].map(([n, l]) => `<div><dt>${l}</dt><dd>${fmt(n)}</dd></div>`).join('')}</dl>
+${strip(users, rows, e, names)}
+<h3>Accounts</h3>
+${table(['Account', '#Posts', 'First post', 'Last post', '#Linked accounts', '#Times together', '#Same links', '#Same reposts', 'Created', '#Followers', 'Verdict recorded'], accounts)}
+<p class="s">Times together, same links and same reposts are the highest count with any one other account.</p>
+${e.moments.length ? `<h3>Times together</h3>${table(['First post (UTC)', '#Accounts', '#From first to last post', 'Posts'], [...e.moments].sort((a, b) => b.accounts - a.accounts || a.start - b.start).slice(0, ROWS).map(m => [`<span class="nb">${when(m.start)}</span>`, fmt(m.accounts), span(m.seconds), open(m.posts, plural(m.posts.length, 'post'))]))}${left(e.moments.length, ROWS, 'times')}` : ''}
+${shared(e.links, 'Links shared', 'Link', x => `<span class="brk">${esc(x.item)}</span>`)}
+${shared(e.reposts, 'Posts reposted', 'Reposted post', reposted)}
+${also.length ? `<h3>Also counted</h3><ul>${also.map(l => `<li>${l}.</li>`).join('')}</ul>` : ''}</section>`;
+}
 
-  cibDetection.suspiciousUsers.forEach(userId => {
-    const posts = userPosts.get(userId) || [];
-    const author = posts[0]?.data?.author || {};
-    const score = cibDetection.userScores.get(userId) || 0;
-    const reasons = cibDetection.userReasons.get(userId) || [];
+const CSS = `:root{--ink:#14181f;--mute:#5b6572;--line:#dfe3e8}*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:#fff}main{max-width:1040px;margin:0 auto;padding:32px 20px 64px}h1{font-size:28px;line-height:1.2;margin:0 0 6px}h2{font-size:21px;margin:0 0 12px}h3{font-size:15px;margin:22px 0 6px}section{border-top:2px solid var(--ink);margin-top:36px;padding-top:16px}.s{color:var(--mute);font-size:13px;margin:6px 0}.nums{display:flex;flex-wrap:wrap;gap:12px 36px;margin:14px 0}.nums div{display:flex;flex-direction:column-reverse}.nums dd{margin:0;font-size:26px;font-weight:650;line-height:1.15;font-variant-numeric:tabular-nums}.nums dt{color:var(--mute);font-size:13px}.tw{overflow-x:auto}.nb{white-space:nowrap}table{border-collapse:collapse;width:100%;font-size:13.5px;min-width:640px}th,td{text-align:left;vertical-align:top;padding:6px 10px 6px 0;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:600}.n{text-align:right;font-variant-numeric:tabular-nums;padding-right:18px}svg{width:100%;height:auto;display:block;margin-top:8px}svg text{font:11px system-ui,sans-serif;fill:#5b6572}.k{display:inline-block;margin:0 4px 0 10px;vertical-align:middle}.k.r{width:3px;height:11px;background:#c8102e}.k.g{width:5px;height:5px;border-radius:50%;background:#8b94a0}.posts{list-style:none;margin:6px 0;padding:0}.posts li{padding:4px 0;overflow-wrap:anywhere}.brk{overflow-wrap:anywhere}summary{cursor:pointer}a{color:#003262}ul{padding-left:20px}@media print{main{max-width:none;padding:0}section{break-before:page}}`;
 
-    // Calculate risk level
-    let riskLevel = 'Low';
-    if (score >= 86) riskLevel = 'Critical';
-    else if (score >= 61) riskLevel = 'High';
-    else if (score >= 31) riskLevel = 'Medium';
+/**
+ * @param {object} det result of the check
+ * @param {Array} posts the posts it was run on
+ * @param {{file:string, platform:string, duplicates:number, minEngagement:number, made:Date}} info
+ */
+export function generateInvestigationReport(det, posts, info) {
+  const rows = rowsFromPosts(posts), times = rows.map(r => r.t).filter(t => t > 0), from = safeMin(times), to = safeMax(times);
+  const authors = new Map();
+  rows.forEach(r => { const f = posts[r.i].data.authorStats?.followerCount, a = authors.get(r.user) || {}; authors.set(r.user, { created: a.created || r.created, followers: f || a.followers }); });
+  const w = fmtWindow(det.window), step = det.precision.step, shown = det.groups.slice(0, GROUPS), parts = rowsByGroup(rows, shown);
 
-    // Engagement stats
-    const avgEngagement = posts.length > 0
-      ? (posts.reduce((sum, p) => sum + (p.data?.stats?.diggCount || 0), 0) / posts.length).toFixed(1)
-      : 0;
-
-    // Determine which indicators triggered
-    const indicatorTypes = new Set();
-    reasons.forEach(r => {
-      if (r.includes('Synchronized')) indicatorTypes.add('Synchronized Posting');
-      if (r.includes('Hashtag')) indicatorTypes.add('Coordinated Hashtags');
-      if (r.includes('Username')) indicatorTypes.add('Similar Usernames');
-      if (r.includes('High Volume')) indicatorTypes.add('High Volume');
-      if (r.includes('Burst')) indicatorTypes.add('Temporal Burst');
-      if (r.includes('Rhythm')) indicatorTypes.add('Rhythmic Posting');
-    });
-
-    const username = author.uniqueId || author.nickname || userId;
-    const followers = author?.followerCount || posts[0]?.data?.authorStats?.followerCount || 0;
-    const verified = author.verified ? 'Yes' : 'No';
-    const postCount = posts.length;
-
-    rows.push([
-      userId,
-      username,
-      score,
-      riskLevel,
-      reasons.length,
-      Array.from(indicatorTypes).join('; '),
-      followers,
-      verified,
-      postCount,
-      avgEngagement,
-      reasons.join('; '),
-      VERDICTS[verdictFor(userId)?.v] || 'Not judged yet',
-      verdictFor(userId)?.note || ''
-    ]);
+  const signals = SIGNALS.map(s => {
+    const x = det.signals[s], have = s === 'sync' ? det.precision.timed - det.precision.dateOnly : det.used[s];
+    const name = `<b>${SIGNAL_INFO[s].name}</b>`;
+    if (!have || !det.usable) return [name, fmt(have), 'not checked', '', '', '', '', ''];
+    return [name, fmt(have), x.need ? `${fmt(x.need)} or more` : 'not reached', fmt(x.accounts), one(x.chanceAccounts), fmt(x.pairs), one(x.chancePairs), fmt(x.once)];
   });
+  const facts = [[posts.length, 'posts'], [det.accounts, 'accounts'], [det.suspiciousUsers.size, 'accounts in groups'], [det.groups.length, det.groups.length === 1 ? 'group' : 'groups']];
+  const not = [
+    info.duplicates && `${plural(info.duplicates, 'repeated copy', 'repeated copies')} of posts already in the file were left out.`,
+    posts.length - rows.length > 0 && `${plural(posts.length - rows.length, 'post')} without an author were left out.`,
+    rows.length - times.length > 0 && `${plural(rows.length - times.length, 'post')} without a time were not compared.`,
+    det.precision.dateOnly && `${plural(det.precision.dateOnly, 'post')} with a date but no time of day were not compared.`,
+    step > 1 && `Times in this file are recorded to the ${step === 60 ? 'minute' : 'half hour'}.`,
+    info.minEngagement > 0 && `Only posts with at least ${fmt(info.minEngagement)} likes, comments and shares were in view.`,
+  ].filter(Boolean);
 
-  // Convert to CSV format
-  const csvContent = rows.map(row =>
-    row.map(cell => {
-      // Escape quotes and wrap in quotes if contains comma, newline, or quote
-      const cellStr = typeof cell === 'string' && /^[=+\-@\t\r]/.test(cell) ? "'" + cell : String(cell); // names come from the platform; a leading = would run as a formula
-      if (cellStr.includes(',') || cellStr.includes('\n') || cellStr.includes('"')) {
-        return '"' + cellStr.replace(/"/g, '""') + '"';
-      }
-      return cellStr;
-    }).join(',')
-  ).join('\n');
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Accounts posting together: ${esc(info.file || 'report')}</title><style>${CSS}</style></head><body><main>
+<h1>Accounts posting together</h1>
+<p class="s">${[info.file && esc(info.file), esc(info.platform || ''), times.length && `${day(from)} to ${day(to)}`, `made ${when(info.made / 1000)} UTC with Schuim Surfer`].filter(Boolean).join(' · ')}</p>
+<dl class="nums">${facts.map(([n, l]) => `<div><dt>${l}</dt><dd>${fmt(n)}</dd></div>`).join('')}</dl>
+<h3>Within ${w} of each other</h3>
+${table(['What accounts did', '#Posts compared', 'Repeats needed', '#Accounts', '#By chance', '#Pairs of accounts', '#By chance', '#Accounts seen once only'], signals)}
+<p class="s">Not reached: no number of repeats was rare enough by chance. The accounts and pairs are then those seen twice or more, and they are in no group.</p>
+${det.groups.length > 1 ? `<h3>Groups</h3>${table(['Group', '#Accounts', '#Posts', '#Times together', '#Links shared', '#Posts reposted'], det.groups.map((g, i) => [i < GROUPS ? `<a href="#g${i + 1}">Group ${i + 1}</a>` : `Group ${i + 1}`, fmt(g.users.length), fmt(g.posts), fmt(g.times), fmt(g.links), fmt(g.reposts)]))}${det.groups.length > GROUPS ? `<p class="s">The first ${GROUPS} groups are written out below.</p>` : ''}` : ''}
+${shown.map((g, i) => groupSection(g, i, parts[i], posts, det, authors)).join('\n')}
+<section><h2>How this was counted</h2><ul>
+<li><b>Posted at the same time:</b> two accounts posted within ${w} of each other. After each time, both must be ${w} past it before another counts.</li>
+<li><b>Posted the same links, reposted the same posts:</b> two accounts did so within ${w} of each other. Each link or post counts once per pair.</li>
+<li><b>By chance:</b> the average of ${plural(det.rounds, 'recount')}, each after moving every post by a random amount of up to ${fmtWindow(det.shift)}.</li>
+<li><b>Repeats needed:</b> the smallest number, 2 or more, at which chance accounts for at most 1 in 10 of the pairs.</li>
+<li><b>Group:</b> accounts connected by pairs that reach the repeats needed. An account can be in a group without being paired with every other account in it.</li>
+<li>Usernames, creation dates, wording and bursts are listed where found. They do not decide who is in a group.</li>
+${not.map(n => `<li>${n}</li>`).join('')}
+<li>All dates and times are UTC. The counts cover only the posts in this file.</li></ul></section>
+</main></body></html>`;
+}
 
-  return csvContent;
+/** One row per account in a group. */
+export function generateCSVReport(det, posts) {
+  const rows = rowsFromPosts(posts), index = accountIndex(det), by = new Map();
+  rows.forEach(r => { if (index.has(r.user)) { if (!by.has(r.user)) by.set(r.user, []); by.get(r.user).push(r); } });
+  // Text that a spreadsheet would run as a formula gets a leading apostrophe.
+  const cell = (v) => { const s = String(v ?? ''); return `"${(typeof v === 'string' && /^[\s]*[=+\-@]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; };
+  const head = ['group', 'group_accounts', 'account_id', 'username', 'posts', 'first_post_utc', 'last_post_utc', 'linked_accounts', 'most_times_together', 'most_same_links', 'most_same_reposts', 'closest_account', 'created_utc', 'followers', 'verdict', 'verdict_note'];
+  const lines = det.groups.flatMap((g, i) => [...g.users].sort((a, b) => index.get(b).sync - index.get(a).sync).map(u => {
+    const x = index.get(u), mine = by.get(u) || [], times = mine.map(r => r.t).filter(t => t > 0), v = verdictFor(u);
+    return [i + 1, g.users.length, u, det.names.get(u) || u, mine.length, when(safeMin(times)), when(safeMax(times)), x.partners.length, x.sync, x.links, x.reposts, x.partners[0]?.name || '', when(mine.find(r => r.created)?.created), mine.length ? Math.max(...mine.map(r => posts[r.i].data.authorStats?.followerCount || 0)) || '' : '', v ? VERDICTS[v.v] : '', v?.note || ''].map(cell).join(',');
+  }));
+  return [head.join(','), ...lines].join('\r\n') + '\r\n';
 }

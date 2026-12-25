@@ -10,18 +10,20 @@ Five fields are required: the author's ID, the author's username, the post ID, t
 
 These fields are optional and add to what Surfer can show: likes, comments, shares or retweets, views, hashtags, mentions, follower count, verified status, location and a link to the original post. Hashtags and mentions can be listed in one column separated by commas or spaces, with or without the # and @. Verified status accepts yes/no, true/false or 1/0.
 
+**Keep the full time.** Surfer compares posts by the minute or second, so a column with only the date cannot be used for that. Spreadsheet programs also shorten long numbers: if post IDs, author IDs or Unix times show as `1.77E+09`, format those columns as text and export again. Surfer ignores such times, and falls back to the username for such author IDs.
+
 ## Importing
 
 1. Drop the CSV on the first screen or choose it with "Choose a file".
 2. A dialog shows the first rows of the file and Surfer's guess for each field, based on common column names such as `created_at`, `screen_name` or `full_text`. Correct any wrong guess. The buttons under "Guess again for" re-run the guess with the column names typical of X/Twitter, Instagram or TikTok exports.
-3. Pick the date format the time column uses: ISO 8601 (`2024-03-15T10:30:00Z`), Unix seconds, Unix milliseconds, US (`MM/DD/YYYY HH:mm:ss`) or European (`DD/MM/YYYY HH:mm:ss`).
+3. Pick the date format the time column uses: ISO 8601 (`2024-03-15T10:30:00Z`), Unix seconds, Unix milliseconds, US (`MM/DD/YYYY HH:mm:ss`) or European (`DD/MM/YYYY HH:mm:ss`). Times without a time zone are read as UTC.
 4. Choose "Read the file". Surfer converts the rows and moves to the check screen, which says how many posts have a time, contain a link, or are reposts.
 
 ## What a CSV can and cannot show
 
-Links are taken from the post text, so the shared-link check works when the text contains the URLs. The "Post URL" column is only used to link back to the original post. A CSV has no field for retweets or quotes, so the check for accounts reposting the same accounts cannot run on CSV data; use a Zeeschuimer X/Twitter export for that. Account creation dates are not imported from CSV either.
+Links are taken from the post text, so the shared-link check works when the text contains the URLs. The "Post URL" column is only used to link back to the original post. A CSV has no field for retweets or quotes, so the check for accounts reposting the same posts runs only where the text starts with "RT @name:"; for the rest, use a Zeeschuimer X/Twitter export for that. Account creation dates are not imported from CSV either.
 
-Rows that cannot be converted are skipped and counted in the browser console. Rows whose time cannot be read stay in the data, but they are left out of the timeline and the timing checks, and the check screen says how many there are.
+Rows that cannot be converted are skipped and counted in the browser console. Repeated rows are left out and counted on the check screen. Rows whose time cannot be read stay in the data, but they are left out of the timeline and the timing checks, and the check screen says how many there are.
 
 ## Limits
 

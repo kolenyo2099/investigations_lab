@@ -13,14 +13,14 @@ export const TABLE_COLUMNS = [
   { key: 'community', label: 'Community', type: 'text' },
   { key: 'followers', label: 'Followers', type: 'number' },
   { key: 'posts', label: 'Posts', type: 'number' },
-  { key: 'score', label: 'Score', type: 'number' },
-  { key: 'indicators', label: 'Signals', type: 'number' },
+  { key: 'together', label: 'Times together', type: 'number' },
+  { key: 'shared', label: 'Links and reposts shared', type: 'number' },
 ];
 
 export function buildTableRow(node, communityName) {
   const followers = typeof node.followers === 'number' ? node.followers : null;
   const posts = typeof node.count === 'number' ? node.count : null;
-  const flagged = !!node.suspicious;
+  const flagged = !!node.together;
   return {
     id: node.id,
     label: String(node.label ?? node.id ?? ''),
@@ -31,8 +31,8 @@ export function buildTableRow(node, communityName) {
     community: communityName ?? '—',
     followers,
     posts,
-    score: flagged && Number.isFinite(node.cibScore) ? node.cibScore : 0,
-    indicators: Array.isArray(node.cibReasons) ? node.cibReasons.length : 0,
+    together: flagged ? node.together.sync : null,
+    shared: flagged ? node.together.links + node.together.reposts : null,
     flagged,
   };
 }

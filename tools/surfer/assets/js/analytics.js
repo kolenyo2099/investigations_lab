@@ -1,30 +1,6 @@
 /**
- * ANALYTICS.JS
- *
- * Main-thread analytics helpers. The CIB detection algorithms themselves live
- * in cib-algorithms.js (shared with the web worker) — they are re-exported
- * here for convenience so existing imports keep working. Do not duplicate
- * algorithm code in this file.
+ * Main-thread filtering of posts by date and engagement.
  */
-
-export {
-  calculateDatasetStatistics,
-  calculateTFIDF,
-  buildHashtagStatistics,
-  tfidfScore,
-  getNGrams,
-  ngramOverlap,
-  ngramSetOverlap,
-  levenshteinDistance,
-  levenshteinWithin,
-  groupSimilarUsernames,
-  analyzePostingRhythm,
-  analyzeNightPosting,
-  detectAccountCreationClusters,
-  detectTemporalBursts,
-  detectSynchronizedPosting,
-  countSyncPairs,
-} from './cib-algorithms.js';
 
 /**
  * Filter dataset based on engagement and date range criteria

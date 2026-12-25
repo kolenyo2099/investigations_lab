@@ -7,6 +7,7 @@
  */
 
 import { extractUrlsFromText, normalizeUrl } from './cib-algorithms.js';
+import { getPostKey } from './utils.js';
 
 /**
  * Detect which platform a post comes from based on source_platform field
@@ -168,12 +169,17 @@ function normalizePost(post) {
     }
   } else if (platform === 'twitter') {
     // Twitter-specific normalization
-    const tweet = post.data;
+    // Posts with limited visibility come wrapped one level deeper.
+    const unwrap = (r) => r?.tweet || r;
+    const tweet = unwrap(post.data);
     // Twitter has deeply nested user data structure
     const userResult = tweet.core?.user_results?.result || {};
     const userCore = userResult.core || {};
     const userLegacy = userResult.legacy || {};
     const tweetLegacy = tweet.legacy || {};
+    // Long posts keep the full text apart; full_text is cut short.
+    const fullText = tweet.note_tweet?.note_tweet_results?.result?.text || tweetLegacy.full_text || '';
+    const noteUrls = tweet.note_tweet?.note_tweet_results?.result?.entity_set?.urls || [];
 
     /**
      * Helper function to parse Twitter's date format to Unix timestamp
@@ -211,20 +217,21 @@ function normalizePost(post) {
     // shortener; fall back to scanning the tweet text. De-dupe by normalized URL.
     const urlSeen = new Set();
     const urls = [];
-    (tweetLegacy.entities?.urls || []).forEach(u => {
+    [...(tweetLegacy.entities?.urls || []), ...noteUrls].forEach(u => {
       const norm = normalizeUrl(u.expanded_url || u.url);
       if (norm && !urlSeen.has(norm.url)) { urlSeen.add(norm.url); urls.push(norm); }
     });
-    extractUrlsFromText(tweetLegacy.full_text || '').forEach(norm => {
+    extractUrlsFromText(fullText).forEach(norm => {
       // Skip t.co shorteners already represented by their expanded form.
       if (norm.domain === 't.co') return;
       if (!urlSeen.has(norm.url)) { urlSeen.add(norm.url); urls.push(norm); }
     });
 
-    // Extract repost/quote target author (Session 5: co-repost network).
-    const refResult = tweetLegacy.retweeted_status_result?.result
+    // The retweeted or quoted post, and its author.
+    const refResult = unwrap(tweetLegacy.retweeted_status_result?.result
       || tweet.quoted_status_result?.result
-      || tweetLegacy.quoted_status_result?.result;
+      || tweetLegacy.quoted_status_result?.result);
+    const refPost = refResult?.rest_id || tweetLegacy.quoted_status_id_str || null;
     let repost = null;
     if (refResult) {
       const refUser = refResult.core?.user_results?.result || refResult.legacy?.user || {};
@@ -236,13 +243,14 @@ function normalizePost(post) {
           kind: tweetLegacy.retweeted_status_result ? 'retweet' : 'quote',
           targetId: refId || refScreen,
           targetName: refScreen || refId,
+          postId: refPost,
         };
       }
     }
     // Fallback: parse "RT @name:" prefix when structured data is absent.
     if (!repost) {
       const rt = /^RT @([A-Za-z0-9_]+):/.exec(tweetLegacy.full_text || '');
-      if (rt) repost = { kind: 'retweet', targetId: rt[1], targetName: rt[1] };
+      if (rt) repost = { kind: 'retweet', targetId: rt[1], targetName: rt[1], postId: null };
     }
 
     // Create normalized structure with Twitter-specific mapping
@@ -251,13 +259,13 @@ function normalizePost(post) {
       // Map author fields from deeply nested Twitter structure
       author: {
         id: userResult.rest_id,
-        uniqueId: userCore.screen_name || '',
-        nickname: userCore.name || '',
+        uniqueId: userCore.screen_name || userLegacy.screen_name || '', // older exports keep these in legacy
+        nickname: userCore.name || userLegacy.name || '',
         verified: userResult.is_blue_verified || userResult.verification?.verified || false,
-        createTime: parseTwitterDate(userCore.created_at)  // User account creation time
+        createTime: parseTwitterDate(userCore.created_at || userLegacy.created_at)  // User account creation time
       },
       createTime: parseTwitterDate(tweetLegacy.created_at),  // Tweet creation time
-      desc: tweetLegacy.full_text || '',  // Full tweet text
+      desc: fullText,  // Full tweet text
       challenges: hashtags,  // Hashtags extracted from entities
       urls,                  // Shared URLs (expanded), Session 5
       repost,                // Repost/quote target author, Session 5
@@ -296,4 +304,9 @@ function normalizePost(post) {
 export function normalizeRawData(data) {
   // Apply normalization function to each post in the dataset
   return data.map(post => normalizePost(post));
+}
+
+/** Drop repeated copies of a post: the same post is often captured twice while scrolling. */
+export function dropRepeats(posts, seen = new Set()) {
+  return posts.filter(p => { const k = getPostKey(p); if (seen.has(k)) return false; seen.add(k); return true; });
 }

@@ -58,9 +58,9 @@ export function setHoveredNode(v) { hoveredNode = v; }
 export let comparisonState = null;
 export function setComparisonState(v) { comparisonState = v; }
 
-// Coordination graph (built after CIB detection)
-export let coordinationGraph = null;
-export function setCoordinationGraph(v) { coordinationGraph = v; }
+// Repeated copies of posts left out while reading the file
+export let repeatsDropped = 0;
+export function setRepeatsDropped(v) { repeatsDropped = v; }
 
 // CSV import state
 export let csvData = null;

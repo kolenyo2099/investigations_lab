@@ -6,54 +6,35 @@
  */
 
 import { verdictsToJSON } from './verdicts.js';
-import { rawData, filteredData, graphData, communities, cibDetection, networkMetrics, filteredIndices, vizManager, coordinationGraph } from './state.js';
-import { embeddingsCache } from './performance-utils.js';
+import { rawData, filteredData, graphData, communities, cibDetection, networkMetrics, filteredIndices, vizManager } from './state.js';
+import { dropRepeats } from './normalization.js';
+import { packDetection } from './evidence.js';
 import { extractUrlsFromText } from './cib-algorithms.js';
-import { encodeEmbeddingPair, decodeProjectEmbeddings, EMBEDDING_MODEL } from './embedding-codec.js';
-
-// Re-export so existing importers (app.js) can keep getting it from data-loader.
-export { decodeProjectEmbeddings };
 
 // =========================
 // CSV Conversion
 // =========================
 
+/** Seconds since 1970, or null. Times without a zone are read as UTC. */
 export function parseTimestamp(str, format) {
-  if (!str || str === '') return null;
-
-  try {
-    switch (format) {
-      case 'unix':
-        return parseInt(str);
-      case 'unix-ms':
-        return Math.floor(parseInt(str) / 1000);
-      case 'iso':
-        return Math.floor(new Date(str).getTime() / 1000);
-      case 'us': // MM/DD/YYYY HH:mm:ss
-      case 'eu': { // DD/MM/YYYY HH:mm:ss
-        const parts = str.match(/(\d+)[\/\-](\d+)[\/\-](\d+)[\s\T]?(\d+)?:?(\d+)?:?(\d+)?/);
-        if (!parts) {
-          return Math.floor(new Date(str).getTime() / 1000);
-        }
-
-        let [, a, b, year, hour = 0, min = 0, sec = 0] = parts;
-        const month = format === 'us' ? a : b;
-        const day = format === 'us' ? b : a;
-
-        if (year.length === 2) {
-          year = parseInt(year) < 50 ? '20' + year : '19' + year;
-        }
-
-        return Math.floor(new Date(year, month - 1, day, hour, min, sec).getTime() / 1000);
-      }
-      default:
-        return Math.floor(new Date(str).getTime() / 1000);
-    }
-  } catch (e) {
-    console.warn(`Failed to parse timestamp: ${str}`, e);
-    return null;
+  const s = String(str ?? '').trim();
+  // A spreadsheet that saved 1710502200 as 1.71E+09 has lost the time.
+  if (!s || /^[\d.]+e\+?\d+$/i.test(s)) return null;
+  const ok = (ms) => (Number.isFinite(ms) ? Math.floor(ms / 1000) : null);
+  if (format === 'unix') return ok(parseFloat(s) * 1000);
+  if (format === 'unix-ms') return ok(parseFloat(s));
+  const m = (format === 'us' || format === 'eu') && s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?:[\sT,]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap]m)?)?/i);
+  if (m) {
+    const [, a, b, y, h = 0, min = 0, sec = 0, half] = m, [month, day] = format === 'us' ? [a, b] : [b, a];
+    const year = y.length === 2 ? (+y < 50 ? 2000 : 1900) + +y : +y, hour = half ? (+h % 12) + (/p/i.test(half) ? 12 : 0) : +h;
+    return +month > 12 ? null : ok(Date.UTC(year, month - 1, +day, hour, +min, +sec));
   }
+  const zoned = /(z|gmt|utc|[+-]\d{2}:?\d{2})$/i.test(s), clock = /\d:\d{2}/.test(s);
+  return ok(new Date(clock && !zoned ? (/^\d{4}-\d{2}-\d{2}[ T]/.test(s) ? s.replace(' ', 'T') + 'Z' : s + ' UTC') : s).getTime());
 }
+
+/** The author's ID, or the username where a spreadsheet has rounded long IDs (1.23E+18), which would merge accounts. */
+const authorKey = (id, name) => (id && !/^\d(\.\d+)?e\+\d+$/i.test(id.trim()) ? id : name);
 
 export async function convertCSVToUnified(csvData, mapping, dateFormat, onProgress) {
   const unified = [];
@@ -102,7 +83,7 @@ export async function convertCSVToUnified(csvData, mapping, dateFormat, onProgre
       data: {
         id: getCell('postId') || `csv_${idx}`,
         author: {
-          id: getCell('authorId') || `user_${idx}`,
+          id: authorKey(getCell('authorId'), getCell('authorUsername')) || `user_${idx}`,
           uniqueId: getCell('authorUsername') || 'unknown',
           nickname: getCell('authorUsername') || 'unknown',
           verified: verified
@@ -155,7 +136,7 @@ export async function convertCSVToUnified(csvData, mapping, dateFormat, onProgre
   }
 
   console.log(`CSV conversion complete: ${successCount} rows converted, ${errorCount} errors`);
-  return unified;
+  return dropRepeats(unified);
 }
 
 export async function calculateStatsChunked(dataset, onProgress) {
@@ -261,7 +242,6 @@ export function sanitizeGraphData(gd) {
       type: node.type,
       verified: node.verified,
       suspicious: node.suspicious,
-      cibScore: node.cibScore,
       count: node.count
     })),
     links: gd.links.map(link => ({
@@ -439,16 +419,6 @@ export async function getCheckpoint() {
 // Project Serialization
 // =========================
 
-function serializeCibDetection(cib) {
-  if (!cib) return null;
-  return {
-    suspiciousUsers: Array.from(cib.suspiciousUsers || []),
-    indicators: cib.indicators || {},
-    userScores: cib.userScores ? Array.from(cib.userScores.entries()) : [],
-    userReasons: cib.userReasons ? Array.from(cib.userReasons.entries()) : []
-  };
-}
-
 function serializeCommunities(comms) {
   if (!comms) return null;
   return {
@@ -484,45 +454,20 @@ function appendArrayInSlices(parts, arr, encodeFn, sliceSize = 500) {
   parts.push(']');
 }
 
-function appendEmbeddingsInSlices(parts) {
-  const cache = embeddingsCache && embeddingsCache.cache;
-  if (!cache || cache.size === 0) {
-    parts.push('[]');
-    return;
-  }
-  parts.push('[');
-  let firstEntry = true;
-  cache.forEach((value, key) => {
-    parts.push((firstEntry ? '' : ',') + '{"key":' + JSON.stringify(key) + ',"value":');
-    firstEntry = false;
-    if (value instanceof Map) {
-      const pairs = Array.from(value.entries());
-      appendArrayInSlices(parts, pairs, ([k, v]) => JSON.stringify(encodeEmbeddingPair(k, v)));
-    } else {
-      parts.push(JSON.stringify(value));
-    }
-    parts.push('}');
-  });
-  parts.push(']');
-}
-
 /**
  * Build a saved project as an array of string parts that concatenate to valid
- * JSON. The big arrays (rawData, filteredData, embeddings) are emitted in slices
+ * JSON. The big arrays (rawData, filteredData) are emitted in slices
  * so no single string approaches the engine limit; the caller wraps the parts in
  * a Blob (and gzips it). Returns { parts, metadata }.
  */
 export function buildProjectParts(uiState) {
   const serializedCommunities = serializeCommunities(communities);
-  const serializedCibDetection = serializeCibDetection(cibDetection);
-  const hasEmbeddings = !!(embeddingsCache && embeddingsCache.cache && embeddingsCache.cache.size > 0);
+  const serializedCibDetection = packDetection(cibDetection);
 
   const metadata = {
     timestamp: new Date().toISOString(),
     datasetSize: rawData.length,
     platform: 'Unknown',
-    hasEmbeddings,
-    embeddingModel: hasEmbeddings ? EMBEDDING_MODEL.id : null,
     hasCibAnalysis: !!serializedCibDetection,
     hasCommunities: !!serializedCommunities
   };
@@ -532,8 +477,7 @@ export function buildProjectParts(uiState) {
     networkMetrics: sanitizeForJSON(networkMetrics),
     communities: serializedCommunities,
     cibDetection: serializedCibDetection,
-    nodeSizeStats: sanitizeForJSON(vizManager?.nodeSizeStats),
-    coordinationGraph: coordinationGraph || null
+    nodeSizeStats: sanitizeForJSON(vizManager?.nodeSizeStats)
   };
 
   const parts = [];
@@ -545,16 +489,13 @@ export function buildProjectParts(uiState) {
   appendArrayInSlices(parts, filteredData, (post) => JSON.stringify(sanitizeForJSON(post)));
   parts.push(',"filteredIndices":' + (filteredIndices ? JSON.stringify(Array.from(filteredIndices)) : 'null'));
   parts.push('},"analysis":' + JSON.stringify(analysis) + ',');
-  parts.push('"embeddings":');
-  appendEmbeddingsInSlices(parts);
-  parts.push(',"verdicts":' + JSON.stringify(verdictsToJSON()));
+  parts.push('"verdicts":' + JSON.stringify(verdictsToJSON()));
   parts.push(',"uiState":' + JSON.stringify(uiState));
   parts.push('}');
 
   console.log('Project parts prepared for serialization');
   console.log(`  - Raw data: ${rawData.length} posts`);
   console.log(`  - Graph: ${graphData?.nodes?.length || 0} nodes, ${graphData?.links?.length || 0} links`);
-  console.log(`  - Embeddings: ${embeddingsCache?.cache?.size || 0} cached entries`);
 
   return { parts, metadata };
 }

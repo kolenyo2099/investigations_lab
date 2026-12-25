@@ -24,22 +24,25 @@
 
 /* Coordination signals */
 #cib-results { padding: 0 14px 14px; display: grid; gap: 14px; }
-.sig-grp h4 { margin: 0 0 4px; }
 .sig-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
 .sig { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); }
 .sig-n { display: grid; font-weight: 600; }
 .sig-n .hint { font-weight: 400; font-size: 13px; }
 .sig-v { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
 .sig.off .sig-v, .sig.off .sig-n { color: var(--muted); font-weight: 400; }
-.sig-grp:first-child .sig-v { font-size: 15px; }
-.sig-grp .hint { margin-top: 6px; }
+.sig-groups { list-style: none; margin: 6px 0 0; padding: 0; }
+.sig-groups li { border-top: 1px solid var(--line); padding: 8px 0; }
+.sig-groups summary { cursor: pointer; }
+.sig-groups p { margin: 6px 0 0; overflow-wrap: anywhere; }
+.together { border-top: 1px solid var(--line); margin: 10px 0; padding-top: 10px; }
+.together h3 { font-size: 15px; margin: 0; }
+.together table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 13.5px; }
+.together th, .together td { text-align: right; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.together th:first-child, .together td:first-child { text-align: left; overflow-wrap: anywhere; }
+.together th { color: var(--muted); font-weight: 600; }
 .sig-foot { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; border-top: 1px solid var(--line-2); padding-top: 10px; }
 
 /* Detection settings */
-.settings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px 16px; padding: 0 14px 14px; }
-.settings-grid .span { grid-column: 1 / -1; margin-top: 6px; }
-.settings-grid .fld > span:first-child { white-space: normal; }
-.settings-grid input, .settings-grid select { width: 100%; }
 
 /* Timeline */
 #timeline-strip.collapsed .timeline-body { display: none; }
@@ -66,9 +69,6 @@
 .legend-item input { height: 24px; font-size: 12.5px; }
 .legend-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .legend-note { font-size: 12px !important; }
-.risk-ramp { margin-bottom: 6px; }
-.risk-ramp-bar { height: 10px; border-radius: 2px; background: linear-gradient(90deg, #f59e0b 0%, #f97316 28%, #dc2626 57%, #7f1d1d 100%); }
-.risk-ramp-labels { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 2px; }
 
 /* Node table (table-view.js) */
 .table-view { position: absolute; inset: 0; background: var(--surface); z-index: 5; display: flex; flex-direction: column; font-size: 13px; }
@@ -97,7 +97,6 @@
 .table-row .cell.col-num { text-align: right; font-variant-numeric: tabular-nums; }
 .table-row .cell .muted { color: var(--muted); }
 .flag-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--crit); margin-right: 6px; vertical-align: middle; }
-.score-pill { display: inline-block; min-width: 28px; padding: 1px 6px; border-radius: 10px; font-weight: 700; font-size: 12px; text-align: center; }
 .table-empty { display: none; padding: 28px; text-align: center; color: var(--muted); }
 
 /* Metrics and node details (ui-controller.js markup) */
@@ -108,8 +107,6 @@
 .info-row { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
 .info-label { color: var(--muted); }
 .info-value { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
-.cib-indicator { color: var(--crit); font-weight: 700; }
-.cib-score { color: var(--crit); font-weight: 700; }
 .small { font-size: 13px; }
 
 /* Busy overlay */
@@ -176,9 +173,6 @@ body[data-screen="scr-work"] .skip { display: block; }
 }
 a.brand{text-decoration:none}
 #community-legend{max-height:min(45%,320px);max-width:240px}
-.sig-more > summary { cursor: pointer; font-weight: 650; padding: 6px 0; }
-.sig-more[open] > summary { margin-bottom: 8px; }
-.sig-more .sig-grp + .sig-grp { margin-top: 14px; }
 label.btn:focus-within{outline:2px solid var(--focus);outline-offset:2px}
 @media (max-width: 600px) {
   .lead-row .btn { width: 100%; }

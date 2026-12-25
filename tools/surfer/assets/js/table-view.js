@@ -7,7 +7,6 @@
  * the DOM + virtualization + keyboard layer.
  */
 import { TABLE_COLUMNS, buildTableRows, filterTableRows, sortTableRows } from './table-model.js';
-import { riskColor, riskTextColor } from './risk-color.js';
 import { escapeHtml } from './utils.js';
 
 const ROW_HEIGHT = 34;   // px, fixed — keeps virtualization math trivial
@@ -20,7 +19,7 @@ export class TableView {
     this.allRows = [];
     this.viewRows = [];
     this.nodeById = new Map();
-    this.sortKey = 'score';
+    this.sortKey = 'together';
     this.sortDir = 'desc';
     this.filterText = '';
     this.flaggedOnly = false;
@@ -64,7 +63,7 @@ export class TableView {
       this.flaggedOnly = this.flaggedCheckbox.checked;
       this.applyFilterSort();
     });
-    flaggedLabel.append(this.flaggedCheckbox, document.createTextNode(' Flagged only'));
+    flaggedLabel.append(this.flaggedCheckbox, document.createTextNode(' Acting together only'));
 
     this.countEl = document.createElement('span');
     this.countEl.className = 'table-count';
@@ -176,10 +175,7 @@ export class TableView {
     const num = v => (v == null ? '<span class="muted">—</span>' : v.toLocaleString());
     const activeCls = i === this.activeIndex ? ' active' : '';
     const flagCls = row.flagged ? ' flagged' : '';
-    const score = row.flagged
-      ? `<span class="score-pill" style="background:${riskColor(row.score)};color:${riskTextColor(row.score)}">${Math.round(row.score)}</span>`
-      : '<span class="muted">—</span>';
-    const flagDot = row.flagged ? '<span class="flag-dot" title="Flagged" aria-label="flagged"></span>' : '';
+    const flagDot = row.flagged ? '<span class="flag-dot" title="Acts together with others" aria-label="acts together with others"></span>' : '';
     return `<div class="table-row${activeCls}${flagCls}" role="row" data-index="${i}" style="height:${ROW_HEIGHT}px">`
       + `<span class="cell col-text" role="cell">${flagDot}${escapeHtml(row.label)}</span>`
       + `<span class="cell col-text" role="cell">${escapeHtml(row.type)}</span>`
@@ -187,8 +183,8 @@ export class TableView {
       + `<span class="cell col-text" role="cell">${escapeHtml(row.community)}</span>`
       + `<span class="cell col-num" role="cell">${num(row.followers)}</span>`
       + `<span class="cell col-num" role="cell">${num(row.posts)}</span>`
-      + `<span class="cell col-num" role="cell">${score}</span>`
-      + `<span class="cell col-num" role="cell">${num(row.indicators)}</span>`
+      + `<span class="cell col-num" role="cell">${num(row.together)}</span>`
+      + `<span class="cell col-num" role="cell">${num(row.shared)}</span>`
       + `</div>`;
   }
 

@@ -84,7 +84,6 @@ export class ComputationCache {
 // Global cache instances
 export const networkMetricsCache = new ComputationCache(50);
 export const communityDetectionCache = new ComputationCache(20);
-export const embeddingsCache = new ComputationCache(10); // Cache embeddings
 
 // ==========================
 // Progressive File Loader
@@ -487,104 +486,6 @@ export function materializePostsByIndices(posts, indices) {
     materialized[i] = posts[indices[i]];
   }
   return materialized;
-}
-
-/**
- * Build compact worker payload and transfer typed buffers to avoid deep clone costs.
- */
-export function buildCibTransferPayload(columnarIndex, filteredIndices) {
-  if (!columnarIndex || !filteredIndices || filteredIndices.length === 0) {
-    return null;
-  }
-
-  const count = filteredIndices.length;
-  const authorIndices = new Int32Array(count);
-  const createTimes = new Int32Array(count);
-  const authorCreateTimes = new Int32Array(count);
-  const captionIndices = new Int32Array(count);
-  const hashtagOffsets = new Uint32Array(count + 1);
-  const urlOffsets = new Uint32Array(count + 1);
-  const repostIndices = new Int32Array(count);
-
-  const fullOffsets = columnarIndex.hashtagOffsets;
-  const fullPool = columnarIndex.hashtagPool;
-  // URL columns may be absent in older indexes; guard so callers stay working.
-  const fullUrlOffsets = columnarIndex.urlOffsets;
-  const fullUrlPool = columnarIndex.urlPool;
-  const fullRepostIndices = columnarIndex.repostIndices;
-  let totalHashtags = 0;
-  let totalUrls = 0;
-
-  for (let i = 0; i < count; i++) {
-    const dataIndex = filteredIndices[i];
-    totalHashtags += fullOffsets[dataIndex + 1] - fullOffsets[dataIndex];
-    if (fullUrlOffsets) totalUrls += fullUrlOffsets[dataIndex + 1] - fullUrlOffsets[dataIndex];
-  }
-
-  const hashtagPool = new Uint32Array(totalHashtags);
-  const urlPool = new Uint32Array(totalUrls);
-  let cursor = 0;
-  let urlCursor = 0;
-
-  for (let i = 0; i < count; i++) {
-    const dataIndex = filteredIndices[i];
-    authorIndices[i] = columnarIndex.authorIndices[dataIndex];
-    createTimes[i] = columnarIndex.timestamps[dataIndex];
-    authorCreateTimes[i] = columnarIndex.authorCreateTimes[dataIndex];
-    captionIndices[i] = columnarIndex.captionIndices[dataIndex];
-    repostIndices[i] = fullRepostIndices ? fullRepostIndices[dataIndex] : -1;
-
-    hashtagOffsets[i] = cursor;
-    const start = fullOffsets[dataIndex];
-    const end = fullOffsets[dataIndex + 1];
-    for (let j = start; j < end; j++) {
-      hashtagPool[cursor++] = fullPool[j];
-    }
-    hashtagOffsets[i + 1] = cursor;
-
-    urlOffsets[i] = urlCursor;
-    if (fullUrlOffsets) {
-      const us = fullUrlOffsets[dataIndex];
-      const ue = fullUrlOffsets[dataIndex + 1];
-      for (let j = us; j < ue; j++) urlPool[urlCursor++] = fullUrlPool[j];
-    }
-    urlOffsets[i + 1] = urlCursor;
-  }
-
-  const payload = {
-    version: 2,
-    count,
-    authorIndices,
-    createTimes,
-    authorCreateTimes,
-    captionIndices,
-    hashtagOffsets,
-    hashtagPool,
-    urlOffsets,
-    urlPool,
-    repostIndices,
-    authorDict: columnarIndex.authorDict,
-    authorLabelDict: columnarIndex.authorLabelDict,
-    captionDict: columnarIndex.captionDict,
-    hashtagDict: columnarIndex.hashtagDict,
-    urlDict: columnarIndex.urlDict || [],
-    repostDict: columnarIndex.repostDict || [],
-    repostNameDict: columnarIndex.repostNameDict || []
-  };
-
-  const transferables = [
-    authorIndices.buffer,
-    createTimes.buffer,
-    authorCreateTimes.buffer,
-    captionIndices.buffer,
-    hashtagOffsets.buffer,
-    hashtagPool.buffer,
-    urlOffsets.buffer,
-    urlPool.buffer,
-    repostIndices.buffer
-  ];
-
-  return { payload, transferables };
 }
 
 // ==========================

@@ -6,13 +6,10 @@ import {
 import {
   networkMetricsCache,
   communityDetectionCache,
-  embeddingsCache,
   ProgressiveFileLoader,
   buildColumnarIndex,
   filterColumnarIndices,
   materializePostsByIndices,
-  buildCibTransferPayload,
-
   perfMonitor
 } from './performance-utils.js';
 import {
@@ -25,7 +22,7 @@ import {
   extractUrlCoshareNetwork,
   extractRepostNetwork
 } from './network-extraction.js';
-import { generateInvestigationReport, generateCSVReport, loadCosmosModuleB64 } from './report-generator.js';
+import { generateInvestigationReport, generateCSVReport } from './report-generator.js';
 import { VisualizationManager, NODE_TYPE_COLORS, communityColors } from './visualization.js';
 import { calculateNetworkMetrics, detectCommunities } from './community-detection.js';
 import { postEngagement, normalizeUserIdentifier, safeExternalUrl, postMatchesNode } from './post-utils.js';
@@ -33,12 +30,12 @@ import {
   rawData, filteredData, columnarDataIndex, filteredIndices,
   graphData, nodes, communities, cibDetection, networkMetrics,
   vizManager, isRestoring, idToNode, adjacency, hoveredNode,
-  comparisonState, csvData, csvMapping, coordinationGraph,
+  comparisonState, csvData, csvMapping, repeatsDropped,
   setCsvData, setCsvMapping,
   setRawData, setFilteredData, setColumnarDataIndex, setFilteredIndices,
   setGraphData, setNodes, setCommunities, setCibDetection, setNetworkMetrics,
   setVizManager, setIsRestoring, setIdToNode, setAdjacency, setHoveredNode,
-  setCoordinationGraph
+  setRepeatsDropped
 } from './state.js';
 import {
   parseTimestamp,
@@ -50,26 +47,20 @@ import {
   clearCheckpoint,
   getCheckpoint,
   buildProjectParts,
-  decodeProjectEmbeddings,
   emergencySaveAsCSV
 } from './data-loader.js';
 import {
-  thresholdLabels,
-  defaultCibParams,
-  getSensitivityPreset,
-  applySensitivityPreset,
-  getCibParams,
-  resetCibParams,
-  displayCIBResults,
   detectCIB,
+  showDetection,
   applyCibFlags
 } from './cib-controller.js';
 import { updateStatCards, updateCoach, renderLegend, gatherPostsForNode, samplePostsForNode, getAllPostsForNode, renderPostHTML, openNodeModal, showNodeInfo, initModalListeners, displayMetrics } from './ui-controller.js';
 import { TableView } from './table-view.js';
 import { TimelineView } from './timeline-view.js';
-import { generateCoordinatedCluster, buildDetectionReportCard, DETECTOR_LABELS } from './synthetic-injection.js';
+import { generateCoordinatedCluster, buildDetectionReportCard } from './synthetic-injection.js';
 import { toast, confirmDialog } from './notifications.js';
-import { embeddingsMatchModel } from './embedding-codec.js';
+import { timePrecision } from './co-action.js';
+import { SIGNAL_INFO, about, canCompare, fmtWindow, networkOf, packDetection, plural, unpackDetection } from './evidence.js';
 import { setVerdicts, setDataFile, markVerdictsSaved } from './verdicts.js';
 // The Graph renderer lives in visualization.js, which imports the vendored
 // cosmos.gl bundle (assets/js/vendor/) — no runtime CDN fetch.
@@ -138,10 +129,7 @@ const networkTypeSelect = document.getElementById('network-type');
 const nodeSizeBySelect = document.getElementById('node-size-by');
 const engagementFilter = document.getElementById('engagement-filter');
 const engagementValue = document.getElementById('engagement-value');
-const cibThreshold = document.getElementById('cib-threshold');
-const thresholdValue = document.getElementById('threshold-value');
 const timeWindowInput = document.getElementById('time-window');
-const timeWindowValue = document.getElementById('time-window-value');
 const dateStart = document.getElementById('date-start');
 const dateEnd = document.getElementById('date-end');
 const searchInput = document.getElementById('search-input');
@@ -150,10 +138,7 @@ const exportCsvBtn = document.getElementById('export-csv-btn');
 const exportReportBtn = document.getElementById('export-report-btn');
 const detectBtn = document.getElementById('detect-btn');
 const cibBtn = document.getElementById('cib-btn');
-const cibSettingsBtn = document.getElementById('cib-settings-btn');
-const cibSettingsPanel = document.getElementById('cib-settings-panel');
-const closeCibSettings = document.getElementById('close-cib-settings');
-const resetCibParamsBtn = document.getElementById('reset-cib-params');
+const compareMeaning = document.getElementById('compare-meaning');
 const graphContainer = document.getElementById('network-canvas');
 
 // Initialize Visualization Manager
@@ -333,19 +318,11 @@ function syntheticDataPresent() {
 
   function renderReport() {
     if (!cibDetection || syntheticAccountIds.length === 0) { reportEl.innerHTML = ''; return; }
-    const card = buildDetectionReportCard(syntheticAccountIds, {
-      suspiciousUsers: cibDetection.suspiciousUsers,
-      userReasons: cibDetection.userReasons,
-    });
-    const hits = Object.entries(card.detectorHits).sort((a, b) => b[1] - a[1]);
-    const esc = (s) => { const d = document.createElement('div'); d.textContent = String(s); return d.innerHTML; };
+    const card = buildDetectionReportCard(syntheticAccountIds, cibDetection);
     reportEl.innerHTML = `
       <div class="syn-card">
-        <p><b>${card.plantedCaughtCount} of ${card.totalPlanted}</b> planted accounts were flagged, and ${card.organicFlaggedCount} other accounts.</p>
-        <p class="hint">Signals that caught planted accounts:</p>
-        <ul>
-          ${hits.length ? hits.map(([k, n]) => `<li>${esc(DETECTOR_LABELS[k] || k)}: ${n} of ${card.totalPlanted}</li>`).join('') : '<li>none</li>'}
-        </ul>
+        <p><b>${card.caught} of ${card.planted}</b> planted accounts were found, and ${plural(card.others, 'other account')}.</p>
+        <ul>${card.hits.map(([s, n]) => `<li>${SIGNAL_INFO[s].name}: ${n} of ${card.planted}</li>`).join('')}</ul>
       </div>`;
   }
   // Exposed so a normal CIB run also refreshes the card when a plant is present.
@@ -421,6 +398,7 @@ const screenSeg = document.getElementById('screen-seg');
 const fmtN = (n) => Number(n || 0).toLocaleString('en-US');
 const fmtDay = (sec) => new Date(sec * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 let explorerBuilt = false;
+let dataName = ''; // the file the posts came from, for the report
 
 function showScreen(id) {
   for (const s of ['scr-import', 'scr-check', 'scr-work']) document.getElementById(s).hidden = s !== id;
@@ -433,7 +411,7 @@ function showWorkChrome() {
   screenSeg.hidden = false;
   document.getElementById('open-file-btn').hidden = false;
   emptyState.style.display = 'none';
-  for (const b of [exportBtn, detectBtn, cibBtn, cibSettingsBtn, synInjectBtn, saveProjectBtn]) if (b) b.disabled = false;
+  for (const b of [exportBtn, detectBtn, cibBtn, synInjectBtn, saveProjectBtn]) if (b) b.disabled = false;
   showScreen('scr-work');
 }
 
@@ -456,11 +434,11 @@ document.getElementById('check-back-btn').addEventListener('click', () => showSc
 
 // Called once a file has been read into rawData + columnarDataIndex.
 function datasetLoaded(fileName) {
+  dataName = fileName || '';
   explorerBuilt = false;
   lastFilterKey = null;
   setCibDetection(null);
-  setCoordinationGraph(null);
-  document.getElementById('cib-panel').style.display = 'none';
+  showDetection();
   renderCheck(fileName);
   screenSeg.hidden = false;
   document.getElementById('open-file-btn').hidden = false;
@@ -480,26 +458,30 @@ function renderCheck(fileName) {
     if (ix.captionIndices[i] >= 0) texts++;
   }
   const accounts = ix ? ix.authorDict.length : 0;
+  const precise = timePrecision(ix ? ix.timestamps : []);
   const range = timed ? (fmtDay(minT) === fmtDay(maxT) ? `, all on ${fmtDay(minT)}` : `, ${fmtDay(minT)} to ${fmtDay(maxT)}`) : '';
   document.getElementById('check-file').textContent = fileName || '';
   document.getElementById('check-title').textContent = `${fmtN(n)} posts from ${fmtN(accounts)} accounts${range}`;
 
   const checks = [
-    timed === n
-      ? ['ok', 'Every post has a time, so synchronized posting can be checked.']
+    precise.dateOnly
+      ? [precise.dateOnly === timed ? 'bad' : 'warn', `${fmtN(precise.dateOnly)} posts have a date but no time of day, so they cannot be compared. Use an export with full times if there is one.`]
+      : timed === n
+      ? ['ok', `Every post has a time, so posting at the same time can be checked.${precise.step > 1 ? ` The times are recorded to the ${precise.step === 60 ? 'minute' : 'half hour'}, not the second.` : ''}`]
       : timed
         ? ['warn', `${fmtN(timed)} of ${fmtN(n)} posts have a time. The others are left out of the timing checks and the timeline.`]
-        : ['bad', 'No post has a readable time, so synchronized posting cannot be checked. For a CSV, check the date column and format.'],
+        : ['bad', 'No post has a readable time, so nothing can be compared. For a CSV, check the date column and format.'],
     withUrl
       ? ['ok', `${fmtN(withUrl)} posts contain a link (${fmtN(ix.urlDict.length)} different links), so shared links can be checked.`]
       : ['warn', 'No post contains a link, so the shared-link check will find nothing.'],
     reposts
-      ? ['ok', `${fmtN(reposts)} posts are retweets or quotes of ${fmtN(ix.repostDict.length)} accounts, so co-reposting can be checked.`]
-      : ['warn', 'There are no retweets or quotes. Co-reposting needs an X/Twitter export that includes them.'],
+      ? ['ok', `${fmtN(reposts)} posts are retweets or quotes of ${plural(ix.repostDict.length, 'account')}, so reposting the same posts can be checked.`]
+      : ['warn', 'There are no retweets or quotes. That check needs an X/Twitter export that includes them.'],
     texts
-      ? ['ok', `${fmtN(texts)} posts have text (${fmtN(ix.captionDict.length)} different texts) for the text-similarity check.`]
-      : ['warn', 'No post has text, so the text-similarity check will find nothing.'],
+      ? ['ok', `${fmtN(texts)} posts have text (${fmtN(ix.captionDict.length)} different texts).`]
+      : ['warn', 'No post has text.'],
   ];
+  if (repeatsDropped) checks.push(['ok', `${plural(repeatsDropped, 'repeated copy', 'repeated copies')} of posts already in the file ${repeatsDropped === 1 ? 'was' : 'were'} left out.`]);
   const label = { ok: ['✓', 'Done: '], warn: ['!', 'Check: '], bad: ['✕', 'Problem: '] };
   document.getElementById('check-list').innerHTML = checks.map(([st, t]) =>
     `<li class="ck ${st}"><span class="ic" aria-hidden="true">${label[st][0]}</span><span><span class="sr">${label[st][1]}</span>${escapeHtml(t)}</span></li>`).join('');
@@ -513,24 +495,20 @@ export function renderHeadline() {
   const el = document.getElementById('headline');
   if (!el) return;
   const posts = filteredData?.length || 0;
-  const flagged = cibDetection?.suspiciousUsers?.size || 0;
-  const ind = cibDetection?.indicators || {};
-  const co = ind.coActionAccounts || 0;
   // Once there is a result, reading it is the next step and running the check again is not.
   const run = document.getElementById('cib-btn');
   run.textContent = cibDetection ? 'Look again' : 'Look for coordination';
   run.classList.toggle('pri', !cibDetection);
-  const weak = Math.max(0, flagged - co);
-  const pl = (n, one, many) => `${fmtN(n)} ${n === 1 ? one : many}`;
-  if (cibDetection && co) {
-    el.innerHTML = `<b>${fmtN(co)}</b> accounts in ${pl(ind.coActionGroups, 'group', 'groups')} posted in sync, shared the same rare links or reposted the same accounts, in ${fmtN(posts)} posts.` +
-      (weak ? ` Another ${pl(weak, 'account shows', 'accounts show')} two or more weaker signals, such as similar names, similar text or unusual posting patterns.` : '') +
-      ' Read their posts before drawing conclusions.';
-  } else if (cibDetection) {
-    el.innerHTML = `<b>No</b> accounts posted in sync, shared rare links or reposted the same accounts, in ${fmtN(posts)} posts.` +
-      (weak ? ` ${pl(weak, 'account shows', 'accounts show')} two or more weaker signals, such as similar names, similar text or unusual posting patterns.` : ' Try a more lenient setting or a longer time window.');
+  const det = cibDetection;
+  if (det?.groups.length) {
+    el.innerHTML = `<b>${plural(det.suspiciousUsers.size, 'account')}</b> in ${plural(det.groups.length, 'group')} acted together more often than chance explains. Chance alone would give ${about(det.chanceAccounts)}. Read their posts before drawing conclusions.`;
+  } else if (det) {
+    const tip = !canCompare(det) ? 'The posts have no usable times, so they cannot be compared.'
+      : det.signals.sync.accounts ? `${plural(det.signals.sync.accounts, 'account')} posted within ${fmtWindow(det.window)} of each other at least twice; chance alone would give ${about(det.signals.sync.chanceAccounts)}.${det.window > 10 ? ' A shorter time window can tell more apart.' : ''}`
+      : `None posted within ${fmtWindow(det.window)} of each other twice, or shared two links or reposts. A longer time window casts a wider net.`;
+    el.innerHTML = `<b>No accounts</b> stand out from chance in ${plural(posts, 'post')}. ${tip}`;
   } else {
-    el.innerHTML = `<b>${fmtN(posts)}</b> posts are in view. Choose “Look for coordination” to check them for accounts that post together, share the same rare links or repost the same accounts.`;
+    el.innerHTML = `<b>${fmtN(posts)}</b> posts are in view. Choose “Look for coordination” to find accounts that repeatedly post at the same time, post the same links or repost the same posts.`;
   }
 }
 window.addEventListener('surfer:cib-results', renderHeadline);
@@ -567,7 +545,6 @@ const loading = document.getElementById('loading');
 const loadingText = document.getElementById('loading-text');
 const metricsPanel = document.getElementById('metrics-panel');
 const metricsList = document.getElementById('metrics-list');
-const cibPanel = document.getElementById('cib-panel');
 const cibResults = document.getElementById('cib-results');
 const tooltipEl = document.getElementById('node-tooltip');
 const modalEl = document.getElementById('node-modal');
@@ -594,28 +571,6 @@ const statElements = {
 // UI constants (communityColors imported from visualization.js)
 // =========================
 
-
-cibThreshold.addEventListener('input', (e) => {
-  const val = e.target.value;
-  thresholdValue.textContent = thresholdLabels[val];
-  // Apply sensitivity preset to advanced parameters
-  applySensitivityPreset(parseInt(val, 10));
-});
-
-timeWindowInput.addEventListener('input', (e) => {
-  const seconds = parseInt(e.target.value);
-  if (seconds < 60) {
-    timeWindowValue.textContent = `${seconds} second${seconds !== 1 ? 's' : ''}`;
-  } else {
-    const minutes = Math.floor(seconds / 60);
-    const remainingSecs = seconds % 60;
-    if (remainingSecs === 0) {
-      timeWindowValue.textContent = `${minutes} minute${minutes !== 1 ? 's' : ''}`;
-    } else {
-      timeWindowValue.textContent = `${minutes}m ${remainingSecs}s`;
-    }
-  }
-});
 
 // =========================
 // File upload (OPTIMIZED: Progressive loading)
@@ -698,7 +653,7 @@ function importInWorker(file, onProgress) {
     worker.onmessage = ({ data: m }) => {
       if (m.type === 'progress') onProgress(m.percent, m.message);
       else if (m.type === 'posts') { for (const p of m.posts) posts.push(p); }
-      else if (m.type === 'done') { worker.terminate(); resolve({ posts, index: m.index, platformCounts: m.platformCounts }); }
+      else if (m.type === 'done') { worker.terminate(); resolve({ posts, index: m.index, platformCounts: m.platformCounts, repeats: m.repeats }); }
       else if (m.type === 'error') { worker.terminate(); reject(new Error(m.error)); }
     };
     worker.onerror = (e) => { worker.terminate(); reject(new Error(e.message || 'The import worker failed.')); };
@@ -716,12 +671,13 @@ async function handleNDJSONUpload(file) {
   try {
     // Parsing, normalization and indexing run in a worker so large files
     // (tested with 50,000 posts) never freeze the tab.
-    const { posts, index, platformCounts } = await importInWorker(file, (pct, message) => {
+    const { posts, index, platformCounts, repeats } = await importInWorker(file, (pct, message) => {
       loadingText.textContent = `${message}`;
     });
     perfMonitor.end('fileLoad');
     if (!posts.length) throw new Error('No posts were found in this file.');
     setRawData(posts);
+    setRepeatsDropped(repeats);
     setVerdicts([]); setDataFile(file);
     setColumnarDataIndex(index);
     setFilteredIndices(null);
@@ -929,6 +885,7 @@ document.getElementById('csv-import')?.addEventListener('click', async () => {
     setRawData(await convertCSVToUnified(csvData, csvMapping, dateFormat, (message) => {
       loadingText.textContent = message;
     }));
+    setRepeatsDropped(csvData.rows.length - rawData.length);
     refreshColumnarDataIndex(rawData, 'CSV import');
 
     if (rawData.length === 0) {
@@ -1278,12 +1235,14 @@ async function saveProject() {
       nodeSizeBy: nodeSizeBySelect.value,
       engagementFilter: engagementFilter.value,
       engagementValue: engagementValue.value,
-      cibThreshold: cibThreshold.value,
       timeWindow: timeWindowInput.value,
+      compareMeaning: compareMeaning.checked,
+      repeatsDropped,
       dateStart: dateStart.value,
       dateEnd: dateEnd.value,
       vizMode: vizManager ? vizManager.mode : 'community',
-      platform: platformIndicator.textContent || 'Unknown'
+      platform: platformIndicator.textContent || 'Unknown',
+      dataName
     });
 
     loadingText.textContent = 'Serializing data...';
@@ -1436,7 +1395,6 @@ async function loadProject(file) {
     console.log(`Loading project from ${projectData.metadata.timestamp}`);
     console.log(`  - Version: ${projectData.version}`);
     console.log(`  - Dataset size: ${projectData.metadata.datasetSize} posts`);
-    console.log(`  - Has embeddings: ${projectData.metadata.hasEmbeddings}`);
     console.log(`  - Has CIB analysis: ${projectData.metadata.hasCibAnalysis}`);
 
     // Restore data
@@ -1477,53 +1435,9 @@ async function loadProject(file) {
     }
     vizManager.nodeSizeStats = projectData.analysis.nodeSizeStats;
 
-    // Restore coordination graph
-    if (projectData.analysis.coordinationGraph) {
-      setCoordinationGraph(projectData.analysis.coordinationGraph);
-      const coordOption = document.querySelector('#network-type option[value="coordinationNetwork"]');
-      if (coordOption) coordOption.disabled = false;
-    }
-
-    // Restore CIB detection (deserialize Sets and Maps)
-    if (projectData.analysis.cibDetection) {
-      loadingText.textContent = 'Restoring the coordination results';
-      const cib = projectData.analysis.cibDetection;
-      setCibDetection({
-        suspiciousUsers: new Set(cib.suspiciousUsers),
-        indicators: cib.indicators,
-        userScores: new Map(cib.userScores),
-        userReasons: new Map(cib.userReasons)
-      });
-
-      // Re-apply suspicious flags to graph nodes (crucial for visualization)
-      if (graphData && graphData.nodes) {
-        const suspiciousSet = cibDetection.suspiciousUsers;
-        const scoreMap = cibDetection.userScores;
-        graphData.nodes.forEach(node => {
-          if (suspiciousSet.has(node.id)) {
-            node.suspicious = true;
-            node.cibScore = scoreMap.get(node.id);
-          }
-        });
-      }
-    }
-
-    // Restore embeddings cache (decoding base64 Float32 vectors; legacy decimal
-    // arrays are passed through unchanged).
-    // Vectors from another model (older saves used English-only MiniLM) are
-    // dropped; they are recomputed the next time detection runs.
-    if (projectData.embeddings && projectData.embeddings.length > 0 && !embeddingsMatchModel(projectData.metadata)) {
-      console.log('Saved embeddings come from a different model; not restoring them.');
-      embeddingsCache.clear();
-    } else if (projectData.embeddings && projectData.embeddings.length > 0) {
-      loadingText.textContent = 'Restoring embeddings cache...';
-      embeddingsCache.clear();
-      decodeProjectEmbeddings(projectData.embeddings).forEach(({ key, value }) => {
-        const embeddingsMap = new Map(value);
-        embeddingsCache.cache.set(key, embeddingsMap);
-      });
-      console.log(`✓ Restored ${projectData.embeddings.length} cached embedding sets`);
-    }
+    // Results of the older, score-based check cannot be compared with the current one.
+    setCibDetection(unpackDetection(projectData.analysis.cibDetection));
+    if (projectData.analysis.cibDetection && !cibDetection) toast('This project was saved with an older version of the check. Its posts and verdicts are here; choose “Look for coordination” to count again.');
 
     // Restore UI state
     loadingText.textContent = 'Restoring UI state...';
@@ -1532,14 +1446,14 @@ async function loadProject(file) {
       nodeSizeBySelect.value = projectData.uiState.nodeSizeBy;
       engagementFilter.value = projectData.uiState.engagementFilter;
       engagementValue.value = projectData.uiState.engagementValue;
-      cibThreshold.value = projectData.uiState.cibThreshold;
-      timeWindowInput.value = projectData.uiState.timeWindow;
+      timeWindowInput.value = cibDetection?.window || projectData.uiState.timeWindow;
+      // Projects saved with the older five-minute default start from the new one.
+      if (!timeWindowInput.value || projectData.uiState.cibThreshold !== undefined) timeWindowInput.value = '60';
+      compareMeaning.checked = !!projectData.uiState.compareMeaning;
+      setRepeatsDropped(projectData.uiState.repeatsDropped || 0);
+      dataName = projectData.uiState.dataName || '';
       dateStart.value = projectData.uiState.dateStart;
       dateEnd.value = projectData.uiState.dateEnd;
-
-      // Update UI displays
-      thresholdValue.textContent = thresholdLabels[cibThreshold.value];
-      timeWindowValue.textContent = timeWindowInput.value + 's';
     }
 
     // Set platform indicator
@@ -1556,26 +1470,6 @@ async function loadProject(file) {
     if (networkMetrics) {
       displayMetrics(networkMetrics);
     }
-
-    // Display CIB results if available
-    if (cibDetection) {
-      displayCIBResults(cibDetection);
-      exportCsvBtn.disabled = false;
-      exportReportBtn.disabled = false;
-
-      // Switch to Risk Mode (CIB)
-      vizManager.setMode('risk');
-      const vizModeSelect = document.getElementById('viz-mode');
-      if (vizModeSelect) vizModeSelect.value = 'risk';
-      renderLegend();
-
-      // Update suspicious count in stats
-      if (statElements.suspicious) {
-        statElements.suspicious.textContent = cibDetection.suspiciousUsers.size;
-      }
-    }
-
-
 
     // Initialize globals with restored data
     if (graphData) {
@@ -1595,6 +1489,8 @@ async function loadProject(file) {
       // Display metrics
       if (networkMetrics) displayMetrics(networkMetrics);
     }
+
+    showDetection();
 
     // Restore Viz Mode
     const savedMode = projectData.uiState?.vizMode || 'community';
@@ -1657,7 +1553,6 @@ function updateNetwork() {
     // Clear caches when filters change (data has changed)
     networkMetricsCache.clear();
     communityDetectionCache.clear();
-    embeddingsCache.clear(); // Also clear embeddings cache
 
     perfMonitor.start('updateNetwork');
 
@@ -1712,11 +1607,7 @@ function updateNetwork() {
         case 'urlCoshare': network = await extractUrlCoshareNetwork(filtered, progressCallback); break;
         case 'repost': network = await extractRepostNetwork(filtered, progressCallback); break;
         case 'coordinationNetwork':
-          if (coordinationGraph && coordinationGraph.nodes.length > 0) {
-            network = { nodes: coordinationGraph.nodes, links: coordinationGraph.links };
-          } else {
-            network = { nodes: [], links: [] };
-          }
+          network = networkOf(cibDetection, filtered);
           break;
         default: network = { nodes: [], links: [] };
       }
@@ -1731,7 +1622,7 @@ function updateNetwork() {
       const filterKey = [minEngagement, startDateValue, endDateValue, rawData.length].join('|');
       if (lastFilterKey !== null && filterKey !== lastFilterKey) {
         setCibDetection(null);
-        cibPanel.style.display = 'none';
+        showDetection();
       }
       lastFilterKey = filterKey;
 
@@ -1804,28 +1695,6 @@ function postMatchesNodeWrapper(post, node) {
 // Communities button
 // =========================
 cibBtn.addEventListener('click', () => detectCIB().then(() => { refreshTimeline(); renderSyntheticReport(); }).catch(() => {}));
-
-// CIB Advanced Settings handlers
-cibSettingsBtn.addEventListener('click', () => {
-  const isOpening = cibSettingsPanel.style.display === 'none';
-  cibSettingsPanel.style.display = isOpening ? 'block' : 'none';
-
-  // Initialize parameters with current sensitivity preset when opening
-  if (isOpening) {
-    const currentThreshold = parseInt(cibThreshold.value, 10);
-    applySensitivityPreset(currentThreshold);
-  }
-});
-
-closeCibSettings.addEventListener('click', () => {
-  cibSettingsPanel.style.display = 'none';
-});
-
-resetCibParamsBtn.addEventListener('click', () => {
-  resetCibParams();
-  const currentLevel = thresholdLabels[cibThreshold.value];
-  toast(`Detection settings reset to the ${currentLevel} preset.`);
-});
 
 detectBtn.addEventListener('click', async () => {
   if (!graphData || graphData.nodes.length === 0) return;
@@ -1909,18 +1778,12 @@ exportBtn.addEventListener('click', () => {
       assignments: Array.from(communities.communities.entries()),
       names: communities.names ? Array.from(communities.names.entries()) : []
     } : null,
-    cibDetection: cibDetection ? {
-      suspiciousUsers: Array.from(cibDetection.suspiciousUsers),
-      indicators: cibDetection.indicators,
-      userScores: Array.from(cibDetection.userScores.entries()),
-      userReasons: Array.from(cibDetection.userReasons.entries())
-    } : null,
+    cibDetection: packDetection(cibDetection),
     uiState: {
       networkType: networkTypeSelect.value,
       nodeSizeBy: nodeSizeBySelect.value,
       engagementFilter: engagementFilter.value,
       engagementValue: engagementValue.textContent,
-      cibThreshold: cibThreshold.value,
       timeWindow: timeWindowInput.value,
       dateStart: dateStart.value,
       dateEnd: dateEnd.value,
@@ -1938,107 +1801,41 @@ exportBtn.addEventListener('click', () => {
 // Export CIB Detection Results as CSV
 
 
-exportCsvBtn.addEventListener('click', () => {
-  if (!cibDetection || !cibDetection.suspiciousUsers || cibDetection.suspiciousUsers.size === 0) {
-    toast('Run “Look for coordination” first.', { type: 'error' });
-    return;
-  }
+// Planted test posts would change every count, so nothing is exported while they are in the data.
+function plantedPresent() {
+  if (!syntheticDataPresent()) return false;
+  toast('Remove the planted test posts before exporting.', { type: 'error' });
+  return true;
+}
 
-  // Exclude synthetic test posts from exports (Session 7).
-  const exportData = filteredData.filter(p => !p?.synthetic);
-  const csvContent = generateCSVReport(cibDetection, exportData);
+exportCsvBtn.addEventListener('click', () => {
+  if (!cibDetection || plantedPresent()) return;
+  const csvContent = generateCSVReport(cibDetection, filteredData);
 
   // Download
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `cib_suspicious_accounts_${Date.now()}.csv`;
+  link.download = `surfer-accounts-${Date.now()}.csv`;
   link.click();
   URL.revokeObjectURL(url);
 });
 
 // Export Investigation Report as HTML
-exportReportBtn.addEventListener('click', async () => {
-  if (!cibDetection || !cibDetection.suspiciousUsers || cibDetection.suspiciousUsers.size === 0) {
-    toast('Run “Look for coordination” first.', { type: 'error' });
-    return;
-  }
-
-  const networkSnapshotUrl = document.querySelector('canvas')?.toDataURL('image/png'); // Attempt to get canvas data, fallback if null
-
-  // Get enriched nodes from visualization manager (includes all CIB metadata)
-  const vizNodes = vizManager.getNodes();
-  const simulationState = vizManager.getGraphState();
-
-  // Build export graph data with all metadata
-  const exportGraphData = {
-    nodes: vizNodes.map((node, index) => {
-      // Clone node with all properties
-      const exportNode = {
-        id: node.id,
-        label: node.label,
-        type: node.type,
-        degree: node.degree,
-        verified: node.verified,
-        followers: node.followers,
-        count: node.count,
-        suspicious: node.suspicious,
-        cibScore: node.cibScore,
-        cibReasons: node.cibReasons,
-      };
-
-      // Add positions from simulation
-      if (simulationState) {
-        const pos = simulationState.get(node.id);
-        if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) {
-          exportNode.x = pos.x;
-          exportNode.y = pos.y;
-          exportNode.z = 0;
-        } else {
-          // Fallback to circular layout
-          const angle = (index / vizNodes.length) * 2 * Math.PI;
-          const radius = Math.sqrt(vizNodes.length) * 30;
-          exportNode.x = Math.cos(angle) * radius;
-          exportNode.y = Math.sin(angle) * radius;
-          exportNode.z = 0;
-        }
-      } else {
-        // Fallback to circular layout
-        const angle = (index / vizNodes.length) * 2 * Math.PI;
-        const radius = Math.sqrt(vizNodes.length) * 30;
-        exportNode.x = Math.cos(angle) * radius;
-        exportNode.y = Math.sin(angle) * radius;
-        exportNode.z = 0;
-      }
-
-      return exportNode;
-    }),
-    links: graphData.links || []
-  };
-
-  console.log(`Export: ${exportGraphData.nodes.length} nodes with full metadata`);
-
-  const staticInfo = {
-    timestamp: new Date().toLocaleString(),
-    platformText: platformIndicator.textContent.replace('· ', '').trim(),
-    thresholdText: thresholdValue.textContent,
-    timeWindowText: timeWindowValue.textContent,
-    networkSnapshotUrl: networkSnapshotUrl,
-    coordinationGraph: coordinationGraph || null,
-    cosmosModuleB64: await loadCosmosModuleB64(),
-  };
-
-  // Exclude synthetic test posts from the report (Session 7).
-  const reportData = filteredData.filter(p => !p?.synthetic);
-  const html = generateInvestigationReport(cibDetection, reportData, getCibParams(), staticInfo, exportGraphData);
+exportReportBtn.addEventListener('click', () => {
+  if (!cibDetection || plantedPresent()) return;
+  const html = generateInvestigationReport(cibDetection, filteredData, {
+    file: dataName, platform: platformIndicator.textContent.replace('· ', '').trim(), duplicates: repeatsDropped,
+    minEngagement: parseInt(engagementFilter.value, 10) || 0, made: new Date(),
+  });
 
   // Download
   const blob = new Blob([html], { type: 'text/html;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `cib_investigation_report_${Date.now()}.html`;
+  link.download = `surfer-report-${Date.now()}.html`;
   link.click();
   URL.revokeObjectURL(url);
 });
@@ -2242,12 +2039,6 @@ if (!window.__helpModalInitialized && helpBtn && helpModal && helpClose && helpB
     }
   });
 }
-
-// =========================
-// Initialize CIB parameters with default sensitivity preset
-// =========================
-// Set initial parameters based on the default threshold value (5 = Medium)
-applySensitivityPreset(parseInt(cibThreshold.value, 10));
 
 // =========================
 // Visualization Mode & Legend Logic

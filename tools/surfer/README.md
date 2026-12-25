@@ -1,66 +1,60 @@
 # Schuim Surfer
 
-Schuim Surfer looks for groups of social media accounts that act together. You open an export made with the Zeeschuimer browser extension (X/Twitter, TikTok or Instagram) or a CSV of posts, and Surfer checks which accounts post within seconds of each other, share the same rare links or repost the same accounts. It also maps who mentions, tags and amplifies whom, so you can see where those accounts sit in the wider conversation.
+Schuim Surfer looks for groups of social media accounts that act together. You open an export made with the Zeeschuimer browser extension (X/Twitter, TikTok or Instagram) or a CSV of posts, and Surfer checks which accounts repeatedly post at the same time, post the same links or repost the same posts, more often than chance explains. It also maps who mentions, tags and amplifies whom, so you can see where those accounts sit in the wider conversation.
 
-Surfer finds signals to investigate, not proof of coordination. Fan communities, newsrooms, campaigns with volunteers and people reacting to the same breaking news all act together without anything being inauthentic. Read the posts of any account Surfer flags before you draw a conclusion, and never publish a name on the strength of a score alone.
+Surfer finds groups to investigate, not proof of coordination. Fan communities, newsrooms, campaigns with volunteers and people reacting to the same breaking news all act together without anything being inauthentic. Read the posts of any account Surfer lists before you draw a conclusion, and never publish a name on the strength of a count alone.
 
 ## What happens to your data
 
-Your file is read in this browser and is never uploaded. Surfer is a static page with no server of its own. It contacts other servers only for the optional text-similarity check: the first time you run it, the browser downloads a 135 MB language model from huggingface.co and the model runtime from cdn.jsdelivr.net, and keeps both in its cache. No posts or results are sent to either. If you turn text similarity off in the detection settings, Surfer makes no network requests at all.
+Your file is read in this browser and is never uploaded. Surfer is a static page with no server of its own. It contacts other servers only if you ask it to compare texts by meaning: the first time, the browser downloads a 135 MB language model from huggingface.co and the model runtime from cdn.jsdelivr.net, and keeps both in its cache. No posts or results are sent to either. Otherwise Surfer makes no network requests at all.
 
-Exported reports are single HTML files with everything inside, including the graph library, so they open offline and contact no server.
+Exported reports are single HTML files with everything inside and no scripts, so they open offline and contact no server.
 
 ## Getting started
 
 1. Open the tool and drop a file on the first screen, or choose "Open the sample" to try an invented dataset.
-2. The second screen says what Surfer understood: how many posts and accounts, the date range, and which signals the file can support. A file without links cannot show shared links, and only X/Twitter exports contain retweets.
+2. The second screen says what Surfer understood: how many posts and accounts, the date range, and what the file can support. A file without links cannot show shared links, and only X/Twitter exports contain retweets.
 3. Choose "Open the explorer". The network appears, with a timeline of posts above it.
-4. Choose "Look for coordination". The results card lists the signals, strongest first, and the headline says how many accounts act together.
-5. Switch "Connect accounts by" to "Accounts that act together" to see only the flagged accounts and the evidence that links them. Click any dot to read its posts.
+4. Choose "Look for coordination". The headline says how many accounts act together and how many would by chance, and the card below lists the groups.
+5. Switch "Connect accounts by" to "Accounts that act together" to see only those accounts and what links them. Click any dot to see with whom it acts, how often, and its posts.
 
-## The signals
+## How it counts
 
-Surfer lists its signals in three groups, in order of how much weight they deserve.
+Surfer looks at three things two accounts can do within a short time of each other, one minute unless you change it. The approach follows the Coordination Network Toolkit and CooRTweet.
 
-### Acting together
+- **Posted at the same time.** Each separate occasion counts once. After one, both accounts must be a full time window past it before another counts, so two threads posted side by side are one occasion, not many.
+- **Posted the same links.** Each different link counts once per pair. Tracking codes in the link are ignored. Links inside a plain retweet are not counted here, because the retweet already is.
+- **Reposted the same posts.** Each different post counts once per pair. Two accounts that quote different posts by the same person have not reposted the same post. This needs an X/Twitter export.
 
-These are the strongest signals, because they come from behaviour rather than wording. They follow the method of the Coordination Network Toolkit and CooRTweet: two accounts count as acting together when they do the same thing within a short time window of each other.
+**Once is never enough.** A pair must do the same thing at least twice. Accounts that did so once are counted on the card and in the report, but are in no group.
 
-- **Synchronized posting.** Two accounts post within the time window of each other (five minutes by default) more than once.
-- **Shared rare links.** Several accounts post the same link within the time window of each other, and the link is rare in the dataset: by default, fewer than half of all accounts ever posted it.
-- **Reposting the same accounts.** Several accounts retweet or quote the same rarely amplified account within the time window. This needs an X/Twitter export.
+**The chance check.** On a busy day, people who have never heard of each other post within the same minute again and again. So Surfer moves every post by a random amount, up to an hour either way, and counts again, 20 times. That keeps how much each account posts, when it is awake and how a story builds over the day, and removes only the exact timing. For each of the three, the repeats needed is then the smallest number, two or more, at which chance accounts for at most 1 in 10 of the pairs. If no number gets there, Surfer says that nobody stands out from chance and lists no group. You never set a threshold yourself.
 
-The headline counts the accounts linked by any of these three signals and how many separate groups they form.
+**Groups** are accounts connected by such pairs. An account can be in a group without being paired with every other account in it.
 
-**When an account is flagged.** An account is flagged only if it acts together with others (posts in sync, shares the same rare links or reposts the same accounts within the time window), or shows at least two independent weaker signals; one weak signal alone, and rare hashtag combinations at any count, are listed in the account's details but do not flag it. The two text checks count as one signal. Rare hashtag combinations are context only because in ordinary data they fire on most accounts.
+### What is added about each group
 
-### Account behaviour
+Surfer also counts, inside each group, how many accounts were created within a day of each other, have similar usernames, wrote similar texts, or posted in bursts. These never put an account in a group. Ordinary accounts share them all the time, and anyone can have a language model reword each post.
 
-These describe single accounts or loose groups, and they are weaker on their own: posting bursts, unusually many posts, accounts created within a day of each other, and similar usernames. Rare combinations of hashtags are also listed, as context only. Account creation dates are usually only present in X/Twitter data.
+Similar wording means that two texts have at least 30% of their five-word sequences in common. If you tick "Also compare what the groups wrote, by meaning", Surfer also compares them with `Xenova/paraphrase-multilingual-MiniLM-L12-v2`, pinned to one revision, which covers about 50 languages.
 
-### Similar text (secondary)
+### There is no score
 
-Surfer compares captions in two ways: with a multilingual language model that judges whether two posts mean nearly the same thing, and with a word-sequence check for posts built from one template. Treat both as secondary. Anyone can have a language model reword every post for free, so a group can act together without writing alike, and people who quote the same news write alike without acting together.
-
-The model is `Xenova/paraphrase-multilingual-MiniLM-L12-v2`, pinned to one revision, which covers about 50 languages. It replaced the English-only `all-MiniLM-L6-v2` in November 2026. In a check on paraphrased and unrelated sentence pairs in English, Spanish, French, Arabic and Russian, the old model scored unrelated Arabic and Russian pairs above 0.6, which would have flagged unrelated posts; the new one scored every unrelated pair below 0.15 and every paraphrase between 0.57 and 0.98. Projects saved before the switch keep their results, but their stored text vectors are discarded and recomputed the next time you run the check.
-
-### Scores
-
-Each flagged account gets a score from 0 to 100. Acting-together signals weigh most (synchronized posting and shared rare links 30 points each, reposting 25), text similarity least (15). Several different signals on one account raise its score further. A score is a way to sort the list, not a probability.
+Earlier versions gave each account a score from 0 to 100 and flagged accounts on weak signals such as similar names combined with similar text. In tests on invented crowds with nobody coordinating, that version flagged between 16% and 78% of the accounts. Projects saved with it still open, with their posts and verdicts, but the old results are dropped and the check has to be run again.
 
 ## Settings
 
-The strictness slider sets every threshold at once: lenient finds more groups and more false alarms, strict finds fewer and clearer ones. "Posted together within" sets the time window shared by the timing, link and repost checks. "All detection settings" opens every individual threshold, grouped the same way as the results, with a description on each label.
+"Within how long of each other" sets the time window for all three. One minute suits most data. Around breaking news, or in very large files, 10 or 30 seconds tells more apart, because fewer unrelated accounts coincide. Longer windows catch groups that post minutes apart, but there chance explains more too.
 
-## Test the detectors
+## Test the check
 
-"Test the detectors" plants a made-up group of accounts in your data, runs the check and reports which signals caught them and how many of your real accounts were flagged alongside. Use it to see what a setting does before trusting it on a case. Planted posts are marked, can be removed with one click, and are never exported.
+"Test the check" plants a made-up group of accounts in your data, runs the check and reports how many of them were found, and how many other accounts. Planted posts are marked and can be removed with one click. Nothing can be exported while they are in the data.
 
 ## Saving and exporting
 
 - **Save the project** writes one compressed .json.gz file with the data, the results and your settings. Open it on the first screen to continue. Surfer also keeps a recovery copy in the browser while a long check runs, and offers to resume after a crash.
-- **Download the report** writes a single HTML file with the summary, the flagged accounts and why, and an interactive graph. It works offline.
-- **Download flagged accounts** writes a CSV with one row per flagged account, its score and its reasons.
+- **Download the report** writes a single HTML file of counts: what was compared, how often it happened and how often it would by chance, and for each group its accounts, a timeline of their posts, every time they posted together, the links and posts they shared, and the posts themselves with links to the originals. It says how each number was counted. It gives no score, no interpretation and no advice; the only judgements in it are the verdicts you wrote. Times are UTC. You can also download it when no group was found.
+- **Download the accounts** writes a CSV with one row per account in a group: its group, posts, first and last post, how many accounts it is linked to, its highest counts with any one other account, and your verdict.
 - **Download the network** writes the current network as JSON.
 
 ## File formats
@@ -73,21 +67,23 @@ The strictness slider sets every threshold at once: lenient finds more groups an
 
 ## Large datasets
 
-Reading, parsing and indexing a file run in a background worker, and so do the coordination check, community detection and network measures, so the page stays responsive and shows progress. Measured on a laptop with a generated 50,000-post X export (36 MB, 8,300 accounts): the file was read and indexed in about half a second with no main-thread pause over 50 ms, the network was built in about half a second, and the coordination check without text similarity took about 13 seconds with no pause over 150 ms. Text similarity is much slower, because every distinct caption goes through the model: about 25 seconds per 1,500 captions, so roughly a quarter of an hour for 50,000. Turn it off for a first pass on large files. Real Zeeschuimer exports carry much more data per post than the test file, so the same number of posts makes a larger file and takes longer to read. When very many weak links (similar text or hashtags) connect the flagged accounts, the network of accounts acting together keeps every acting-together link but only the first 300,000 weaker ones, so it can still be drawn.
+Reading, parsing and indexing a file run in a background worker, and so do the coordination check, community detection and network measures, so the page stays responsive and shows progress. In a test with an invented 50,000-post X export of about 8,700 accounts, reading took about a second, and the check about 2 seconds with a one-minute window and 6 seconds with a five-minute one. The page paused for up to 0.8 seconds while it stored a recovery copy. Comparing texts by meaning is slower, about 25 seconds per 1,500 texts, but it reads only the posts of the groups that were found. Very dense files with long windows can hold more pairs than a browser can keep; Surfer then asks for a shorter window or fewer dates.
 
 ## Limits
 
 - Surfer only sees what is in the file. A Zeeschuimer export is whatever the browser happened to load, not a sample of the platform.
 - The link and repost checks need links and reposts in the data. TikTok and Instagram exports rarely have reposts.
-- Time windows are fixed per run. A group that posts at a steady hourly offset will be missed by the default five-minute window.
-- On busy datasets, many unrelated accounts post within five minutes of each other more than once by chance. If the synchronized-posting count is large, shorten the window or raise the strictness, and look for groups that also share links or reposts.
-- The account-behaviour and text checks fire on many ordinary accounts. One of them alone does not flag an account, but two together can, so look at the acting-together signals first.
+- Posts with a date but no time of day are not compared. If times are recorded only to the minute, windows shorter than a minute mean "in the same minute".
+- A group that takes turns, for example posting at a steady ten-minute offset, is missed by a shorter window.
+- Small or loose groups can be missed. In invented crowds of 1,000 accounts over two weeks, with a one-minute window, a group of 8 that posted together 6 times was found in 40 of 40 runs, and a group of 5 that did so 3 times in 29 of 40. During an invented news surge the group of 8 was found in 25 of 40 runs, and in 34 of 40 with a 30-second window.
+- A few unrelated accounts can be listed. With nobody coordinating, 4 of 40 runs listed any account, and 7 of 40 during a surge, usually a single pair. When a real group is present, one to four unrelated accounts were listed beside it on average, as small groups of their own.
+- These tests used invented data. The check has not yet been measured on a real, documented campaign.
 
 ## For developers
 
-There is no build step: serve the folder with any static server and open `index.html`. `npm test` runs the Node tests for the pure modules (detectors, graph algorithms, codecs, table and timeline models, synthetic injection). `node tests/make-sample.mjs` regenerates the bundled sample; `node tests/make-sample.mjs 50000 /tmp/big.ndjson` writes a large file for load testing.
+There is no build step: serve the folder with any static server and open `index.html`. `node --test tests/surfer.test.mjs` runs the tests, including the check on the bundled sample.
 
-Main files in `assets/js/`: `app.js` wires the page; `import-worker.js` reads files; `cib-worker.js` runs the coordination check with the detectors in `cib-algorithms.js`; `graph-worker.js` runs community detection and network measures from `graph-algorithms.js`; `visualization.js` draws the network with cosmos.gl 2.5.0, vendored in `vendor/`; `report-generator.js` writes the HTML and CSV reports. `transformers.min.js` is a vendored copy of `@xenova/transformers` 2.17.2. The page uses the toolkit's shared stylesheet, `../shared/toolkit.css`.
+Main files in `assets/js/`: `app.js` wires the page; `import-worker.js` reads files; `co-action.js` holds the whole method, counting and chance check, and `cib-worker.js` runs it off the page; `evidence.js` turns a result into the numbers that the screen, report, CSV and case file show; `cib-algorithms.js` normalizes links and compares names and texts; `graph-worker.js` runs community detection and network measures from `graph-algorithms.js`; `visualization.js` draws the network with cosmos.gl 2.5.0, vendored in `vendor/`; `report-generator.js` writes the HTML and CSV reports. `transformers.min.js` is a vendored copy of `@xenova/transformers` 2.17.2. The page uses the toolkit's shared stylesheet, `../shared/toolkit.css`.
 
 ## With the rest of the kit
 
