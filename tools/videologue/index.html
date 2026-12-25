@@ -66,6 +66,23 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
 .seen figure{margin:0;width:92px;font-size:12px}
 .seen img{width:92px;height:92px;object-fit:contain;background:var(--surface-2);border:1px solid var(--line)}
 .dlg .fld{margin-top:12px}.dlg .fld input,.dlg .fld textarea,.dlg .fld select{width:100%}
+[hidden]{display:none!important}
+.picked .grp{display:inline-flex;gap:6px;align-items:center}
+.picked select{max-width:180px}
+.seen .im{display:block;border:0;padding:0;background:none;cursor:pointer}.seen .im:disabled{cursor:default;opacity:.6}
+.seen .im[aria-pressed=true] img{outline:2px solid var(--ink)}
+.again{border:1px solid var(--ink);border-radius:3px;background:var(--surface);padding:14px;margin-top:18px;display:grid;gap:8px}
+.again h2{margin:0;font-size:18px}.again p{margin:0;overflow-wrap:anywhere}
+.sub-h{margin:0;font-size:15px;font-weight:700}
+.strip{display:grid;grid-template-columns:minmax(80px,200px) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13px}
+.strip .f{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.strip .mono{font:12.5px var(--mono);color:var(--muted)}
+.lane{position:relative;height:26px;background:var(--surface-2);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.lane button{position:absolute;top:2px;bottom:2px;min-width:8px;padding:0;border:1px solid var(--surface);border-radius:2px;background:var(--pri);cursor:pointer}
+.lane button:hover,.lane button:focus-visible{background:var(--ink)}
+.met{margin:0;padding-left:18px;font-size:13.5px;overflow-wrap:anywhere}.met .mono{font:12.5px var(--mono)}
+#mark-view video{display:block;max-width:100%;max-height:58vh}
+#mark-draw{position:absolute;inset:0;cursor:crosshair;touch-action:none}
+.mctl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}.mctl input[type=range]{flex:1 1 100%}
 #sheet-prev{width:100%;height:auto;border:1px solid var(--line-2);display:block}
 @media (max-width:860px){.imp,.rev{grid-template-columns:minmax(0,1fr)}.exp{grid-template-columns:minmax(0,1fr);height:auto}#side{border-right:0;border-bottom:1px solid var(--line)}.dlg{grid-template-columns:minmax(0,1fr)}.bar{overflow-x:auto}.brand span,.hdr-ds{display:none}.picked{top:0}.grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}}
 </style>
@@ -80,6 +97,7 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
     <div class="hdr-ds"><span class="ds-name" id="hdr-count"></span></div>
     <div class="seg" id="views" role="group" aria-label="What to look at" hidden>
       <button type="button" data-view="things">Found things</button>
+      <button type="button" data-view="subjects">Subjects</button>
       <button type="button" data-view="collections">Collections</button>
     </div>
     <div class="sp"></div>
@@ -103,6 +121,12 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
           <input type="file" id="file" accept="video/*,.mkv,.mov,.m4v" multiple hidden>
           <input type="file" id="dir" webkitdirectory multiple hidden>
         </div>
+        <section class="again" id="again" aria-labelledby="again-h" hidden>
+          <h2 id="again-h">Search again</h2>
+          <p><b id="again-list"></b></p>
+          <p class="hint">Choose below what to look for this time. New finds are added. Your labels, marks, subjects and collections stay as they are. A thing that turns up again in the same place at the same moment is not listed a second time.</p>
+          <div class="side-acts"><button class="btn pri" type="button" id="again-go">Search with these choices</button><button class="btn" type="button" id="again-no">Cancel</button></div>
+        </section>
         <div class="prog" id="prog" hidden>
           <div class="track"><div class="fill" id="prog-fill"></div></div>
           <p id="prog-text"></p>
@@ -113,7 +137,7 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
         <form id="look" autocomplete="off">
           <fieldset class="look">
             <legend>What should it look for?</legend>
-            <p class="hint" style="margin-bottom:10px">Choose before you add videos. A shorter list gives you less to sort through afterwards.</p>
+            <p class="hint" style="margin-bottom:10px">Choose before you add videos. A shorter list gives you less to sort through afterwards, and you can search the same video for something else later. If you choose nothing, the videos are added without being searched, and you can add things from them by hand.</p>
             <div id="look-groups"></div>
             <label class="pick"><input type="checkbox" name="faces" checked><strong>Faces</strong><span class="hint">Finds where faces are. It does not recognise anyone, and it cannot tell you whether two faces belong to the same person.</span></label>
             <label class="pick"><input type="checkbox" name="described"><strong>Something you describe, such as buildings</strong><span class="hint" id="described-hint">Use this for anything that is not in the lists above. It downloads a further model the first time and makes the search slower for every description you add.</span></label>
@@ -163,7 +187,7 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
           <div class="side-sec">
             <label class="fld"><span>Video</span><select id="f-video"></select></label>
             <label class="fld"><span>Checked by a person</span><select id="f-status">
-              <option value="open" selected>Everything not marked as wrong</option><option value="unchecked">Not checked yet</option><option value="confirmed">Marked as right</option><option value="rejected">Marked as wrong</option><option value="all">Everything</option></select></label>
+              <option value="open" selected>Everything not marked as wrong</option><option value="unchecked">Not checked yet</option><option value="confirmed">Marked as right</option><option value="rejected">Marked as wrong</option><option value="hand">Added by hand</option><option value="all">Everything</option></select></label>
             <label class="fld"><span>Order</span><select id="f-sort"><option value="time">By video, then by time</option><option value="score">Highest score first</option><option value="often">Seen most often first</option></select></label>
           </div>
           <div class="side-sec">
@@ -177,6 +201,10 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
             <p class="hint">Deleting removes what this tool saved in this browser. Your own video files are not touched.</p>
           </details>
         </div>
+        <div data-for="subjects">
+          <div class="side-sec"><h3>Your subjects</h3><div id="slist" style="display:grid;gap:6px"></div>
+            <div class="side-acts"><button class="btn sm" type="button" id="s-new">Start a new subject</button></div></div>
+        </div>
         <div data-for="collections">
           <div class="side-sec"><h3>Your collections</h3><div id="clist" style="display:grid;gap:6px"></div>
             <div class="side-acts"><button class="btn sm" type="button" id="c-new">Start a new collection</button></div></div>
@@ -185,10 +213,12 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
       <main id="main">
         <div data-for="things" style="display:grid;gap:14px">
           <p class="headline" id="t-head" role="status" aria-live="polite"></p>
+          <div class="side-acts"><button class="btn" type="button" id="t-mark">Add something the tool missed</button></div>
           <div class="picked" id="picked" role="region" aria-label="Chosen items"></div>
           <div class="grid" id="t-grid"></div>
           <div class="tb-more" id="t-more" hidden><button class="btn" type="button">Show more</button></div>
         </div>
+        <div data-for="subjects" id="sview" style="display:grid;gap:14px"></div>
         <div data-for="collections" id="cview" style="display:grid;gap:14px"></div>
       </main>
     </div>
@@ -198,6 +228,38 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
 <dialog id="dlg" aria-labelledby="dlg-t">
   <div class="dlg-h"><h2 id="dlg-t"></h2><button class="btn sm" type="button" id="dlg-prev">Previous</button><button class="btn sm" type="button" id="dlg-next">Next</button><button class="btn sm" type="button" data-close>Close</button></div>
   <div class="dlg" id="dlg-b"></div>
+</dialog>
+
+<dialog id="mark" aria-labelledby="mark-h">
+  <div class="dlg-h"><h2 id="mark-h">Add something by hand</h2><button class="btn sm" type="button" data-close>Close</button></div>
+  <div class="dlg">
+    <div>
+      <div id="mark-play">
+        <div class="view" id="mark-view"><span class="bx" id="mark-box" hidden></span><div id="mark-draw"></div></div>
+        <div class="mctl">
+          <input type="range" id="mark-at" min="0" max="1" step="any" value="0" aria-label="Place in the video">
+          <button class="btn sm" type="button" id="mark-pp">Play</button>
+          <button class="btn sm" type="button" data-step="-1">1 s back</button><button class="btn sm" type="button" data-step="-0.04">Step back</button>
+          <button class="btn sm" type="button" data-step="0.04">Step forward</button><button class="btn sm" type="button" data-step="1">1 s forward</button>
+          <span class="tl-time" id="mark-t"></span>
+          <button class="lnk" type="button" data-m="whole">Mark the whole picture</button>
+        </div>
+      </div>
+      <div id="mark-need" hidden><p>The browser does not keep your files between visits. Choose <b id="mark-name"></b> again to add things from it. It will not be searched a second time.</p><button class="btn pri" type="button" data-m="file">Choose the file</button></div>
+    </div>
+    <form id="mark-f" autocomplete="off">
+      <label class="fld" style="margin-top:0"><span>Video</span><select name="video"></select></label>
+      <p class="hint" id="mark-how" style="margin-top:12px"></p>
+      <label class="fld"><span>What is it?</span><input type="text" name="label" list="mark-labels" maxlength="80"></label><datalist id="mark-labels"></datalist>
+      <div id="mark-span" hidden><p class="hint" id="mark-range" style="margin-top:12px"></p>
+        <p class="hint">To record how long it stays in view, move the video and set the start or the end.</p>
+        <div class="side-acts" style="margin-top:6px"><button class="btn sm" type="button" data-m="from">In view from here</button><button class="btn sm" type="button" data-m="to">In view until here</button></div></div>
+      <label class="fld"><span>Subject it shows</span><select name="sub"></select></label>
+      <label class="fld"><span>Collection</span><select name="coll"></select></label>
+      <div class="acts"><button class="btn pri" type="submit" id="mark-save" disabled>Add to the catalogue</button></div>
+      <p class="hint" id="mark-msg" role="status" style="margin-top:8px"></p>
+    </form>
+  </div>
 </dialog>
 
 <dialog id="sheet" aria-labelledby="sheet-t">
@@ -216,6 +278,7 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
     </form>
   </div>
 </dialog>
+<input type="file" id="conn" accept="video/*,.mkv,.mov,.m4v" hidden>
 <div id="dropov"><div>Drop to add these videos</div></div>
 
 <script type="module" src="app.js"></script>

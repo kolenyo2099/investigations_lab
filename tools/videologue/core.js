@@ -42,6 +42,79 @@ export function isCut(a, b, limit = 28) { let s = 0; for (let i = 0; i < a.lengt
 
 export const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
 
+// ---- Entries. A thing is one entry in the catalogue; `seen` lists its appearances. Each appearance
+// keeps its own pictures, box and look, so entries can be merged and split again without a loss.
+export const quality = (score, b) => (score ?? 1) * Math.sqrt(Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]));
+export const bestSeen = (thing) => thing.seen.reduce((a, s) => s.crop && (!a || s.q > a.q) ? s : a, null);
+// The entry shows its best appearance. It stays a lead if any part of it came from an unvalidated detector.
+export function refresh(thing) {
+  const { label, model, score, t, box, vec, crop, frame, hand, group } = bestSeen(thing);
+  return Object.assign(thing, { label, model, score, t, box, vec, crop, frame, group, hand: !!hand, lead: thing.seen.some(s => s.lead) });
+}
+// Entries saved before appearances kept their own pictures: only the best one can be given its pictures back.
+export function upgrade(thing) {
+  if (thing.seen.some(s => s.crop)) return thing;
+  const s = thing.seen.find(s => s.t0 <= thing.t && thing.t <= s.t1) || thing.seen[0], { group, label, model, score, t, box, vec, crop, frame, lead } = thing;
+  Object.assign(s, { group, label, model, score, t, box, vec, crop, frame, lead: !!lead, q: quality(score, box), path: [[t, ...box]] });
+  return thing;
+}
+export const overlap = (a, b) => a.t0 <= b.t1 && b.t0 <= a.t1;
+// Puts every appearance into the first entry. The marks survive only if they all agree.
+export function mergeThings([keep, ...rest]) {
+  const all = [keep, ...rest];
+  keep.status = all.every(t => t.status === keep.status) ? keep.status : 'unchecked';
+  keep.own = all.map(t => t.own).find(Boolean) || '';
+  keep.subjectId = all.map(t => t.subjectId).find(Boolean) || null;
+  keep.seen = all.flatMap(t => t.seen).sort((a, b) => a.t0 - b.t0);
+  return refresh(keep);
+}
+export const canSplit = (thing, i) => !!thing.seen[i]?.crop && thing.seen.some((s, j) => j !== i && s.crop);
+// Takes one appearance out and returns it as an entry of its own, which nobody has checked yet.
+export function splitOff(thing, i, id) {
+  const [s] = thing.seen.splice(i, 1);
+  refresh(thing);
+  return refresh({ id, videoId: thing.videoId, status: 'unchecked', own: '', subjectId: null, seen: [s] });
+}
+
+// Whether two appearances from separate searches of one video are the same detection: same kind, and in
+// the same place for at least half of the moments both searches looked at. A path is [[t, x0, y0, x1, y1]].
+export function samePath(a, b, tol) {
+  let met = 0, near = 0;
+  if (a.group !== b.group || !a.path?.length || !b.path?.length) return 0;
+  for (const p of a.path) {
+    let q = null, d = tol + 1e-6;
+    for (const o of b.path) if (Math.abs(o[0] - p[0]) <= d) { d = Math.abs(o[0] - p[0]); q = o; }
+    if (q) { met++; if (iou(p.slice(1), q.slice(1)) > 0.5) near++; }
+  }
+  return met && near * 2 >= met ? near : 0;
+}
+// Compares what a repeat search found with what the catalogue holds. An appearance already known only
+// lengthens the known one; the rest is returned as new entries. Nothing a person did is changed.
+export function reconcile(found, known, tol) {
+  const fresh = [], touched = new Set(), old = known.flatMap(t => t.seen.map(s => [t, s])); let again = 0;
+  for (const f of found) {
+    f.seen = f.seen.filter(s => {
+      let top = 0, hit = null;
+      for (const o of old) { const n = samePath(s, o[1], tol); if (n > top) { top = n; hit = o; } }
+      if (!hit) return true;
+      const [t, o] = hit, times = new Set(o.path.map(p => p[0]));
+      again++;
+      const more = s.path.filter(p => !times.has(p[0]));
+      if (more.length) { o.path = [...o.path, ...more].sort((a, b) => a[0] - b[0]); o.n += more.length; o.t0 = Math.min(o.t0, s.t0); o.t1 = Math.max(o.t1, s.t1); touched.add(t); }
+      return false;
+    });
+    if (f.seen.length) fresh.push(refresh(f));
+  }
+  return { fresh, touched: [...touched], again };
+}
+// The moments when two sets of entries are on screen in the same video at the same time.
+export function together(as, bs) {
+  const out = [];
+  for (const a of as) for (const b of bs) if (a.videoId === b.videoId) for (const x of a.seen) for (const y of b.seen)
+    if (overlap(x, y)) out.push({ videoId: a.videoId, t0: Math.max(x.t0, y.t0), t1: Math.min(x.t1, y.t1) });
+  return out.sort((x, y) => x.t0 - y.t0);
+}
+
 // YuNet's raw outputs to boxes, after OpenCV's face_detect.cpp. `x0`, `y0` and `scale` say which
 // part of the frame the 640 px input showed.
 export function decodeYunet(out, threshold, { x0 = 0, y0 = 0, scale = 1 } = {}) {

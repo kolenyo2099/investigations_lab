@@ -3,6 +3,10 @@
 A browser tool for investigators who need to know what appears in a set of videos. It goes through each video picture by picture, finds people, faces, vehicles, flags and other things, and makes a catalogue in which every entry shows the thing, the file it came from and the moment it appears. You can then:
 
 - **Check what was found.** Filter by video or kind, open an entry to see the whole frame and the video around it, mark a label as right or wrong, or give it your own label.
+- **Add what the tool missed.** Stop a video, draw a box, and say what it is. The entry works like any other, look-alikes and exports included, and is marked as added by hand. You can also add videos without searching them and catalogue them entirely by hand.
+- **Correct the grouping.** Merge entries that show the same thing in one video, or open an entry and take out an appearance that does not belong. Each appearance keeps its own frame and box, so a merge can be undone.
+- **Search again.** Look for something else in a video that is already in the catalogue. New finds are added and nothing you did is changed.
+- **Follow subjects.** Say that entries from any of your videos show the same person, vehicle, place or symbol. The subject's page shows where it appears in each video and which other subjects are on screen at the same time, and can list look-alikes that may belong to it.
 - **Find look-alikes.** Pick one entry and order the whole catalogue, across all videos, by how much it looks like it.
 - **Build collections.** Gather entries from any video, put them in order, and write notes on each one.
 - **Make contact sheets.** Export a collection as A4 pages (PNG, 300 dots per inch) or as a web page to print or save as PDF. Every picture carries its source file, its time and whether a person has checked it.
@@ -16,7 +20,9 @@ Videos are read in the browser and never uploaded. The catalogue is saved in the
 - **Nothing found does not mean nothing there.** The tool looks at one picture every half second unless you change that, so anything briefer can be missed.
 - **Scores are not probabilities.** They only rank guesses from the same model.
 - **One entry is not always one thing.** The tool follows a thing by its place in the picture and can switch from one person to another when they cross. It also groups later appearances that look alike. The opposite happens more often: one person listed several times. The grouping is set to prefer that mistake, because a duplicate is visible and a hidden second person is not.
-- **Faces are found, not recognised.** Nothing here identifies anyone.
+- **Faces are found, not recognised.** Nothing here identifies anyone. A subject is a person's own decision that several pictures show the same thing, and is only as good as that decision. "On screen at the same time" compares the times of the sightings and says nothing about whether people know each other.
+- **A search again can list something twice.** A find counts as already known only if it is the same kind of thing, in the same place, at the same moments. Otherwise it is listed, because a duplicate is visible and a hidden second person is not. Finer intervals find new, separate sightings of the same things.
+- **A mark can be lost in a merge.** If the merged entries were not all marked the same way, the result counts as not checked. If any of them was an unvalidated lead, so is the result.
 - **Times count from the start of the file.** They say nothing about when the events took place.
 
 ## Weapons and victims: unvalidated leads
@@ -59,12 +65,12 @@ Two things to know before changing a model:
 
 - `index.html` holds the markup and layout; colours, type and components come from `../shared/toolkit.css`.
 - `app.js` reads the videos, runs the models, stores the catalogue and draws the views and exports.
-- `core.js` holds the parts that need no page: following boxes, noticing cuts, reading YuNet's output, times, the table and the ZIP file.
-- `tests/core.test.mjs` checks `core.js`: `node --test videologue/tests/core.test.mjs`.
+- `core.js` holds the parts that need no page: following boxes, noticing cuts, merging and splitting entries, comparing a repeat search with the catalogue, reading YuNet's output, times, the table and the ZIP file.
+- `tests/core.test.mjs` checks `core.js`: `node --test tools/videologue/tests/core.test.mjs` from the repository root.
 
 ## Running it
 
-Serve the repository root with any static server and open `/videologue/`:
+Serve the repository root with any static server and open `/tools/videologue/`:
 
 ```
 python3 -m http.server 8000
@@ -78,5 +84,8 @@ It needs a recent Chrome, Edge, Firefox or Safari and has been tested in Chromiu
 - The SHA-256 of a video is recorded only for files up to 512 MB, because the browser has to hold the whole file to compute it.
 - Reading runs on the page's main thread, so the page can feel slow while it works, especially without WebGPU.
 - A ZIP holds at most 4 GB.
+- Every appearance keeps its own frame, so long videos with many repeats take more browser storage than before.
+- Catalogues from before December 2026 open as they are, but only the best appearance of each entry has a frame. The others cannot be opened or taken out, and a search again may list them a second time.
+- Collection files are now version 2. This version also opens version 1 files, but older copies of the tool cannot open the new ones.
 - `*.onnx` and `*.tflite` are in the repository's `.gitignore`. `models/yunet/onnx/model.onnx` and `exported_model 2/war-c2yrn_detector.tflite` are needed, so add them with `git add -f`.
 - These older files are kept but not used: `weapon_detector.tflite`, `exported_model copy/`, `models/yolo26/`, `models/rf-detr-seg/`, and the `float_ckpt` and `metadata.json` files in `exported_model 2/`.
