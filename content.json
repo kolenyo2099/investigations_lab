@@ -481,10 +481,10 @@
       "stage": "analyze",
       "kind": "browser",
       "name": "B-RAG",
-      "summary": "Build a database from your documents and ask questions of it with a local model.",
+      "summary": "Search your own documents: find the passages that answer a question, or every mention of a name. A local model can write an answer that points to its passages.",
       "launch": "b-rag/",
       "image": "images/tools/brag.jpg",
-      "needs": "Downloads about 1.9 GB of models the first time, and works best on a laptop or desktop with a recent browser."
+      "needs": "Downloads about 165 MB the first time. Written answers need another 1.8 GB and work best on a laptop or desktop with a recent browser."
     },
     {
       "id": "transcriber",

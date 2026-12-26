@@ -29,8 +29,8 @@
   <section class="screen wrap" id="scr-import">
     <div class="imp">
       <div>
-        <h1>Ask questions of your own documents</h1>
-        <p class="lede">Add documents, ask a question, and get an answer that points to the passages it came from. Your files stay in this browser.</p>
+        <h1>Search and question your own documents</h1>
+        <p class="lede">Add documents, then find the passages that answer a question, or every place where a name appears. Your files stay in this browser.</p>
         <div class="drop" id="drop">
           <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M8 4h12l6 6v20H8z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M20 4v6h6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M17 26V15m-4.5 4.5L17 15l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
           <strong>Drop documents here</strong>
@@ -41,7 +41,7 @@
         </div>
         <p id="imp-msg" class="imp-msg" role="status" hidden></p>
         <div class="progress" id="imp-prog" hidden><div></div></div>
-        <details class="fmt-d"><summary>What gets downloaded, and what is kept</summary><p>The first time, the page fetches its code from jsDelivr and its search model from Hugging Face (about 118 MB). Your first question fetches the answer model, about 1.8 GB. The browser keeps both. Neither server receives your documents. The text is split into short passages and stored in this browser until you delete it.</p></details>
+        <details class="fmt-d"><summary>What gets downloaded, and what is kept</summary><p>The first time, the page fetches its code from jsDelivr and its search model from Hugging Face (about 165 MB). Only if you ask for a written answer does it also fetch the answer model, about 1.8 GB. The browser keeps both. Neither server receives your documents. The text is split into short passages and stored in this browser until you delete it.</p></details>
       </div>
       <aside class="imp-side">
         <div id="saved" hidden>
@@ -66,7 +66,7 @@
         <p class="eyebrow">Check what was read</p>
         <h2 id="rev-h"></h2>
         <ul class="checks" id="rev-checks"></ul>
-        <p class="note">Your passages and their embeddings stay in this browser's IndexedDB storage until you delete them. They are not encrypted, so anyone using this browser profile can read them.</p>
+        <p class="note">The text of your documents stays in this browser until you delete it. It is not encrypted, so anyone using this browser profile can read them.</p>
         <details class="mapping">
           <summary>Documents and passages</summary>
           <div id="doc-list" class="doc-list"></div>
@@ -76,15 +76,7 @@
           <div class="set-grid">
             <label class="fld"><span>Passage length, in characters</span><input id="chunkSize" type="number" min="200" max="4000" step="50" value="1000"></label>
             <label class="fld"><span>Overlap between passages</span><input id="chunkOverlap" type="number" min="0" max="2000" step="25" value="150"></label>
-            <label class="fld"><span>Embedding model</span>
-              <select id="embedModel">
-                <option value="Xenova/multilingual-e5-small">multilingual-e5-small, about 100 languages, 118 MB (default)</option>
-                <option value="Xenova/e5-small-v2">e5-small-v2, English only, 34 MB</option>
-                <option value="Xenova/all-MiniLM-L6-v2">all-MiniLM-L6-v2, English only, 23 MB, fastest</option>
-              </select>
-            </label>
           </div>
-          <p class="hint" id="embed-hint">Every document in one library must use the same embedding model, so changing it means deleting the library first.</p>
           <p style="margin-top:10px"><button type="button" class="btn sm" id="rebuild">Index this session's files again with these settings</button></p>
         </details>
         <p style="margin-top:22px;display:flex;gap:14px;flex-wrap:wrap">
@@ -93,8 +85,7 @@
         </p>
       </div>
       <aside class="rev-side">
-        <button type="button" class="btn pri lg" id="to-ask">Ask questions</button>
-        <p class="hint">Your first question downloads the answer model, Granite 4.0 1B, from Hugging Face: about 1.8 GB once, which the browser then keeps.</p>
+        <button type="button" class="btn pri lg" id="to-ask">Search them</button>
       </aside>
     </div>
   </section>
@@ -107,9 +98,10 @@
           <h3 class="fsec-h">Library</h3>
           <p class="hint" id="lib-sum"></p>
           <button type="button" class="lnk" id="lib-check">Check documents</button>
+          <details id="scope" class="scope" hidden><summary id="scope-n"></summary><button type="button" class="lnk" id="scope-all"></button><div id="scope-list"></div></details>
         </div>
         <div class="fsec">
-          <h3 class="fsec-h">Answer model</h3>
+          <h3 class="fsec-h">Model for written answers</h3>
           <div class="modes" id="engines">
             <label class="mode on"><input type="radio" name="engine" value="granite" checked><strong>Granite 4.0 1B</strong>
               <span>Runs in this page and covers twelve languages. 1.8 GB, fetched once from Hugging Face. Apache 2.0 licence.</span></label>
@@ -120,9 +112,9 @@
         <details class="fsec">
           <summary class="fsec-h">More options</summary>
           <div class="set-col">
-            <label class="fld"><span>Passages given to the model</span><input id="topK" type="number" min="1" max="20" step="1" value="5"></label>
+            <label class="fld"><span>Passages to find</span><input id="topK" type="number" min="1" max="20" step="1" value="5"></label>
             <label class="fld"><span>Minimum relevance score</span><input id="minScore" type="number" min="0" max="1" step="0.01"></label>
-            <p class="hint">Below this score no passage counts as relevant and the model is not asked. The default depends on the embedding model.</p>
+            <p class="hint">From 0 to 1. A passage below this score is left out, unless it has most of the rare words of the question. Lower it if you miss passages, for example when you ask in another language than the documents.</p>
             <label class="fld"><span>Granite runs on</span>
               <select id="device"><option value="auto">WebGPU if available (default)</option><option value="wasm">WASM on the processor, slower</option></select>
             </label>
@@ -130,28 +122,45 @@
         </details>
       </aside>
       <main class="main" id="main">
+        <div class="seg" id="mode" role="group" aria-label="Way to search"><button type="button" data-m="ask" class="on" aria-pressed="true">Ask a question</button><button type="button" data-m="find" aria-pressed="false">Find every mention</button></div>
+        <div id="find" hidden>
+          <div class="card">
+            <form id="find-form" class="ask">
+              <label for="words">Word, name or number</label>
+              <input id="words" type="text" autocomplete="off" dir="auto" placeholder="For example: Saint Amara, St Amara">
+              <p class="hint">Separate different spellings with commas. Capitals, accents and hyphens make no difference.</p>
+              <div class="ask-b"><button type="submit" class="btn pri">Find</button><label class="chk"><input type="checkbox" id="whole" checked> Whole words only</label></div>
+              <p class="hint">Switch off whole words for languages that attach words to each other, such as Arabic. Repeated page headers and footers, and scanned pages, are not searched.</p>
+            </form>
+            <div id="find-out" class="find-out" role="status"></div>
+          </div>
+        </div>
+        <div id="ask-pane">
         <div class="card">
-          <div class="card-h"><h3>Your question</h3></div>
           <form id="ask-form" class="ask">
-            <label class="sr" for="question">Question</label>
-            <textarea id="question" rows="3" placeholder="For example: when did the water reach the clinic?"></textarea>
+            <label for="question">Your question</label>
+            <textarea id="question" rows="3" dir="auto" placeholder="For example: when did the water reach the clinic?"></textarea>
             <div class="ask-b">
-              <button type="submit" class="btn pri" id="askBtn">Ask</button>
-              <button type="button" class="btn" id="stopBtn" disabled>Stop</button>
-              <span class="hint" id="status" role="status" aria-live="polite"></span>
+              <button type="submit" class="btn pri" id="findBtn">Find passages</button>
+              <button type="button" class="btn" id="askBtn">Find and write an answer</button>
+              <button type="button" class="btn" id="stopBtn" hidden>Stop</button>
             </div>
+            <p class="hint" id="status" role="status" aria-live="polite"></p>
             <div class="progress" id="ask-prog" hidden><div></div></div>
-            <p class="warnline">Small models can be wrong even when they cite a source; open each cited passage before relying on it.</p>
+            <p class="hint">A written answer needs the answer model: 1.8 GB, downloaded once. It sees only the passages found, so it cannot count or list everything.</p>
           </form>
         </div>
         <div class="card" id="answer-card" hidden>
-          <div class="card-h"><h3>Answer</h3><span><button type="button" class="btn sm" id="copyBtn">Copy</button> <button type="button" class="btn sm" id="logBtn">Download every question asked</button></span></div>
+          <div class="card-h"><h3>Answer</h3><button type="button" class="btn sm" id="copyBtn">Copy</button></div>
           <div class="answer" id="answer" aria-live="polite"></div>
+          <div class="check" id="check" hidden></div>
           <p class="answered" id="answered"></p>
         </div>
         <div class="card" id="sources-card" hidden>
-          <div class="card-h"><div><h3>Passages found</h3><p class="sub" id="sources-sub"></p></div></div>
+          <div class="card-h"><div><h3 id="sources-h">Passages found</h3><p class="sub" id="sources-sub"></p></div></div>
           <ol class="sources" id="sources"></ol>
+        </div>
+        <button type="button" class="lnk" id="logBtn" hidden>Download every search of this visit</button>
         </div>
       </main>
     </div>

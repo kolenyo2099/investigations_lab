@@ -1,7 +1,7 @@
 // Text preparation and keyword scoring for B-RAG. Pure functions with no DOM or
-// network access, so tests/prep.test.mjs can run them in Node.
+// network access, so tests/core.test.mjs can run them in Node.
 //
-// A document becomes a list of blocks, {text, page, heading}, then passages that
+// A document becomes a list of blocks, {text, page, heading, columns}, then passages that
 // follow sentence and section boundaries. Questions are matched two ways: by
 // embedding similarity (in app.js) and by BM25 keyword scoring (here), because
 // small embedding models are weak at exact names, numbers and dates.
@@ -26,6 +26,8 @@ function joinLines(a, b) {
 }
 
 const LIST = /^([-*•▪◦·–]|\d{1,3}[.)]|\(?[a-z]\))\s/i;
+// A table row written by app.js: ROW, the names of the columns if known, ROW, the cells.
+export const ROW = '\u241e';
 const PAGE_NO = /^(page|p\.|pág\.?|seite|página)?\s*\d{1,4}(\s*(of|\/|de|von|sur)\s*\d{1,4})?$/i;
 
 // Plain text, Markdown, or HTML and DOCX already turned into text. Blank lines
@@ -36,6 +38,21 @@ export function textBlocks(text, { guess = true } = {}) {
   const blocks = [];
   for (const para of normalize(text).split(/\n{2,}/)) {
     const lines = para.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (para.startsWith(ROW)) {
+      const [, columns, text] = para.replace(/\n/g, ' ').split(ROW);
+      if (text?.trim()) blocks.push({ text: text.trim(), page, heading: false, columns: columns.trim() || null });
+      continue;
+    }
+    // A Markdown table: rows of | cells |, with a line of dashes under the names of the columns.
+    const rule = lines.findIndex((l) => /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?$/.test(l));
+    if (rule > 0 && lines[rule - 1].includes('|')) {
+      const cells = (l) => l.replace(/^\||\|$/g, '').split('|').map((c) => c.trim()).join(' | ');
+      const columns = cells(lines[rule - 1]);
+      if (rule > 1) blocks.push({ text: lines.slice(0, rule - 1).reduce(joinLines), page, heading: false });
+      blocks.push({ text: columns, page, heading: false });
+      for (const l of lines.slice(rule + 1)) blocks.push({ text: cells(l), page, heading: false, columns: l.includes('|') ? columns : null });
+      continue;
+    }
     let cur = '';
     const flush = () => { if (cur) blocks.push({ text: cur, page, heading: false }); cur = ''; };
     lines.forEach((line, i) => {
@@ -123,7 +140,7 @@ export function pdfBlocks(pages) {
 }
 
 // Split long text at sentence boundaries, and very long sentences at spaces.
-function sentences(text, max) {
+export function sentences(text, max = 1e4) {
   const out = [];
   for (const { segment } of SENT.segment(text)) {
     let s = segment.trim();
@@ -140,58 +157,65 @@ function sentences(text, max) {
 
 // Pack blocks into passages of about `size` characters that end on sentence
 // boundaries, start a new passage at each heading, and repeat up to `overlap`
-// characters of trailing sentences at the start of the next passage.
+// characters of trailing sentences at the start of the next passage. `rep` is the
+// number of characters repeated that way, `opens` marks the first passage under a
+// heading, and `columns` holds the column names of the tables in the passage.
 export function chunkBlocks(blocks, { size = 1000, overlap = 150 } = {}) {
   size = Math.max(200, size);
   overlap = Math.max(0, Math.min(overlap, Math.floor(size / 2)));
   const out = [];
-  let units = [], len = 0, section = null;
+  let units = [], len = 0, rep = 0, section = null, opens = false, bare = false;
   const lenOf = (us) => us.reduce((s, u) => s + u.text.length + 1, 0);
   const emit = (keepOverlap) => {
     if (!units.length) return;
-    out.push({ text: units.map((u) => u.text).join(' ').replace(/ \n\n /g, '\n\n'), page: units[0].page, pageEnd: units[units.length - 1].page, section });
+    out.push({ text: units.map((u) => u.text).join(' ').replace(/ \n\n /g, '\n\n'), page: units[0].page, pageEnd: units[units.length - 1].page, section, rep, opens, columns: [...new Set(units.map((u) => u.columns).filter(Boolean))].join(' ; ') || null });
+    opens = false;
     const carry = [];
     for (let i = units.length - 1, l = 0; keepOverlap && i > 0; i--) {
       if (units[i].text === '\n\n') continue;
       if (l + units[i].text.length > overlap) break;
       l += units[i].text.length; carry.unshift(units[i]);
     }
-    units = carry; len = lenOf(carry);
+    units = carry; len = lenOf(carry); rep = carry.map((u) => u.text).join(' ').length;
   };
 
   for (const b of blocks) {
     if (b.heading) {
       emit(false);
-      section = b.text;
+      // A title directly followed by a heading: keep both, so that no text is lost.
+      section = bare ? `${section} / ${b.text}` : b.text;
+      opens = bare = true;
       continue;
     }
+    bare = false;
     if (units.length && units[units.length - 1].text !== '\n\n') units.push({ text: '\n\n', page: b.page });
     for (const s of sentences(b.text, size)) {
       if (len + s.length > size && units.some((u) => u.text !== '\n\n')) {
         while (units.length && units[units.length - 1].text === '\n\n') units.pop();
         emit(true);
       }
-      units.push({ text: s, page: b.page });
+      units.push({ text: s, page: b.page, columns: b.columns });
       len += s.length + 1;
     }
   }
   emit(false);
+  if (bare) out.push({ text: section, page: blocks.at(-1).page, pageEnd: blocks.at(-1).page, section: null, rep: 0, opens: false, columns: null });
 
   // Fold a short last passage of a section into the one before it.
   for (let i = out.length - 1; i > 0; i--) {
     const a = out[i - 1], b = out[i];
-    if (b.text.length < size * 0.25 && a.section === b.section && a.text.length + b.text.length <= size * 1.3) {
-      a.text = `${a.text} ${b.text}`; a.pageEnd = b.pageEnd; out.splice(i, 1);
+    if (b.text.length < size * 0.25 && a.section === b.section && !b.opens && a.text.length + b.text.length <= size * 1.3) {
+      a.text = `${a.text} ${b.text.slice(b.rep).trim()}`; a.pageEnd = b.pageEnd; a.columns ||= b.columns; out.splice(i, 1);
     }
   }
   return out.filter((c) => c.text.trim());
 }
 
-// The text that gets embedded: the passage with its document and section names
+// The text that gets embedded: the passage with its document, section and column names
 // in front, so a passage that never repeats its subject can still be found.
 export function contextual(chunk, docName) {
   const title = docName.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_-]+/g, ' ');
-  return `${title}${chunk.section ? ` | ${chunk.section}` : ''}\n${chunk.text}`;
+  return `${title}${chunk.section ? ` | ${chunk.section}` : ''}${chunk.columns ? ` | ${chunk.columns}` : ''}\n${chunk.text}`;
 }
 
 // ---------- keyword scoring ----------
@@ -258,4 +282,61 @@ export function fuse(items, { minScore, k = 5, cover = 0.6 }) {
     it.relevant = it.score >= minScore || it.cover >= cover;
   }
   return [...items].sort((a, b) => b.fused - a.fused);
+}
+
+// Sentences just before and after a passage in the same section, up to `max` characters each side,
+// without what the passage already repeats.
+export function around(p, prev, next, max = 300) {
+  const take = (list) => { const out = []; let n = 0; for (const s of list) { if ((n += s.length) > max) break; out.push(s); } return out; };
+  const near = (c) => (c && c.docId === p.docId && c.section === p.section ? sentences(c.text).filter((s) => !p.text.includes(s)) : []);
+  return { before: take(near(prev).reverse()).reverse().join(' '), after: take(near(next)).join(' ') };
+}
+
+// ---------- every mention ----------
+
+// Lower case, without accents, with every run of spaces and punctuation as one space.
+// `at` gives the place in the original of each character.
+export function fold(s) {
+  let out = '', i = 0; const at = [];
+  for (const ch of s) {
+    const t = ch.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase();
+    if (/[\p{L}\p{N}]/u.test(t)) for (const c of t) { if (/[\p{L}\p{N}]/u.test(c)) { out += c; for (let k = 0; k < c.length; k++) at.push(i); } }
+    else if (!/^[\p{M}\u0640\u00ad\u200b-\u200f]$/u.test(ch) && !out.endsWith(' ')) { out += ' '; at.push(i); }
+    i += ch.length;
+  }
+  return { text: out, at };
+}
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+
+// Places where one of the terms stands in `text`, from `from` on: [{start, end, term}].
+// Where two terms overlap, the longer one counts.
+export function mentions(text, terms, { whole = true, from = 0 } = {}) {
+  const f = fold(text), hits = [];
+  for (const term of terms) {
+    const t = fold(term).text.trim(); if (!t) continue;
+    for (let i = f.text.indexOf(t); i >= 0; i = f.text.indexOf(t, i + 1)) {
+      const j = i + t.length, edge = (c) => c === undefined || c === ' ';
+      if (whole && !UNSPACED.test(t) && !(edge(f.text[i - 1]) && edge(f.text[j]))) continue;
+      if (f.at[i] < from) continue;
+      const last = f.at[j - 1]; let end = last + String.fromCodePoint(text.codePointAt(last)).length;
+      while (/^\p{M}/u.test(text.slice(end))) end++;
+      hits.push({ start: f.at[i], end, term });
+    }
+  }
+  hits.sort((a, b) => a.start - b.start || b.end - a.end);
+  const out = []; for (const h of hits) if (!out.length || h.start >= out.at(-1).end) out.push(h);
+  return out;
+}
+
+// Mentions in a whole library. `chunks` are in reading order; repeated sentences count once, headings count too.
+export function allMentions(chunks, terms, opt) {
+  const out = [];
+  chunks.forEach((c, i) => {
+    const prev = chunks[i - 1]?.docId === c.docId ? chunks[i - 1] : null;
+    if (c.section && (c.opens ?? prev?.section !== c.section)) for (const m of mentions(c.section, terms, opt)) out.push({ ...m, c, text: c.section, heading: true });
+    let from = c.rep ?? 0;
+    if (c.rep === undefined && prev) for (let n = Math.min(prev.text.length, c.text.length); n >= 20; n--) if (prev.text.endsWith(c.text.slice(0, n))) { from = n; break; }
+    for (const m of mentions(c.text, terms, { ...opt, from })) out.push({ ...m, c, text: c.text });
+  });
+  return out;
 }

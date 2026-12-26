@@ -91,10 +91,10 @@ const TOOLS = [
     },
     {
         id: 'brag', name: 'B-RAG', stage: 'analyze', takes: ['text'], url: './b-rag/',
-        summary: 'Ask questions of your own documents and get answers that cite the passages they came from. Open each cited passage before relying on it.',
+        summary: 'Search your own documents: find the passages that answer a question, or every mention of a name. A written answer is optional; open each passage it cites before relying on it.',
         files: 'Your documents stay on your computer.', custody: true,
         contacts: 'Hugging Face, once, for the models; jsDelivr for the code libraries.',
-        download: '1.9 GB'
+        download: '165 MB; written answers 1.8 GB more'
     },
     {
         id: 'transcriber', name: 'HRC Transcribe', stage: 'analyze', takes: ['audio', 'video'], url: './transcribe/',

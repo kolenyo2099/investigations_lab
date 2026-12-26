@@ -2,7 +2,8 @@
 // Parsing: pdf.js and mammoth. Embeddings and the answer model: transformers.js.
 // Storage: IndexedDB in this browser. Nothing the user adds is uploaded.
 
-import { textBlocks, pdfBlocks, chunkBlocks, contextual, buildLex, lexScores, fuse } from './prep.js';
+import { textBlocks, pdfBlocks, chunkBlocks, contextual, buildLex, lexScores, fuse, around, allMentions, mentions, sentences, tokenize, fold, ROW } from './prep.js';
+import { checkAnswer, idsIn, CITE } from './check.js';
 
 const TJS_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 const PDFJS_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38';
@@ -10,13 +11,9 @@ const PDFJS_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38';
 const MAMMOTH_URL = 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js';
 
 // Revisions are pinned so the same files are downloaded every time.
-// minScore: cosine similarity below which no passage counts as relevant (calibrated per model).
-const EMBEDDERS = {
-  'Xenova/multilingual-e5-small': { rev: '761b726dd34fb83930e26aab4e9ac3899aa1fa78', e5: true, minScore: 0.8, label: 'multilingual-e5-small', multi: true },
-  'Xenova/e5-small-v2': { rev: '02af79985278377e65c724a76275707cb0333c70', e5: true, minScore: 0.78, label: 'e5-small-v2', multi: false },
-  'Xenova/all-MiniLM-L6-v2': { rev: '751bff37182d3f1213fa05d7196b954e230abad9', e5: false, minScore: 0.3, label: 'all-MiniLM-L6-v2', multi: false },
-};
-const DEFAULT_EMBEDDER = 'Xenova/multilingual-e5-small';
+// minScore: similarity below which no passage counts as relevant, measured by tests/quality.mjs.
+// This repository's default file, chosen by dtype fp32, has its large word table stored in 8 bits.
+const EMBED = { id: 'hotchpotch/bekko-embedding-v1-a8m', rev: 'c721113d59a1d91b447450324f51c4b3332c924a', dtype: 'fp32', minScore: 0.42, label: 'Bekko a8m' };
 const GRANITE = { id: 'onnx-community/granite-4.0-1b-ONNX-web', rev: 'd65b1a480bfab70bc828208d7903cf9de4bdfaa1', name: 'Granite 4.0 1B' };
 // Chrome's Prompt API asks pages to declare languages; it supports en, es, ja, de, fr.
 const LM_OPTS = { expectedInputs: [{ type: 'text', languages: ['en'] }], expectedOutputs: [{ type: 'text', languages: ['en'] }] };
@@ -76,13 +73,13 @@ const S = {
   chunks: null,        // cached rows of the chunks store, loaded on first search
   sessionFiles: [],    // File objects added in this session, for re-indexing
   sessionIds: new Set(),
+  skip: new Set(),     // documents the person left out of the search
   lastRun: [],         // per-file results of the most recent indexing run
-  embedder: null, embedderId: null,
   gen: null, genInfo: null,
   stop: null, busy: false,
 };
 const usable = () => S.docs.filter((d) => d.embedModel);
-const libModel = () => usable()[0]?.embedModel || null;
+const inScope = () => usable().filter((d) => !S.skip.has(d.docId));
 
 async function refresh() {
   S.docs = (await dbGetAll('docs')).sort((a, b) => (a.docNum || 0) - (b.docNum || 0));
@@ -92,21 +89,18 @@ async function refresh() {
   const u = usable(), nChunks = u.reduce((s, d) => s + d.numChunks, 0);
   $('#saved').hidden = !has;
   $('#saved-n').textContent = `${pl(S.docs.length, 'document', 'documents')} and ${pl(nChunks, 'passage', 'passages')}`;
-  const m = libModel();
-  $('#lib-sum').textContent = u.length
-    ? `${pl(u.length, 'document', 'documents')} and ${pl(nChunks, 'passage', 'passages')}, embedded with ${EMBEDDERS[m]?.label || m}.`
-    : 'No searchable documents yet.';
-  const canChange = S.docs.every((d) => S.sessionIds.has(d.docId));
-  if (m && !canChange) els.embedModel.value = m;
-  els.embedModel.disabled = !canChange;
-  $('#embed-hint').textContent = canChange
-    ? 'Every document in one library must use the same embedding model. The multilingual model is the default because the English-only ones retrieve poorly in other languages.'
-    : `This library was embedded with ${EMBEDDERS[m]?.label || m}. To use another model, delete all local data and add the files again.`;
-  if (!els.minScore.value || els.minScore.dataset.auto) {
-    els.minScore.value = (EMBEDDERS[m || els.embedModel.value]?.minScore ?? 0.8).toFixed(2);
-    els.minScore.dataset.auto = '1';
-  }
+  $('#lib-sum').textContent = u.length ? `${pl(u.length, 'document', 'documents')}, ${pl(nChunks, 'passage', 'passages')}` : 'No searchable documents yet.';
+  renderScope();
   renderReview();
+}
+
+// Which documents to search.
+function renderScope() {
+  const u = usable(), n = inScope().length;
+  $('#scope').hidden = u.length < 2;
+  $('#scope-n').textContent = n === u.length ? 'Searching all documents' : `Searching ${fN(n)} of ${pl(u.length, 'document', 'documents')}`;
+  $('#scope-all').textContent = n ? 'Leave all out' : 'Search all';
+  $('#scope-list').replaceChildren(...u.map((d) => el('label', null, el('input', { type: 'checkbox', checked: !S.skip.has(d.docId), onchange: (e) => { S.skip[e.target.checked ? 'delete' : 'add'](d.docId); const b = $('#scope-list'), y = b.scrollTop, i = [...b.querySelectorAll('input')].indexOf(e.target); renderScope(); b.scrollTop = y; b.querySelectorAll('input')[i]?.focus(); } }), el('span', { textContent: d.docName }))));
 }
 
 // ---------- screens ----------
@@ -114,7 +108,7 @@ function show(id) {
   for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id;
   for (const b of document.querySelectorAll('#nav [data-go]')) b.classList.toggle('on', b.dataset.go === id);
   document.body.dataset.screen = id;
-  if (id === 'scr-ask') $('#question').focus();
+  if (id === 'scr-ask') $($('#find').hidden ? '#question' : '#words').focus();
 }
 
 // ---------- parsing ----------
@@ -134,7 +128,12 @@ function htmlToText(html) {
     const b = n.children.length === 1 && n.firstElementChild.matches('strong,b') ? n.firstElementChild : null;
     if (b && flat(b) === flat(n) && flat(n).length <= 100 && !/[.:;,]$/.test(flat(n))) n.replaceWith(`\n\n### ${flat(n)}\n\n`);
   });
-  body.querySelectorAll('tr').forEach((n) => n.replaceWith(`\n\n${[...n.children].map(flat).join(' | ')}\n\n`));
+  body.querySelectorAll('table').forEach((t) => {
+    const cells = (n) => [...n.children].map(flat), rows = [...t.rows].filter((n) => n.closest('table') === t), first = rows[0] ? cells(rows[0]) : [];
+    // Word does not say which row names the columns; a full first row without numbers is taken as one.
+    const named = first.length > 1 && (rows[0].querySelector('th') || (rows.length > 2 && first.every((c) => c && c.length <= 60 && !/\d/.test(c))));
+    rows.forEach((n, i) => { const c = cells(n); if (c.some(Boolean)) n.replaceWith(`\n\n${named && i ? `${ROW}${first.join(' | ')}${ROW}` : ''}${c.join(' | ')}\n\n`); });
+  });
   body.querySelectorAll(BLOCK).forEach((n) => { n.before('\n\n'); n.append('\n\n'); });
   return body.textContent;
 }
@@ -179,36 +178,46 @@ async function fileHash(file) {
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-// The embedding models read at most 512 tokens and silently drop the rest, which
-// a passage in a script with many tokens per character can exceed. Split those.
-function fitTokens(part, docName, max = 500) {
-  let n = 0;
-  try { n = S.embedder.tokenizer.encode(contextual(part, docName)).length; } catch { return [part]; }
-  if (n <= max || part.text.length <= 200) return [part];
-  return chunkBlocks([{ text: part.text, page: part.page, heading: false }], { size: Math.floor(part.text.length * (max - 40) / n), overlap: 0 })
-    .flatMap((p) => fitTokens({ ...p, page: part.page, pageEnd: part.pageEnd, section: part.section }, docName, max));
-}
-
 // ---------- embeddings ----------
-async function ensureEmbedder(model) {
-  if (S.embedder && S.embedderId === model) return;
-  setStatus(`Loading the embedding model ${EMBEDDERS[model].label}.`);
-  const { pipeline } = await tjs();
-  // ponytail: embeddings run on WASM on the main thread; move to a worker if large libraries freeze the page.
-  S.embedder = await pipeline('feature-extraction', model, { revision: EMBEDDERS[model].rev, device: 'wasm', dtype: 'q8' });
-  S.embedderId = model;
+let worker = null, jobs = new Map(), jobN = 0;
+function embed(texts) {
+  if (!worker) {
+    worker = new Worker('./embed-worker.js', { type: 'module' });
+    const fail = (why) => { worker = null; for (const j of jobs.values()) j.no(new Error(why)); jobs.clear(); };
+    worker.onmessage = ({ data }) => {
+      if (data.load != null) return setStatus(`Downloading the search model: ${Math.round(data.load * 100)}%. This happens once; the browser keeps a copy.`);
+      const j = jobs.get(data.n); jobs.delete(data.n);
+      if (data.error) j.no(new Error(data.error));
+      else j.ok(texts0(data.data, data.dim));
+    };
+    worker.onerror = (e) => fail(e.message || 'The search model could not start.');
+  }
+  return new Promise((ok, no) => { jobs.set(++jobN, { ok, no }); worker.postMessage({ n: jobN, url: TJS_URL, model: EMBED.id, rev: EMBED.rev, dtype: EMBED.dtype, texts }); });
 }
-async function embed(texts, kind, model) {
-  await ensureEmbedder(model);
-  const prefix = EMBEDDERS[model].e5 ? (kind === 'query' ? 'query: ' : 'passage: ') : '';
-  const out = await S.embedder(texts.map((t) => prefix + t), { pooling: 'mean', normalize: true });
-  return out.tolist().map((v) => new Float32Array(v));
+const texts0 = (a, dim) => Array.from({ length: a.length / dim }, (_, i) => a.slice(i * dim, (i + 1) * dim));
+const BATCH = 8;
+
+// Libraries made with an earlier search model get new vectors from the text already stored.
+async function convertOld() {
+  const old = usable().filter((d) => d.embedModel !== EMBED.id); if (!old.length) return;
+  const total = old.reduce((n, d) => n + d.numChunks, 0); let done = 0;
+  for (const d of old) {
+    const rows = await tx('chunks', 'readonly', (t) => t.objectStore('chunks').index('docId').getAll(d.docId));
+    for (let i = 0; i < rows.length; i += BATCH) {
+      setStatus(`Preparing your library for the new search model, once: passage ${fN(done)} of ${fN(total)}.`);
+      const part = rows.slice(i, i + BATCH); (await embed(part.map((c) => contextual(c, c.docName)))).forEach((v, j) => { part[j].embedding = v.buffer; });
+      done += part.length;
+    }
+    const doc = { ...d, embedModel: EMBED.id };
+    await tx(['chunks', 'docs'], 'readwrite', (t) => { rows.forEach((row) => t.objectStore('chunks').put(row)); t.objectStore('docs').put(doc); });
+    Object.assign(d, doc);
+  }
+  S.chunks = null; renderReview();
 }
 
 // ---------- indexing ----------
 async function indexFiles(files) {
   if (S.busy || !files.length) return;
-  const model = libModel() || els.embedModel.value;
   const size = clampNum(els.chunkSize.value, 200, 4000, 1000);
   const overlap = clampNum(els.chunkOverlap.value, 0, 2000, 150);
   S.busy = true;
@@ -219,7 +228,7 @@ async function indexFiles(files) {
   S.lastRun = [];
   let docNum = Math.max(0, ...S.docs.map((d) => d.docNum || 0));
   try {
-    await ensureEmbedder(model);
+    await convertOld();
     for (const [fi, file] of files.entries()) {
       const r = { name: file.name, pages: 0, empty: [], chunks: 0, error: null };
       S.lastRun.push(r);
@@ -232,22 +241,22 @@ async function indexFiles(files) {
         r.isPdf = ex.pages != null;
         r.pages = ex.pages || 0;
         r.empty = ex.emptyPages;
-        const parts = chunkBlocks(ex.blocks, { size, overlap }).flatMap((p) => fitTokens(p, file.name));
+        const parts = chunkBlocks(ex.blocks, { size, overlap });
         if (!parts.length) throw new Error(r.isPdf
           ? 'No text could be read. It is probably a scanned PDF without a text layer, which needs OCR before this tool can use it.'
           : 'The file contains no text.');
         const num = ++docNum, docId = `doc_${Date.now().toString(36)}_${num}`, rows = [];
-        for (let i = 0; i < parts.length; i += 8) {
-          setStatus(`Embedding ${file.name}: passage ${Math.min(i + 8, parts.length)} of ${parts.length}.`);
+        for (let i = 0; i < parts.length; i += BATCH) {
+          setStatus(`Preparing ${file.name}: passage ${fN(Math.min(i + BATCH, parts.length))} of ${fN(parts.length)}.`);
           bar((fi + i / parts.length) / files.length);
-          const vecs = await embed(parts.slice(i, i + 8).map((p) => contextual(p, file.name)), 'passage', model);
+          const vecs = await embed(parts.slice(i, i + BATCH).map((p) => contextual(p, file.name)));
           vecs.forEach((v, j) => {
             const k = i + j, p = parts[k];
-            rows.push({ id: `${docId}:${k}`, docId, docName: file.name, cid: `D${num}-C${k + 1}`, page: p.page, pageEnd: p.pageEnd, section: p.section, text: p.text, embedding: v.buffer });
+            rows.push({ id: `${docId}:${k}`, docId, docName: file.name, cid: `D${num}-C${k + 1}`, page: p.page, pageEnd: p.pageEnd, section: p.section, columns: p.columns, rep: p.rep, opens: p.opens, text: p.text, embedding: v.buffer });
           });
         }
         // Passages and the document row are written together, so a failed write leaves neither.
-        const doc = { docId, docNum: num, docName: file.name, hash, numChunks: rows.length, pages: r.isPdf ? r.pages : null, emptyPages: r.empty, embedModel: model, chunkSize: size, overlap, prep: 2, addedAt: Date.now() };
+        const doc = { docId, docNum: num, docName: file.name, hash, numChunks: rows.length, pages: r.isPdf ? r.pages : null, emptyPages: r.empty, embedModel: EMBED.id, size: file.size, chunkSize: size, overlap, prep: 3, addedAt: Date.now() };
         await tx(['chunks', 'docs'], 'readwrite', (t) => { rows.forEach((row) => t.objectStore('chunks').put(row)); t.objectStore('docs').put(doc); });
         S.docs.push(doc);
         S.sessionIds.add(docId);
@@ -262,7 +271,7 @@ async function indexFiles(files) {
   } catch (err) {
     console.error(err);
     msg.classList.add('err');
-    setStatus(`Indexing stopped: ${err?.message || err}. Check your connection, because the embedding model downloads from Hugging Face the first time.`);
+    setStatus(`Indexing stopped: ${err?.message || err}. Check your connection, because the search model downloads from Hugging Face the first time.`);
   } finally {
     S.busy = false; prog.hidden = true; bar(0);
     setStatus = setAskStatus;
@@ -307,10 +316,8 @@ function renderReview() {
   for (const r of failed) items.push(ck('bad', `${r.name} could not be used. ${r.error}`));
   for (const r of dups) items.push(ck('warn', `${r.name} was skipped because the same file is already in the library${r.dup !== r.name ? ` as ${r.dup}` : ''}.`));
   if (legacy) items.push(ck('bad', `${pl(legacy, 'document was', 'documents were')} indexed by an earlier version of this tool and cannot be searched. Delete ${legacy === 1 ? 'it' : 'them'} below and add the file${legacy === 1 ? '' : 's'} again.`));
-  const m = libModel();
-  if (m) items.push(ck(EMBEDDERS[m]?.multi ? 'ok' : 'warn', EMBEDDERS[m]?.multi
-    ? `Passages are embedded with ${EMBEDDERS[m].label}, which matches questions and passages across about 100 languages.`
-    : `Passages are embedded with ${EMBEDDERS[m]?.label || m}, which only works well in English.`));
+  const old = u.filter((d) => d.prep !== 3).length;
+  if (old) items.push(ck('warn', `${pl(old, 'document was', 'documents were')} read by an earlier version of this tool. ${old === 1 ? 'It' : 'They'} can be searched, but counts of mentions may be off and column names of tables are missing. Delete and add ${old === 1 ? 'it' : 'them'} again to fix that.`));
   $('#rev-checks').replaceChildren(...items);
   $('#to-ask').disabled = !u.length;
   $('#rebuild').disabled = !S.sessionFiles.length;
@@ -333,7 +340,7 @@ function renderReview() {
     const del = el('button', { type: 'button', className: 'btn sm ghost', textContent: 'Delete' });
     del.onclick = async () => {
       if (!confirm(`Delete ${d.docName} and its passages from this browser?`)) return;
-      await dbDeleteDoc(d.docId); S.sessionIds.delete(d.docId); await refresh();
+      await dbDeleteDoc(d.docId); S.sessionIds.delete(d.docId); S.skip.delete(d.docId); await refresh();
     };
     const meta = d.embedModel
       ? `${d.pages != null ? pl(d.pages, 'page', 'pages') + ', ' : ''}${pl(d.numChunks, 'passage', 'passages')}, added ${new Date(d.addedAt).toLocaleDateString()}`
@@ -345,22 +352,30 @@ function renderReview() {
 }
 
 // ---------- retrieval ----------
+// All passages in reading order, kept in memory until the library changes.
+async function loadChunks() {
+  if (S.chunks) return;
+  const ids = new Map(usable().map((d, i) => [d.docId, i])), num = (c) => +c.id.slice(c.id.lastIndexOf(':') + 1);
+  S.chunks = (await dbGetAll('chunks')).filter((c) => ids.has(c.docId)).map((c) => ({ ...c, vec: new Float32Array(c.embedding) })).sort((a, b) => ids.get(a.docId) - ids.get(b.docId) || num(a) - num(b));
+  S.lex = buildLex(S.chunks.map((c) => contextual(c, c.docName)));
+}
+// The passage with the sentences around it, which is what the answer model reads.
+function withContext(list) {
+  const got = new Set(list.map((p) => p.n));
+  return list.map((p) => { const a = around(p, got.has(p.n - 1) ? null : S.chunks[p.n - 1], got.has(p.n + 1) ? null : S.chunks[p.n + 1]); const given = [a.before, p.text, a.after].filter(Boolean).join(' '); return { ...p, given, seen: `${contextual(p, p.docName)}\n${given}` }; });
+}
 // Every passage, scored by embedding similarity (score) and by keywords (bm25,
 // cover), ranked by the fusion of both, with `relevant` set by fuse().
 async function retrieve(question, minScore) {
-  const model = libModel();
-  const ids = new Set(usable().map((d) => d.docId));
-  if (!S.chunks) {
-    S.chunks = (await dbGetAll('chunks')).filter((c) => ids.has(c.docId)).map((c) => ({ ...c, vec: new Float32Array(c.embedding) }));
-    S.lex = buildLex(S.chunks.map((c) => contextual(c, c.docName)));
-  }
-  const [q] = await embed([question], 'query', model);
+  await convertOld(); await loadChunks();
+  const [q] = await embed([question]);
   const lex = lexScores(S.lex, question);
   // ponytail: brute-force scan, fine below roughly 20k passages.
-  return fuse(S.chunks.map((c, n) => {
+  return fuse(S.chunks.flatMap((c, n) => {
+    if (S.skip.has(c.docId)) return [];
     let s = 0;
     for (let i = 0; i < q.length; i++) s += q[i] * c.vec[i];
-    return { ...c, score: s, ...lex[n] };
+    return [{ ...c, n, score: s, ...lex[n] }];
   }), { minScore });
 }
 const where = (p, name = true) => [name ? p.docName : null, p.page != null ? (p.pageEnd && p.pageEnd !== p.page ? `pages ${p.page}–${p.pageEnd}` : `page ${p.page}`) : null, p.section ? `“${p.section}”` : null].filter(Boolean).join(', ');
@@ -404,6 +419,7 @@ const SYSTEM = [
   "You answer questions using only the passages from the user's documents that are given to you.",
   'Write your answer in full sentences. End each sentence that uses a passage with that passage ID in square brackets, for example: The meeting took place on 4 May [D1-C3].',
   'Use only IDs that appear in the passages.',
+  'If passages disagree, say so and cite both.',
   `If the passages do not contain the answer, reply with exactly this sentence and nothing else: ${DECLINE}`,
   'Answer in the language of the question, briefly, and do not add facts that are not in the passages.',
 ].join('\n');
@@ -416,7 +432,7 @@ const SHOT = [
   { role: 'assistant', content: 'The board met on 4 May 2021 in Accra [D7-C2]. The budget was approved by seven votes to two [D7-C5].' },
 ];
 function userPrompt(question, passages) {
-  const src = passages.map((p) => `[${p.cid}] (${where(p)})\n${p.text}`).join('\n\n');
+  const src = passages.map((p) => `[${p.cid}] (${where(p)}${p.columns ? `, columns: ${p.columns}` : ''})\n${p.given ?? p.text}`).join('\n\n');
   // The reminder sits last because small models follow the end of the prompt best.
   return `Passages:\n\n${src}\n\nQuestion: ${question}\n\nAnswer from the passages. End every sentence with the ID of the passage it comes from, in square brackets.`;
 }
@@ -462,20 +478,19 @@ let setStatus = setAskStatus;
 
 function renderAnswer(text, passages) {
   const valid = new Map(passages.map((p) => [p.cid, p]));
-  const nodes = [], used = new Set(), bad = [];
+  const nodes = [], used = new Set();
   let last = 0;
-  for (const m of text.matchAll(/\[([^\[\]\n]{1,80})\]/g)) {
-    const ids = m[1].match(/D\d+\s*-\s*C\d+/g);
-    if (!ids) continue;
+  for (const m of text.matchAll(CITE)) {
+    const ids = idsIn(m[1]);
+    if (!ids.length) continue;
     nodes.push(text.slice(last, m.index));
-    ids.map((id) => id.replace(/\s/g, '')).forEach((id, i) => {
+    ids.forEach((id, i) => {
       if (i) nodes.push(' ');
       const p = valid.get(id);
       if (p) {
         used.add(id);
         nodes.push(el('button', { type: 'button', className: 'cite', textContent: id, title: `Open passage ${id} from ${p.docName}`, onclick: () => openPassage(p) }));
       } else {
-        bad.push(id);
         nodes.push(el('span', { className: 'bad-cite', textContent: id, title: 'This ID is not one of the passages given to the model' }));
       }
     });
@@ -483,102 +498,183 @@ function renderAnswer(text, passages) {
   }
   nodes.push(text.slice(last));
   $('#answer').replaceChildren(...nodes);
-  return { used, bad };
+  return used;
 }
 
-function renderSources(passages, used, note) {
+// The words of the question worth marking: those that are not found all over the library.
+const keyWords = (q) => [...new Set(tokenize(q))].filter((t) => S.lex.df.has(t) && (t.length > 3 || /\d|[^\x00-\x7f]/.test(t)) && (S.lex.N < 8 || S.lex.df.get(t) <= S.lex.N / 3));
+// The part of a passage with most of those words, in whole sentences.
+function excerpt(text, words, max = 340) {
+  const parts = text.split('\n\n').flatMap((t) => sentences(t).map((x, i) => [x, i ? ' ' : '\n'])), ss = parts.map((x) => x[0]), n = ss.map((x) => new Set(mentions(x, words).map((m) => m.term)).size);
+  let a = Math.max(0, n.indexOf(Math.max(...n))), b = a + 1, len = ss[a].length;
+  while (b < ss.length && len + ss[b].length < max) len += ss[b++].length;
+  while (a > 0 && len + ss[a - 1].length < max) len += ss[--a].length;
+  const t = parts.slice(a, b).map(([x, gap], i) => (i ? gap : '') + x).join('');
+  return `${a ? '… ' : ''}${t}${b < ss.length ? ' …' : ''}`;
+}
+function renderSources(passages, used, note, words, low = false) {
   $('#sources-card').hidden = !passages.length;
+  $('#sources-h').textContent = low ? 'No relevant passage found' : `${pl(passages.length, 'passage', 'passages')} found`;
   $('#sources-sub').textContent = note;
-  $('#sources').replaceChildren(...passages.map((p) => el('li', null,
-    el('button', { type: 'button', className: `src${used?.has(p.cid) ? ' cited' : ''}`, onclick: () => openPassage(p) },
-      el('span', { className: 'src-h' }, el('span', { className: 'cid', textContent: p.cid }),
-        el('span', { textContent: where(p) }),
-        el('span', { textContent: `similarity ${p.score.toFixed(3)}${p.cover ? `, ${Math.round(p.cover * 100)}% of keywords` : ''}` }),
-        used?.has(p.cid) ? el('span', { textContent: 'cited' }) : null),
-      el('span', { className: 'src-t', textContent: p.text })))));
+  $('#sources').replaceChildren(...passages.map((p) => {
+    const t = excerpt(p.text, words), copy = el('button', { type: 'button', className: 'lnk', textContent: 'Copy with source' });
+    copy.onclick = async () => { try { await navigator.clipboard.writeText(`“${flat(p.text)}”\n${where(p)}`); copy.textContent = 'Copied'; } catch { copy.textContent = 'Copying was blocked'; } setTimeout(() => { copy.textContent = 'Copy with source'; }, 2500); };
+    return el('li', { className: `res${used?.has(p.cid) ? ' cited' : ''}${low ? ' low' : ''}` },
+      el('p', { className: 'res-h' }, el('b', { textContent: p.docName }), el('span', { textContent: where(p, false) }), used?.has(p.cid) ? el('span', { className: 'tag', textContent: 'Cited in the answer' }) : null),
+      el('p', { className: 'res-t', dir: 'auto' }, marked(t, mentions(t, words))),
+      el('p', { className: 'res-f' }, el('button', { type: 'button', className: 'lnk', textContent: 'Read in context', onclick: () => openPassage(p, mentions(p.text, words)) }), copy,
+        el('span', { className: 'cid', textContent: p.cid }), el('span', { className: 'hint', textContent: `relevance ${p.score.toFixed(2)}` })));
+  }));
 }
 
-// Every question asked in this visit, with the answer and the passages it was given. Kept in memory only.
+// Every search in this visit. Kept in memory only.
 const asked = [];
+const now = () => new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+const flat = (t) => t.replace(/\s+/g, ' ').trim();
 function logText() {
-  return [`Questions asked in B-RAG, ${new Date().toISOString().slice(0, 10)}`, 'The answers were written by a language model from the passages listed. Check each against the document.', '',
-    ...asked.flatMap((a, i) => [`${i + 1}. ${a.q}`, a.at, '', a.text, '', a.who, ...a.passages.flatMap((p) => [`  ${p.cid}${a.used.has(p.cid) ? ' (cited)' : ''} ${where(p)}`, `      ${p.text.replace(/\s+/g, ' ')}`]), '', ''])].join('\n');
+  return [`Searches in B-RAG, ${new Date().toISOString().slice(0, 10)}`, 'Answers were written by a language model from the passages listed. Check each against the document.', '',
+    ...asked.flatMap((a, i) => [`${i + 1}. ${a.q}`, `${a.at}, ${a.scope}`, '', ...(a.text ? [a.text, '', a.who, ...a.notes.map((x) => `- ${x}`), ''] : []), ...a.passages.flatMap((p) => [`  ${p.cid}${a.used.has(p.cid) ? ' (cited)' : ''} ${where(p)}`, `      ${flat(p.text)}`]), '', ''])].join('\n');
 }
-// What the kit's "Save to case" button offers: the passages the last answer cites, and the answer itself.
+const scopeText = () => { const n = inScope().length, all = usable().length; return n === all ? `all ${pl(n, 'document', 'documents')}` : `${fN(n)} of ${pl(all, 'document', 'documents')}: ${inScope().map((d) => d.docName).join('; ')}`; };
+
+// What the kit's "Save to case" button offers: passages, the answer, or places where a word stands.
 window.kitCase = {
   offer() {
-    const a = asked.at(-1); if (!a?.passages.length || $('#answer-card').hidden) return [];
-    const src = (p) => { const d = S.docs.find((x) => x.name === p.docName), sha = [d?.hash, d?.id].find((x) => /^[0-9a-f]{64}$/.test(x || '')); return sha ? { sha256: sha, name: p.docName, size: d.size } : { name: p.docName }; };
+    const src = (p) => { const d = S.docs.find((x) => x.docId === p.docId), sha = [d?.hash, d?.id].find((x) => /^[0-9a-f]{64}$/.test(x || '')); return sha ? { sha256: sha, name: p.docName, size: d.size } : { name: p.docName }; };
+    const row = (p, why, pick) => ({ key: `b-rag:${p.docName}:${p.page ?? ''}:${p.text.slice(0, 80)}`, title: `“${flat(p.text)}”`.slice(0, 180), text: `${p.text}\n\n${why}`, kind: 'passage', at: p.page != null ? { page: p.page } : null, source: src(p), made: { by: 'B-RAG search' }, pick });
+    if (!$('#find').hidden) {
+      const seen = new Set(), list = (S.found?.hits || []).map((h) => h.c).filter((c) => !seen.has(c.id) && seen.add(c.id));
+      return list.slice(0, 50).map((c) => row(c, `Found by looking for the words: ${S.found.q}`, false));
+    }
+    const a = asked.at(-1); if (!a?.passages.length || $('#sources-card').hidden) return [];
     const list = a.used.size ? a.passages.filter((p) => a.used.has(p.cid)) : a.passages;
-    return [...list.map((p) => ({ key: `b-rag:${p.docName}:${p.page ?? ''}:${p.text.slice(0, 80)}`, title: `“${p.text.replace(/\s+/g, ' ').trim()}”`.slice(0, 180), text: `${p.text}\n\n${a.used.has(p.cid) ? 'Cited in answer to' : 'Found for'} the question: ${a.q}`, kind: 'passage', at: p.page != null ? { page: p.page } : null, source: src(p), made: { by: 'B-RAG search' }, pick: a.used.has(p.cid) })),
-      { title: `Answer: ${a.q}`.slice(0, 200), text: `${a.text}\n\n${a.who} An answer written by a language model is not evidence; the passages are.`, kind: 'answer', source: list.length ? src(list[0]) : null, made: { by: 'B-RAG answer' }, pick: false }];
+    return [...list.map((p) => row(p, `${a.used.has(p.cid) ? 'Cited in answer to' : 'Found for'} the question: ${a.q}`, a.used.has(p.cid))),
+      ...(a.text ? [{ title: `Answer: ${a.q}`.slice(0, 200), text: `${a.text}\n\n${[a.who, ...a.notes].join('\n')}\nAn answer written by a language model is not evidence; the passages are.`, kind: 'answer', source: src(list[0]), made: { by: 'B-RAG answer' }, pick: false }] : [])];
   }
 };
-async function ask(ev) {
-  ev?.preventDefault();
+
+// What the comparison of the answer with its passages found, as counts and a list to look at.
+const KIND = { uncited: () => 'cites no passage', unknown: (w) => `cites ${w}, a passage the model was not given`, number: (w) => `the number ${w} is not in the passage cited`, name: (w) => `“${w}” is not in the passage cited`, quote: (w) => `the quote “${w}” is not in the passage cited word for word` };
+function renderCheck(r) {
+  const notes = r.issues.map((i) => `${KIND[i.kind](i.what)}${i.other.length ? `, but it is in ${i.other.join(', ')}` : ''}: “${flat(i.sentence.replace(CITE, (m) => (idsIn(m).length ? '' : m))).replace(/ ([.,;:!?])/g, '$1')}”`);
+  const head = `${pl(r.sentences, 'sentence', 'sentences')}, ${fN(r.cited)} with a passage cited. ${pl(r.checked, 'name, number or quote', 'names, numbers and quotes')} compared, ${fN(r.issues.filter((i) => ['number', 'name', 'quote'].includes(i.kind)).length)} not found.`;
+  $('#check').hidden = !r.sentences; $('#check').classList.toggle('bad', !!notes.length);
+  $('#check').replaceChildren(el('p', { textContent: head }), notes.length ? el('ul', null, notes.map((n) => el('li', { textContent: n[0].toUpperCase() + n.slice(1) }))) : null,
+    ...[r.skippedNames ? el('p', { className: 'hint', textContent: `Names in ${pl(r.skippedNames, 'sentence', 'sentences')} were not compared, because the passage is in another script.` }) : null, el('p', { className: 'hint', textContent: 'This compares words. It cannot tell whether a sentence means what its passage says, or whether the document is right.' })].filter(Boolean));
+  return [head, ...notes];
+}
+
+async function ask(write) {
   const q = $('#question').value.trim();
-  if (!q) { setStatus('Write a question first.'); return; }
+  if (!q) { setStatus('Write a question first.'); $('#question').focus(); return; }
   if (S.busy) return;
+  if (!inScope().length) { setStatus('Every document is left out. Choose at least one to search.'); return; }
   S.busy = true;
-  $('#askBtn').disabled = true; $('#stopBtn').disabled = false;
-  $('#answer-card').hidden = true; $('#answered').textContent = '';
-  $('#answer-card .answer-warn')?.remove();
+  $('#findBtn').disabled = $('#askBtn').disabled = true; $('#stopBtn').hidden = false;
+  $('#answer-card').hidden = $('#sources-card').hidden = $('#check').hidden = true; $('#answered').textContent = '';
   const engine = document.querySelector('input[name=engine]:checked').value;
   const k = clampNum(els.topK.value, 1, 20, 5);
-  const min = clampNum(els.minScore.value, 0, 1, EMBEDDERS[libModel()]?.minScore ?? 0.8);
+  const min = clampNum(els.minScore.value, 0, 1, EMBED.minScore);
+  const entry = { q, at: now(), scope: scopeText(), text: '', who: '', notes: [], passages: [], used: new Set() };
   try {
     setStatus('Searching your documents.');
     const ranked = await retrieve(q, min);
-    const relevant = ranked.filter((p) => p.relevant).slice(0, k);
-    $('#answer-card').hidden = false;
+    const words = keyWords(q), relevant = withContext(ranked.filter((p) => p.relevant).slice(0, k));
+    if (S.stopped) return setStatus('Stopped.');
+    asked.push(entry); $('#logBtn').hidden = false;
     if (!relevant.length) {
-      asked.push({ q, text: 'No relevant passage was found, so the model was not asked.', who: '', passages: [], used: new Set(), at: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC' });
       const closest = [...ranked].sort((a, b) => b.score - a.score).slice(0, k);
-      $('#answer').replaceChildren(el('span', { className: 'none', textContent: `No relevant passage was found in your documents, so the model was not asked. The closest passage has a similarity of ${(closest[0]?.score ?? 0).toFixed(3)}, below the threshold of ${min.toFixed(2)}, and none contains most of the distinctive words of the question. Try other words, or add the documents that would answer it.` }));
-      renderSources(closest, null, 'None of these passages passed the relevance test. They are the closest matches.');
+      entry.text = 'No relevant passage was found.';
+      renderSources(closest, null, `${write ? 'No answer was written. ' : ''}These are the closest, below the relevance score of ${min.toFixed(2)}. Try other words, or Find every mention.`, words, true);
       setStatus('');
       return;
     }
-    const test = `a similarity of at least ${min.toFixed(2)} or most of the question's distinctive words`;
-    renderSources(relevant, null, `${pl(relevant.length, 'passage', 'passages')} with ${test} ${relevant.length === 1 ? 'was' : 'were'} given to the model.`);
-    $('#answer').textContent = '';
+    entry.passages = relevant;
+    const note = `Best match first, from ${pl(new Set(relevant.map((p) => p.docId)).size, 'document', 'documents')}. Words of your question are marked.`;
+    renderSources(relevant, null, note, words);
+    if (!write) return setStatus('');
+    $('#answer').textContent = ''; $('#answer-card').hidden = false;
     setStatus('Preparing the answer model.');
     let text = '';
     const who = await generate(engine, q, relevant, (t) => { text = t; renderAnswer(t, relevant); });
-    const { used, bad } = renderAnswer(text.trim(), relevant);
-    renderSources(relevant, used, `${pl(relevant.length, 'passage', 'passages')} with ${test} ${relevant.length === 1 ? 'was' : 'were'} given to the model. Cited ones are marked.`);
-    $('#answered').textContent = `${who} It was given ${pl(relevant.length, 'passage', 'passages')}.`;
-    asked.push({ q, text: text.trim(), who: $('#answered').textContent, passages: relevant, used: new Set(used), at: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC' });
-    const declined = /\b(documents|passages) do not (answer|contain)/i.test(text);
-    const warn = !used.size && !declined
-      ? 'This answer cites no passage, so nothing in it is shown to come from your documents.'
-      : bad.length ? `${pl(bad.length, 'citation points', 'citations point')} to passages the model was not given, struck through above. Treat those parts as invented.` : '';
-    if (warn) $('#answered').before(el('p', { className: 'note answer-warn', textContent: warn }));
+    entry.text = text.trim(); entry.used = renderAnswer(entry.text, relevant);
+    renderSources(relevant, entry.used, note, words);
+    entry.who = $('#answered').textContent = `${who} It was given ${pl(relevant.length, 'passage', 'passages')}.${S.stopped ? ' It was stopped before the end.' : ''}`;
+    entry.notes = renderCheck(checkAnswer(entry.text, relevant, DECLINE));
     setStatus(S.stopped ? 'Stopped.' : '');
   } catch (err) {
     console.error(err);
     if (S.stopped) setStatus('Stopped.');
-    else setStatus(`The answer failed: ${err?.message || err}`);
+    else setStatus(`${write ? 'The answer' : 'The search'} failed: ${err?.message || err}`);
   } finally {
     S.busy = false; S.stop = null; S.stopped = false;
-    $('#askBtn').disabled = false; $('#stopBtn').disabled = true; $('#ask-prog').hidden = true;
+    $('#findBtn').disabled = $('#askBtn').disabled = false; $('#stopBtn').hidden = true; $('#ask-prog').hidden = true;
   }
 }
 
-function openPassage(p) {
+// ---------- every mention ----------
+function marked(text, spans) {
+  const out = []; let at = 0;
+  for (const m of spans) { out.push(text.slice(at, m.start), el('mark', { textContent: text.slice(m.start, m.end) })); at = m.end; }
+  return [...out, text.slice(at)];
+}
+const SHOW = 200;
+async function findMentions(ev) {
+  ev?.preventDefault();
+  const q = $('#words').value.trim(), terms = q.split(/[,،;\n]/).map((t) => t.trim()).filter((t) => fold(t).text.trim());
+  const out = $('#find-out');
+  if (!terms.length) { out.replaceChildren(el('p', { className: 'hint', textContent: 'Write a word, name or number first.' })); return; }
+  if (S.busy) { out.replaceChildren(el('p', { className: 'hint', textContent: 'Wait until the other task has finished.' })); return; }
+  await loadChunks();
+  const docs = inScope(), hits = allMentions(S.chunks.filter((c) => !S.skip.has(c.docId)), terms, { whole: $('#whole').checked });
+  S.found = { q, hits };
+  const per = docs.map((d) => { const h = hits.filter((x) => x.c.docId === d.docId); return { d, h, pages: [...new Set(h.map((x) => x.c.page).filter((x) => x != null))] }; }).sort((a, b) => b.h.length - a.h.length);
+  const paged = docs.some((d) => d.pages != null), withAny = per.filter((x) => x.h.length).length;
+  const table = el('table', { className: 'tbl' }, el('thead', null, el('tr', null, el('th', { textContent: 'Document' }), el('th', { className: 'num', textContent: 'Mentions' }), paged && el('th', { textContent: 'Pages' }))),
+    el('tbody', null, per.slice(0, 500).map((x) => el('tr', null, el('td', { textContent: x.d.docName }), el('td', { className: 'num', textContent: fN(x.h.length) }), paged && el('td', { textContent: x.pages.slice(0, 30).join(', ') + (x.pages.length > 30 ? ' …' : '') })))));
+  const line = (h) => {
+    let from = Math.max(0, h.start - 80), to = Math.min(h.text.length, h.end + 120);
+    // Cut between words where there are spaces.
+    if (from) { const i = h.text.indexOf(' ', from); if (i > 0 && i < h.start) from = i + 1; }
+    if (to < h.text.length) { const i = h.text.lastIndexOf(' ', to); if (i >= h.end) to = i; }
+    const same = hits.filter((x) => x.c === h.c && !!x.heading === !!h.heading);
+    return el('li', null, el('button', { type: 'button', className: 'src', onclick: () => openPassage(h.c, same.filter((x) => !x.heading)) },
+      el('span', { className: 'src-h' }, el('span', { className: 'cid', textContent: h.c.cid }), el('span', { textContent: where(h.c) + (h.heading ? ', in the heading' : '') })),
+      el('span', { className: 'src-t', dir: 'auto' }, from ? '…' : '', ...marked(h.text.slice(from, to).replace(/\n\n/g, '\n '), [{ start: h.start - from, end: h.end - from }]), to < h.text.length ? '…' : '')));
+  };
+  const save = el('button', { type: 'button', className: 'btn sm', textContent: 'Download as a spreadsheet', onclick: () => {
+    const cell = (v) => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = `'${v}`; return `"${v.replace(/"/g, '""')}"`; };
+    download([['document', 'page', 'passage', 'found', 'text'], ...hits.map((h) => [h.c.docName, h.c.page, h.c.cid, h.text.slice(h.start, h.end), flat(h.text.slice(Math.max(0, h.start - 80), h.end + 120))])].map((x) => x.map(cell).join(',')).join('\r\n'), 'mentions.csv', 'text/csv');
+  } });
+  out.replaceChildren(el('div', { className: 'find-h' }, el('p', null, el('b', { textContent: pl(hits.length, 'mention', 'mentions') }), ` in ${fN(withAny)} of ${pl(docs.length, 'document', 'documents')}`, terms.length > 1 ? `: ${terms.map((t) => `${t} ${fN(hits.filter((h) => h.term === t).length)}`).join(', ')}` : ''), hits.length ? save : null),
+    ...(docs.length ? [table] : []), ...(hits.length ? [el('ol', { className: 'sources' }, hits.slice(0, SHOW).map(line))] : []), ...(hits.length > SHOW ? [el('p', { className: 'hint', textContent: `The first ${SHOW} are shown. The spreadsheet has all ${fN(hits.length)}.` })] : []));
+}
+function download(text, name, type) {
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob(['\ufeff' + text], { type: `${type};charset=utf-8` })), download: name });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function mode(find) {
+  $('#find').hidden = !find; $('#ask-pane').hidden = find;
+  for (const b of document.querySelectorAll('#mode button')) { const on = (b.dataset.m === 'find') === find; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  $(find ? '#words' : '#question').focus();
+}
+
+async function openPassage(p, spans = []) {
+  await loadChunks();
+  const n = S.chunks.findIndex((c) => c.id === p.id), near = (c) => (c?.docId === p.docId ? c : null);
   $('#pg-t').textContent = `${p.cid}, ${p.docName}`;
-  $('#pg-meta').textContent = [where(p, false) || null, p.score != null ? `similarity ${p.score.toFixed(3)}` : null].filter(Boolean).join(', ');
-  $('#pg-text').textContent = p.text;
-  $('#passage').showModal();
+  $('#pg-meta').textContent = [where(p, false) || null, p.columns ? `columns: ${p.columns}` : null, p.score != null ? `relevance ${p.score.toFixed(2)}` : null].filter(Boolean).join(', ');
+  const side = (c, before) => { if (!c) return null; const t = around(p, before ? c : null, before ? null : c, 1e4); return el('p', { className: 'near', dir: 'auto', textContent: (before ? t.before : t.after) }); };
+  $('#pg-text').replaceChildren(...[side(near(S.chunks[n - 1]), true), el('p', { className: 'this', dir: 'auto' }, marked(p.text, spans)), side(near(S.chunks[n + 1]), false)].filter((x) => x?.textContent));
+  $('#passage').showModal(); $('#pg-text .this').scrollIntoView({ block: 'nearest' });
 }
 
 // ---------- wiring ----------
 const els = {
-  chunkSize: $('#chunkSize'), chunkOverlap: $('#chunkOverlap'), embedModel: $('#embedModel'),
+  chunkSize: $('#chunkSize'), chunkOverlap: $('#chunkOverlap'), 
   topK: $('#topK'), minScore: $('#minScore'), device: $('#device'),
 };
-els.minScore.addEventListener('input', () => delete els.minScore.dataset.auto);
-els.embedModel.addEventListener('change', () => { if (els.minScore.dataset.auto) { els.minScore.value = ''; } refresh(); });
+els.minScore.value = EMBED.minScore;
 
 $('#pick').onclick = () => $('#file').click();
 $('#file').onchange = (e) => { addFiles(e.target.files); e.target.value = ''; };
@@ -604,17 +700,18 @@ $('#wipe').onclick = async () => {
   await dbClearAll(); S.sessionIds.clear(); S.sessionFiles = []; S.lastRun = [];
   await refresh(); show('scr-import');
 };
-$('#ask-form').addEventListener('submit', ask);
-$('#question').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) ask(e); });
+$('#ask-form').addEventListener('submit', (e) => { e.preventDefault(); ask(false); });
+$('#askBtn').onclick = () => ask(true);
+$('#question').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); ask(false); } });
+$('#find-form').addEventListener('submit', findMentions);
+for (const b of document.querySelectorAll('#mode button')) b.onclick = () => mode(b.dataset.m === 'find');
+$('#scope-all').onclick = () => { S.skip = new Set(inScope().length ? usable().map((d) => d.docId) : []); renderScope(); };
 $('#stopBtn').onclick = () => { S.stopped = true; S.stop?.(); };
 $('#copyBtn').onclick = async () => {
-  const t = `${$('#answer').textContent}\n\n${$('#answered').textContent}`;
+  const t = `${$('#answer').textContent}\n\n${[$('#answered').textContent, ...asked.at(-1).notes].join('\n')}`;
   try { await navigator.clipboard.writeText(t); setStatus('The answer was copied.'); } catch { setStatus('Copying was blocked by the browser.'); }
 };
-$('#logBtn').onclick = () => {
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([logText()], { type: 'text/plain;charset=utf-8' })), download: `questions-${new Date().toISOString().slice(0, 10)}.txt` });
-  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-};
+$('#logBtn').onclick = () => download(logText(), `searches-${new Date().toISOString().slice(0, 10)}.txt`, 'text/plain');
 $('#pg-close').onclick = () => $('#passage').close();
 $('#passage').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 for (const r of document.querySelectorAll('input[name=engine]')) {
@@ -631,6 +728,5 @@ addEventListener('drop', (e) => {
   if (e.dataTransfer?.files?.length) { show('scr-import'); addFiles(e.dataTransfer.files); }
 });
 
-els.embedModel.value = DEFAULT_EMBEDDER;
 refresh().catch((e) => console.error(e));
 chromeAvailable().then((ok) => { $('#eng-chrome').hidden = !ok; });
