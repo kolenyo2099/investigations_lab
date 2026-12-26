@@ -12,6 +12,10 @@ The page shows what is still open, a timeline, a map, candidate places side by s
 
 A tool takes part by setting `window.kitCase = { offer, file, receive }`; the comment at the top of `case-bar.js` describes each. AutoBolt, Kiln and Ch-Ch-Changes exist in this repository only as built bundles, so `case-bar.js` reads their results from the page or from Kiln's GeoJSON export. If their markup changes, those adapters must change too.
 
+## From the Sidekick extension
+
+Sidekick saves what it read as a `.sidekick.zip`: the text, the page, a screenshot, and `sidekick.json`, which lists them with their SHA-256 and the findings. Choose it with **Add files**. The files are compared with their SHA-256, become sources with a copy in the case, and the findings come in as leads. The zip itself is not encrypted, so delete it once it is in the case.
+
 ## What the encryption does and does not do
 
 Each case has its own random AES-256-GCM key, wrapped by a key made from the passphrase (PBKDF2-SHA-256, 600,000 rounds). Findings, sources, subjects, the write-up and file copies are sealed with it. The `.kitcase` file holds the same sealed rows, so it is as strong as the passphrase.

@@ -23,7 +23,7 @@
     'b-rag': ['b-rag', 'B-RAG', [DOC], '#file'], embedscape: ['embedscape', 'EmbedScape', [/\.(csv|tsv|xlsx?|ndjson|jsonl|txt|md|pdf|json)$/i, IMG, VID, AUD], '#file'], events: ['events', 'Event Data Explorer', [/\.(csv|tsv)$/i], '#file'],
     surfer: ['surfer', 'Schuim Surfer', [/\.(ndjson|jsonl|csv)$/i], '#file-input'], hrcshare: ['hrcshare', 'HRC Share', [/./], '#fileInput']
   };
-  const NAMES = { queryforge: 'QueryForge', kiln: 'Kiln', 'ch-ch-changes': 'Ch-Ch-Changes', case: 'Case file', ...Object.fromEntries(Object.entries(TOOLS).map(([k, v]) => [k, v[1]])) };
+  const NAMES = { queryforge: 'QueryForge', kiln: 'Kiln', 'ch-ch-changes': 'Ch-Ch-Changes', sidekick: 'Sidekick', case: 'Case file', ...Object.fromEntries(Object.entries(TOOLS).map(([k, v]) => [k, v[1]])) };
   const takes = (id, f) => TOOLS[id][2].some(re => re.test(f.type || '') || re.test(f.name || ''));
 
   const h = (tag, props = {}, ...kids) => {

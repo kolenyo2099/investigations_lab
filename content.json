@@ -336,9 +336,9 @@
       "stage": "find",
       "kind": "extension",
       "name": "Sidekick",
-      "summary": "A browser sidebar that does what the Claude for Chrome extension does, using a local model in LM Studio, so nothing you read or ask about leaves your machine.",
+      "summary": "A browser sidebar that answers questions about the page you are reading with a model on your own computer, and shows which passages the answer rests on. It can also search the web and use pages for you, and says when it goes online.",
       "source": "https://github.com/kolenyo2099/sidekick",
-      "needs": "Needs Chrome on a laptop or desktop."
+      "needs": "Needs Chrome and LM Studio on a laptop or desktop."
     },
     {
       "id": "queryforge",

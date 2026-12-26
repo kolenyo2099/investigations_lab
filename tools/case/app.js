@@ -1,5 +1,5 @@
 // The case page: everything the tools saved, in one place, with what still needs checking.
-import { esc, safeUrl, STATUS, parseWhen, parsePlace, toStored, toShown, checkWriteup, findingsCsv, sourcesCsv, geojson, readExif, pointer, report } from './core.js';
+import { esc, safeUrl, STATUS, parseWhen, parsePlace, toStored, toShown, checkWriteup, findingsCsv, sourcesCsv, geojson, readExif, readSidekick, pointer, report } from './core.js';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 for (let i = 0; i < 100 && !window.KitBar && window.KitCase?.supported !== false; i++) await new Promise(r => setTimeout(r, 50));
 const K = window.KitCase, B = window.KitBar;
@@ -158,7 +158,24 @@ function openSource(id) {
     ${sendTo(null, s)}<div>${K.all('finding').filter(f => f.source === id).map(f => row(f, D())).join('')}</div></div></div>`);
 }
 const nowText = () => new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+// What Sidekick saved: its files become sources with a copy, its findings leads that point to the text they came from.
+async function addSidekick(file) {
+  const { sources, findings } = await readSidekick(file), ids = new Map(), before = K.all('source').length;
+  for (const s of sources) {
+    for (const f of s.files) {
+      say(`Adding ${f.file.name}.`);
+      const got = await K.source({ file: f.file, sha256: f.sha256, name: f.file.name, url: s.url, collected: f.at, collector: who.get(), how: `${f.what}, saved with Sidekick. ${s.how}`, note: s.title });
+      if (!got.copy && f.file.size <= 200e6) await K.keep(got.id, f.file);
+      if (!ids.has(s.id)) ids.set(s.id, got.id);
+    }
+    if (!ids.has(s.id) && s.url) ids.set(s.id, (await K.source({ url: s.url, name: s.title, collected: s.read, collector: who.get(), how: s.how })).id);
+  }
+  const r = findings.length ? await K.findings(findings.map(({ from, ...f }) => ({ ...f, source: ids.get(from) || null })), { who: who.get() }) : { added: 0, updated: 0 };
+  say([`${plural(K.all('source').length - before, 'source')} added`, r.added && `${plural(r.added, 'lead')} added`, r.updated && `${r.updated} already there, updated`].filter(Boolean).join('; ') + '.');
+}
 async function addFiles(list) {
+  const records = list.filter(f => /\.sidekick( ?\(\d+\))?\.zip$/i.test(f.name)); for (const f of records) await run(() => addSidekick(f));
+  list = list.filter(f => !records.includes(f)); if (!list.length) return;
   let n = 0, had = 0;
   for (const f of list) await run(async () => {
     const before = K.all('source').length; say(`Reading ${f.name}.`);

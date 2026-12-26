@@ -47,6 +47,35 @@ export function findingsCsv({ findings, sources, subjects }, TOOLS = {}) {
 export const sourcesCsv = (sources) => csv([['Number', 'Name', 'Address', 'SHA-256', 'Bytes', 'Type', 'Collected', 'Collected by', 'How it was collected', 'Note', 'Copy in the case', 'Last compared with the original', 'Added to the case'], ...sources.map(s => [`S${s.n}`, s.name, s.url, s.sha256, s.size, s.mime, s.collected, s.collector, s.how, s.note, s.copy ? 'yes' : 'no', s.verified, s.created])]);
 export const geojson = (findings) => JSON.stringify({ type: 'FeatureCollection', features: findings.filter(f => f.place).map(f => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [f.place.lng, f.place.lat] }, properties: { number: `F${f.n}`, title: f.title, details: f.text, status: f.status, date: f.when, how_checked: f.how } })) }, null, 1);
 
+// ---- a record saved by the Sidekick extension: a zip without compression, with sidekick.json and the files it lists
+export async function readSidekick(file) {
+  const bad = (why) => new Error(`This Sidekick file cannot be used: ${why}.`), buf = new Uint8Array(await file.arrayBuffer()), d = new DataView(buf.buffer), td = new TextDecoder(), files = new Map();
+  let e = buf.length - 22; while (e >= 0 && d.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw bad('it is damaged or incomplete');
+  try {
+    for (let i = 0, o = d.getUint32(e + 16, true), n = d.getUint16(e + 10, true); i < n; i++) {
+      if (d.getUint32(o, true) !== 0x02014b50 || d.getUint16(o + 10, true) !== 0) throw 0;
+      const size = d.getUint32(o + 24, true), nl = d.getUint16(o + 28, true), at = d.getUint32(o + 42, true), from = at + 30 + d.getUint16(at + 26, true) + d.getUint16(at + 28, true);
+      if (from + size > e) throw 0;
+      files.set(td.decode(buf.subarray(o + 46, o + 46 + nl)), buf.slice(from, from + size)); o += 46 + nl + d.getUint16(o + 30, true) + d.getUint16(o + 32, true);
+    }
+  } catch { throw bad('it was unpacked and packed again, or it is damaged'); }
+  let info; try { info = JSON.parse(td.decode(files.get('sidekick.json'))); } catch { throw bad('its list of sources is missing'); }
+  if (info?.format !== 'sidekick' || info.version !== 1 || !Array.isArray(info.sources) || !Array.isArray(info.findings)) throw bad('it was made by a version this page does not know');
+  const str = (v, n = 20000) => typeof v === 'string' ? v.slice(0, n) : '', sources = [];
+  for (const s of info.sources) {
+    const mine = [];
+    for (const f of Array.isArray(s.files) ? s.files : []) {
+      const bytes = files.get(f.path); if (!bytes) throw bad(`${str(f.path, 100)} is missing`);
+      const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
+      if (sha256 !== f.sha256) throw bad(`${str(f.path, 100)} was changed after it was saved`);
+      mine.push({ file: new File([bytes], str(f.path, 200).replace(/^.*[\\/]/, ''), { type: str(f.mime, 100) }), sha256, what: str(f.what, 200), at: str(f.at, 40) });
+    }
+    sources.push({ id: str(s.id, 10), title: str(s.title, 300), url: safeUrl(str(s.url, 4000)), read: str(s.read, 40), how: str(s.how, 4000), files: mine });
+  }
+  const findings = info.findings.map(f => ({ key: str(f.key, 200) || null, kind: 'note', title: str(f.title, 200) || 'Untitled finding', text: str(f.text), when: parseWhen(str(f.when, 40)) ? str(f.when, 40) : null, link: safeUrl(str(f.link, 4000)), from: str(f.source, 10), at: Number.isInteger(f.at?.page) ? { page: f.at.page } : null, made: f.made?.by ? { by: str(f.made.by, 200) } : null, tool: 'sidekick' }));
+  return { sources, findings };
+}
+
 // ---- the photo's own metadata: date, camera and position from a JPEG's EXIF block
 export function readExif(buf) {
   const d = new DataView(buf); if (d.byteLength < 12 || d.getUint16(0) !== 0xffd8) return null;

@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { parseWhen, parsePlace, toStored, toShown, checkWriteup, csv, report, readExif, safeUrl } from '../core.js';
+import { parseWhen, parsePlace, toStored, toShown, checkWriteup, csv, report, readExif, readSidekick, safeUrl } from '../core.js';
 const id = (n) => `00000000-0000-0000-0000-00000000000${n}`, f = (n, status, more = {}) => ({ id: id(n), n, status, title: `t${n}`, text: '', source: 's', subjects: [], history: [], ...more });
 test('dates of any precision, and impossible ones', () => { assert.equal(parseWhen('2024')[1], 'year'); assert.equal(parseWhen('2024-02-29 14:30')[1], 'minute'); assert.equal(parseWhen('2023-02-29'), null); assert.equal(parseWhen('2024-13'), null); assert.equal(parseWhen('last week'), null); });
 test('coordinates', () => { assert.deepEqual(parsePlace('31.5, -34.4'), { lat: 31.5, lng: -34.4 }); assert.equal(parsePlace('95, 10'), null); assert.equal(parsePlace('Gaza'), null); });
@@ -13,3 +13,9 @@ test('the report escapes what it is given and marks what is unchecked', () => {
 test('only web addresses become links', () => { assert.equal(safeUrl('javascript:x'), ''); assert.equal(safeUrl('https://a.b'), 'https://a.b'); });
 test('a damaged photo gives no metadata rather than an error', () => { const b = new Uint8Array(64); b.set([0xff, 0xd8, 0xff, 0xe1, 0, 40, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x49, 0x49, 42, 0, 255, 255, 255, 255]); assert.equal(readExif(b.buffer), null); });
 test('date, camera and position from a photo', async () => { const { readFileSync, existsSync } = await import('node:fs'); const p = new URL('./gps.jpg', import.meta.url); assert.ok(existsSync(p)); const b = readFileSync(p); const r = readExif(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); assert.equal(r.taken, '2024-03-05 14:30:00'); assert.equal(r.camera, 'Test Camera One'); assert.ok(Math.abs(r.place.lat + 1.5) < 1e-6 && Math.abs(r.place.lng - 36.75) < 1e-6); });
+test('a record from the Sidekick extension: files are checked, odd values are dropped', async () => {
+  const { readFileSync } = await import('node:fs'), bytes = readFileSync(new URL('./sample.sidekick.zip', import.meta.url)), r = await readSidekick(new File([bytes], 'a.sidekick.zip'));
+  assert.ok(r.sources[0].files.length >= 2); assert.equal(r.findings[0].tool, 'sidekick'); assert.equal(r.findings[0].when, '2026-03-03'); assert.match(r.sources[0].url, /^http/);
+  const at = bytes.indexOf('Residents'), hurt = Buffer.from(bytes); hurt[at] ^= 1; await assert.rejects(readSidekick(new File([hurt], 'a')), /was changed after it was saved/);
+  await assert.rejects(readSidekick(new File([bytes.subarray(0, 900)], 'a')), /cannot be used/); await assert.rejects(readSidekick(new File(['hello'], 'a')), /cannot be used/);
+});
