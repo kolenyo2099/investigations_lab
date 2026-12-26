@@ -14,8 +14,8 @@ Every answer comes with a range. The camera is only ever worked out from the mar
 
 - **One camera.** A camera is 13 numbers: its spot, its direction, the zoom, the centre and bend of the lens, the slope of the ground, and the height of the street against the feet of the buildings. The solver tries spots all around the marked corners with ten lenses, then improves the best ones step by step (Levenberg-Marquardt).
 - **Unknown stays unknown.** Zoom, crop, lens, slope and pavement are never asked for or guessed by AI. Each may vary within limits that are written in `problem()`.
-- **300 tries.** Every mark and everything assumed is moved by its likely error, and the camera is worked out again. The area on the map and every range hold 95% of those answers. Likely errors: 2 pixels for a click in a 1920 × 1080 picture and more in larger ones, 0.5 m for a corner of a map outline, 1.5 m for a spot set freely, 3 cm for a known size.
-- **Wrong corners.** Each corner is left out in turn. If the others then agree with each other, and far better than before, its number is shown.
+- **300 tries.** Every mark and everything assumed is moved by its likely error, one corner is left out in case it is wrong, and the camera is worked out again. The area on the map and every range hold 95% of those answers. Likely errors: 2 pixels for a click in a 1920 × 1080 picture and more in larger ones, 0.5 m for a corner of a map outline, 1.5 m for a spot set freely, 3 cm for a known size.
+- **Wrong corners.** Each corner is left out in turn. If the others then agree with each other, and far better than before, its number is shown. This needs six corners. With four, the page always says that it is not enough.
 - **Measuring.** A line of sight is followed through the photo to the street, and up from there. Pull a corner up along its edge and the wall gets a height; the building becomes a simple block.
 - **Second look.** The first answer is hidden, also in the saved project, until the second person has finished. Then both are listed side by side.
 
@@ -29,47 +29,58 @@ Files never leave the device. The map asks OpenStreetMap, Nominatim, OpenFreeMap
 
 | Test | Camera off by | 9 in 10 under | Length of the area | True spot inside |
 | --- | --- | --- | --- | --- |
-| 8 corners, 6 to 70 m away | 1.5 m | 5.8 m | 13 m | 100% |
-| 12 corners | 1.4 m | 3.8 m | 8 m | 94% |
-| 5 corners | 2.6 m | 8.5 m | 21 m | 99% |
-| 8 corners set freely, as on a satellite picture | 4.4 m | 11.1 m | 36 m | 100% |
-| Zoomed in, 60 to 700 m away | 4.5 m | 20.0 m | 44 m | 95% |
-| From 8 to 30 m up | 2.0 m | 6.2 m | 14 m | 95% |
-| Up to 60% of the width cropped off | 3.0 m | 10.8 m | 21 m | 95% |
-| Steep ground, slopes around 10% | 1.4 m | 4.2 m | 12 m | 95% |
-| 640 × 360 picture | 1.5 m | 5.8 m | 14 m | 95% |
+| 8 corners, 6 to 70 m away | 1.9 m | 5.2 m | 18 m | 100% |
+| 12 corners | 1.4 m | 4.1 m | 9 m | 97% |
+| 6 corners | 1.8 m | 6.7 m | 35 m | 100% |
+| 8 corners set freely, as on a satellite picture | 5.1 m | 13.5 m | 42 m | 100% |
+| Zoomed in, 60 to 700 m away | 4.3 m | 18.2 m | 62 m | 98% |
+| From 8 to 30 m up | 1.9 m | 6.3 m | 21 m | 99% |
+| Up to 60% of the width cropped off | 3.3 m | 11.2 m | 28 m | 99% |
+| Steep ground, slopes around 10% | 1.6 m | 3.9 m | 16 m | 98% |
+| 640 × 360 picture | 1.6 m | 5.8 m | 22 m | 98% |
 
 | Known sizes given | Height of a person | Distance between two spots | Truth in the range |
 | --- | --- | --- | --- |
-| None | ± 77 cm | ± 49% | 99 to 100% |
-| One | ± 27 cm | ± 25% | 94 to 99% |
-| Two | ± 21 cm | ± 19% | 96 to 99% |
+| None | ± 86 cm | ± 56% | 100% |
+| One | ± 32 cm | ± 29% | 97 to 98% |
+| Two | ± 21 cm | ± 20% | 97 to 100% |
 
-Walls pulled up: ± 8%, truth in the range 98%, but only 89% when much of the picture was cropped off.
+Walls pulled up: ± 11%, truth in the range 99%, or 94% when much of the picture was cropped off.
 
-**One wrong corner**, 100 streets for each row.
+**One wrong corner**, 100 made-up streets for each row.
 
-| Marked | Wrong by | Right corner named | Another corner named | General warning | **No warning** |
-| --- | --- | --- | --- | --- | --- |
-| 8 | 3 m | 26 | 2 | 7 | **65**, camera 2 m off |
-| 8 | 6 m | 62 | 3 | 8 | **27**, camera 2 m off |
-| 8 | 12 m | 79 | 3 | 4 | **14**, camera 4 m off |
-| 12 | 6 m | 79 | 0 | 0 | **21**, camera 1 m off |
-| 6 | 12 m | 65 | 4 | 13 | **18**, camera 3 m off, once 20 m with a small area |
+| Marked | Wrong by | Right corner named | Another corner named | General warning | No warning | **No warning, and the true spot outside the area** |
+| --- | --- | --- | --- | --- | --- | --- |
+| 8 | 3 m | 34 | 4 | 15 | 47 | **3** |
+| 8 | 6 m | 68 | 4 | 8 | 20 | **1** |
+| 8 | 12 m | 77 | 5 | 5 | 13 | **1** |
+| 12 | 6 m | 79 | 0 | 0 | 21 | **1** |
+| 6 | 12 m | 68 | 1 | 15 | 16 | **3** |
 
-**Real streets.** Five pictures from [KITTI](https://www.cvlibs.net/datasets/kitti/), where the car recorded its place within centimetres, matched with OpenStreetMap outlines. The pictures are not in this repository, and the corners were marked during development, not by an independent person.
+With every corner right, one was still named in 0 to 5 of 100 streets. Mirrored photos got a warning in 165 of 166 streets with 8 corners, and in 183 of 187 with 6.
+
+**Real streets.** Five pictures from [KITTI](https://www.cvlibs.net/datasets/kitti/), where the car recorded its place within centimetres, matched in the tool itself with the outlines it loads from OpenStreetMap. The pictures are not in this repository, and the corners were marked during development, not by an independent person.
 
 | Corners marked | Camera off by | Area |
 | --- | --- | --- |
-| 10 | 2.1 m | 10.5 × 2.3 m |
-| 9 | 0.3 m | 15.2 × 4.1 m |
-| 8 | 0.7 m | 6.4 × 5.6 m |
-| 7 | 0.9 m | 9.4 × 4.3 m |
-| 4, all in one part of the picture | **63 m** | 172 × 12 m, shown as "not enough to tell yet" |
+| 10 | 0.9 m | 12.4 × 3.8 m |
+| 9 | 0.7 m | 20.0 × 6.1 m |
+| 8 | 0.6 m | 7.6 × 6.7 m |
+| 7 | 0.8 m | 14.2 × 5.7 m |
+| 4, all in one part of the picture | 2.8 m | 102 × 11 m, shown as "not enough to tell yet" |
 
-The recorded spot was inside the area each time, and in 99% of 1,116 random choices of 4 to 8 of these corners. With 4 corners one answer in ten was more than 30 m off, with 6 more than 4 m, with 8 more than 2 m.
+The recorded spot, direction, height and lens were inside the ranges each time. Then the tool got random choices of the corners in the first four:
 
-In one of these streets parked cars hid the feet of most walls. A person measured by laser at 1.72 m came out as 1.79 m (1.57 to 1.99) once the height of the person beside them was given, as 1.87 m (0.92 to 4.10) with the height of a car 4 m further off, and as 1.61 m (0.01 to 6.73) with nothing given.
+| Corners chosen | Choices | True spot inside | Camera off by | 1 in 10 over |
+| --- | --- | --- | --- | --- |
+| 4 | 332 | 89% | 4.6 m | 62 m |
+| 5 | 307 | 99% | 1.5 m | 12 m |
+| 6 | 341 | 99% | 1.0 m | 4 m |
+| 7 or 8 | 560 | 100% | 0.8 m | 3 m |
+
+And in 348 tries, one corner was moved to a wrong building corner 3 to 19 m away. The tool named the right one in 77%, another one in 2%, and gave a general warning in 4%. There was no warning in 17%; in 2% the true spot was also outside the area.
+
+In one of these streets parked cars hid the feet of most walls. A person measured by laser at 1.72 m came out as 1.79 m (1.56 to 2.01) once the height of the person beside them was given, as 1.87 m (0.84 to 4.27) with the height of a car 4 m further off, and as 1.67 m (0.01 to 7.61) with nothing given.
 
 Untested: phone and CCTV pictures, and marks made by other people.
 
@@ -97,4 +108,4 @@ node --test tests/solver.test.mjs        # the calculations
 node tests/e2e.cjs                       # the whole tool; needs Playwright and a local server
 ```
 
-The second test uses a stand-in for the map servers. The sample is drawn by `samples/make.py`. The street does not exist, and its true answers are known, so both tests check against them.
+The second test uses a stand-in for the map servers; the real streets above were matched with the real ones. The sample is drawn by `samples/make.py`. The street does not exist, and its true answers are known, so both tests check against them.

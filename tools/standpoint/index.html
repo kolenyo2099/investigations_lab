@@ -36,12 +36,12 @@
         </div>
         <p id="msg" class="imp-msg" role="status" hidden></p>
         <details class="fmt-d"><summary>How it works, and where it goes wrong</summary>
-          <p><b>What it does.</b> From your marks it works out the one camera that would see those corners there. Then it moves every mark by its likely error and works it out again, 300 times. The area on the map and every range hold 95% of those answers.</p>
+          <p><b>What it does.</b> From your marks it works out the one camera that would see those corners there. Then it does the same another 300 times, with every mark moved by its likely error and one corner left out in case it is wrong. The area on the map and every range hold 95% of those answers.</p>
           <p><b>What it leaves open.</b> The zoom, the bend of the lens, whether the photo was cropped, the slope of the street and the height of the pavement are all treated as unknown. Nothing is guessed by AI.</p>
           <p><b>Eight corners or more.</b> Choose them near and far, left and right. With four or five the area is often large, and one wrong corner can go unnoticed. The yellow lines should sit on the buildings over the whole photo.</p>
           <p><b>Mark where walls meet the ground.</b> On satellite pictures roofs are shifted by several metres, so the outlines of the map are safer. Do not mix the two: they can be shifted against each other.</p>
           <p><b>Heights need a known size.</b> Corners on a map say little about how high the camera was. Give the height of one thing you are sure of, close to what you measure, and the ranges become much smaller.</p>
-          <p><b>A good fit is not proof.</b> Repeated or similar houses can fit too. A mirrored picture does not fit at all. Ask a second person to repeat it without seeing your answer.</p></details>
+          <p><b>A good fit is not proof.</b> Repeated or similar houses can fit too. A mirrored picture almost never fits. Ask a second person to repeat it without seeing your answer.</p></details>
         <details class="fmt-d"><summary>What this page contacts</summary>
           <p>Your photo and your marks never leave this device. The map does fetch data, and each request tells the server which area you look at: <b>OpenStreetMap</b> for the street map and, through Nominatim, for the place search, <b>OpenFreeMap</b> for the outlines of buildings, and <b>Esri</b> for satellite pictures if you choose them. The sample contacts nothing.</p></details>
       </div>

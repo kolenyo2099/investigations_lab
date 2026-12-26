@@ -3,11 +3,12 @@ import { handles } from './handles.js';
 import { open } from './model.js';
 const VENDOR = '../geolocator/assets/vendor/maplibre-gl/', empty = { type: 'FeatureCollection', features: [] };
 const poly = (rings, properties = {}) => ({ type: 'Feature', properties, geometry: { type: 'Polygon', coordinates: rings.map(r => [...open(r), r[0]]) } });
+const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'; // the map shows a credit once when a longer one holds it
 const STYLE = () => ({ version: 8,
   sources: {
-    map: { type: 'raster', tileSize: 256, maxzoom: 19, tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' },
+    map: { type: 'raster', tileSize: 256, maxzoom: 19, tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], attribution: OSM },
     satellite: { type: 'raster', tileSize: 256, maxzoom: 19, tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], attribution: 'Imagery &copy; Esri' },
-    houses: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: 'Outlines: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>' },
+    houses: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: OSM + ', <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">&copy; OpenMapTiles</a>' },
     own: { type: 'geojson', data: empty }, blocks: { type: 'geojson', data: empty }
   },
   layers: [
@@ -19,7 +20,7 @@ const STYLE = () => ({ version: 8,
     { id: 'blocks', type: 'fill-extrusion', source: 'blocks', layout: { visibility: 'none' }, paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-opacity': .95 } }
   ] });
 
-export async function mapPane(box, on, view, plain) { // on: { click(lnglat, exact), start(), moved(h), done(h, went), draw(), rest(), found(), trouble(text) }; plain: a drawn street without a background map
+export async function mapPane(box, on, view, plain) { // on: { click(lnglat, exact), start(), moved(h), done(h, went), draw(), rest(), found(), waits(), trouble(text) }; plain: a drawn street without a background map
   const gl = await import(new URL(VENDOR + 'maplibre-gl.mjs', import.meta.url).href); if (!document.getElementById('gl-css')) { const l = document.createElement('link'); l.id = 'gl-css'; l.rel = 'stylesheet'; l.href = new URL(VENDOR + 'maplibre-gl.css', import.meta.url).href; document.head.append(l); }
   const style = STYLE(); if (plain) { for (const s of ['map', 'satellite', 'houses']) delete style.sources[s]; style.layers = style.layers.filter(l => !['map', 'satellite', 'houses'].includes(l.id)); }
   const svg = box.querySelector('svg'), map = new gl.Map({ container: box.querySelector('.gl'), style, center: view.c, zoom: view.z, maxZoom: 22, maxPitch: 75, renderWorldCopies: false, attributionControl: false, canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true } });
@@ -40,7 +41,7 @@ export async function mapPane(box, on, view, plain) { // on: { click(lnglat, exa
   };
   const snap = (x, y, r = 14) => { const [w, s] = to(x - r, y + r), [e, n] = to(x + r, y - r); let best = null, d = r; for (const q of spots) if (q[0] > w && q[0] < e && q[1] > s && q[1] < n) { const p = at(q), k = Math.hypot(p[0] - x, p[1] - y); if (k < d) { d = k; best = q; } } return best; };
   const tap = (x, y, e) => { const q = snap(x, y, e.pointerType === 'touch' ? 24 : 14); on.click(q || to(x, y), !!q); };
-  const H = handles(svg, { from, start: on.start, moved: on.moved, done: on.done, beside: tap });
+  const H = handles(svg, { from, start: on.start, moved: on.moved, done: on.done, beside: tap, waits: on.waits });
   svg.addEventListener('pointerdown', (e) => { const g = e.target.closest?.('.h'); if (!g || e.button) return; const h = H.near(...from(e), e.pointerType === 'mouse' ? 15 : 26); e.preventDefault(); e.stopPropagation(); if (h) H.hold(h, e); });
   svg.addEventListener('wheel', (e) => { e.preventDefault(); map.zoomTo(map.getZoom() - e.deltaY * (e.deltaMode ? .06 : .002), { around: map.unproject(from(e)), animate: false }); }, { passive: false });
   map.on('click', (e) => { if (e.originalEvent.target.closest?.('.h')) return; tap(e.point.x, e.point.y, e.originalEvent); });
@@ -48,12 +49,13 @@ export async function mapPane(box, on, view, plain) { // on: { click(lnglat, exa
   map.on('render', on.draw); map.on('idle', gather); map.on('moveend', on.rest); map.on('sourcedata', (e) => { if (e.sourceId === 'houses' && e.isSourceLoaded) gather(); });
   let told = false; map.on('error', (e) => { if (e.sourceId === 'houses' && !told) { told = true; on.trouble('The outlines of buildings could not be loaded. You can still set pins by hand; they count as good to 1.5 m.'); } });
   await new Promise(ok => map.once('styledata', ok));
+  const go = (c, z, still) => map[still || Math.abs(z - map.getZoom()) > 3 || !map.getBounds().contains(c) ? 'jumpTo' : 'easeTo']({ center: c, zoom: z, duration: 600 }); // over a longer way the map jumps: gliding would ask the servers for hundreds of pictures nobody looks at
   const line = ([a, b], w) => { const [x, y] = [b[0] - a[0], b[1] - a[1]], c = Math.cos(a[1] * Math.PI / 180), l = Math.hypot(x * c, y) || 1, d = w / 111320 / l; return [[a[0] - y * d / c, a[1] + x * c * d], [b[0] - y * d / c, b[1] + x * c * d], [b[0] + y * d / c, b[1] - x * c * d], [a[0] + y * d / c, a[1] - x * c * d]]; };
   return {
     map, svg, at, to, snap, sync: H.sync, focus: H.focus, get blocks() { return blocks; }, view: () => ({ c: map.getCenter().toArray(), z: map.getZoom() }),
     own(l, extra = []) { map.getSource('own').setData({ type: 'FeatureCollection', features: [...extra.map(b => poly(b.rings, { color: b.color, flat: true })), ...l.map(b => poly(b.rings, { color: b.color }))] }); for (const b of l) add(b.rings, b); keep(); }, // outlines that come with a sample or a saved project
     base(id) { if (plain) return; for (const k of ['map', 'satellite']) map.setLayoutProperty(k, 'visibility', k === id ? 'visible' : 'none'); map.setPaintProperty('houses', 'line-color', id === 'satellite' ? '#ffe26a' : '#1747a6'); },
-    go(c, z, still) { map[still ? 'jumpTo' : 'easeTo']({ center: c, zoom: z, duration: 600 }); }, fit(l, still) { const b = new gl.LngLatBounds(); l.forEach(q => b.extend(q)); map.fitBounds(b, { padding: { top: 70, bottom: 45, left: 45, right: 45 }, maxZoom: 20, bearing: map.getBearing(), pitch: map.getPitch(), animate: !still, duration: 600 }); },
+    go, fit(l, still) { const b = new gl.LngLatBounds(); l.forEach(q => b.extend(q)); const v = map.cameraForBounds(b, { padding: { top: 70, bottom: 45, left: 45, right: 45 }, maxZoom: 20, bearing: map.getBearing(), pitch: map.getPitch() }); if (v) go(v.center, v.zoom, still); },
     tilt(on3, bearing) { for (const l of plain ? ['own-line'] : ['own-line', 'houses']) map.setPaintProperty(l, 'line-opacity', on3 ? .35 : 1); map.setLayoutProperty('blocks', 'visibility', on3 ? 'visible' : 'none'); on3 ? (map.dragRotate.enable(), map.touchZoomRotate.enableRotation()) : (map.dragRotate.disable(), map.touchZoomRotate.disableRotation()); map.easeTo({ pitch: on3 ? 62 : 0, bearing: on3 ? bearing : 0, duration: 700 }); },
     solid(l) { map.getSource('blocks').setData({ type: 'FeatureCollection', features: l.map(b => poly(b.line ? [line(b.line, b.w)] : b.rings, { color: b.color, top: b.top, base: b.base || 0 })) }); },
     frame: () => new Promise(ok => { map.once('render', () => ok(map.getCanvas())); map.triggerRepaint(); }), away: () => map.remove()

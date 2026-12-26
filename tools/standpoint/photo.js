@@ -1,6 +1,6 @@
 // The photo: zoom with the wheel or two fingers, drag to move it, click to mark a spot.
 import { handles } from './handles.js';
-export function photoPane(box, on) { // on: { click(u, v, zoom), start(), moved(h), done(h, went), draw() }
+export function photoPane(box, on) { // on: { click(u, v, zoom), start(), moved(h), done(h, went), draw(), waits() }
   const img = box.querySelector('img'), svg = box.querySelector('svg'), glass = box.querySelector('.glass'), V = { k: 1, x: 0, y: 0, w: 1, h: 1, free: false };
   const from = (e) => { const r = box.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, at = (q) => [V.x + q[0] * V.k, V.y + q[1] * V.k], to = (x, y) => [(x - V.x) / V.k, (y - V.y) / V.k];
   const small = () => Math.min(box.clientWidth / V.w, box.clientHeight / V.h) || 1;
@@ -9,7 +9,7 @@ export function photoPane(box, on) { // on: { click(u, v, zoom), start(), moved(
   const show = ([u, v], k = Math.max(V.k, small() * 3)) => { V.k = Math.min(12, k); V.free = true; V.x = box.clientWidth / 2 - u * V.k; V.y = box.clientHeight / 2 - v * V.k; place(); };
   const look = (h) => { const q = h && to(...h.at), n = 132; glass.hidden = !h; if (!h) return; const c = glass.getContext('2d'), r = devicePixelRatio || 1, z = Math.max(4, V.k * 2.5); if (glass.width !== n * r) glass.width = glass.height = n * r; c.setTransform(r, 0, 0, r, 0, 0); c.imageSmoothingEnabled = false; c.fillStyle = '#0f1720'; c.fillRect(0, 0, n, n); c.drawImage(img, n / 2 - q[0] * z, n / 2 - q[1] * z, V.w * z, V.h * z); c.strokeStyle = '#0f1720'; c.lineWidth = 3; for (const s of [3, 1]) { c.lineWidth = s; c.strokeStyle = s === 3 ? '#0f1720' : '#ffe26a'; c.beginPath(); c.moveTo(n / 2, 0); c.lineTo(n / 2, n / 2 - 7); c.moveTo(n / 2, n / 2 + 7); c.lineTo(n / 2, n); c.moveTo(0, n / 2); c.lineTo(n / 2 - 7, n / 2); c.moveTo(n / 2 + 7, n / 2); c.lineTo(n, n / 2); c.stroke(); } const left = h.at[0] > box.clientWidth / 2; glass.style.left = left ? '10px' : 'auto'; glass.style.right = left ? 'auto' : '10px'; };
   const tap = (x, y) => { const [u, v] = to(x, y); if (u >= 0 && v >= 0 && u <= V.w && v <= V.h) on.click(u, v, V.k); };
-  const H = handles(svg, { from, start: on.start, moved: (h) => { on.moved(h); look(H.now(h.id)); }, done: (h, went) => { look(null); on.done(h, went); }, beside: (x, y) => { look(null); tap(x, y); } });
+  const H = handles(svg, { from, start: on.start, moved: (h) => { on.moved(h); look(H.now(h.id)); }, done: (h, went) => { look(null); on.done(h, went); }, beside: (x, y) => { look(null); tap(x, y); }, waits: on.waits });
   const fingers = new Map(); let drag = null;
   box.addEventListener('pointerdown', (e) => {
     if (e.target.closest('button,label,input,.seg') || e.button) return; const q = from(e), h = !fingers.size && H.near(...q, e.pointerType === 'mouse' ? 13 : 26); e.preventDefault(); if (h) return H.hold(h, e);

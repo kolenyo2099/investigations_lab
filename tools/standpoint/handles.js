@@ -11,7 +11,7 @@ export function room() { // out of several places for a label, picks the one tha
   const used = [], over = (a) => used.reduce((s, b) => s + Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1])), 0);
   return { take(x, y, r) { used.push([x - r, y - r, x + r, y + r]); }, pick(l) { let k = 0, low = Infinity; l.forEach((b, i) => { const s = over(b) + i * .4; if (s < low) { low = s; k = i; } }); used.push(l[k]); return k; } };
 }
-// on: { from(event) -> [x, y] in the pane, start(), moved(handle), done(handle, went), beside(x, y, event) }. sync(list) shows the spots:
+// on: { from(event) -> [x, y] in the pane, start(), moved(handle), done(handle, went), beside(x, y, event), waits() -> a new mark is expected here }. sync(list) shows the spots:
 // { id, look, text, label, at: [x, y], move(x, y), remove(), odd, tag }
 export function handles(svg, on) {
   const els = new Map(); let list = [], held = null; const layer = document.createElementNS(NS, 'g'); svg.append(layer);
@@ -29,7 +29,7 @@ export function handles(svg, on) {
     hold(h, e) { // follow the pointer until it is let go
       const s = on.from(e), a = [...h.at], id = e.pointerId; let went = false; held = h.id; els.get(h.id)?.focus({ preventScroll: true });
       const mv = (e) => { if (e.pointerId !== id) return; const q = on.from(e); if (!went && Math.hypot(q[0] - s[0], q[1] - s[1]) < 3) return; if (!went) { went = true; on.start(); } const n = list.find(x => x.id === held); if (n) { n.move(a[0] + q[0] - s[0], a[1] + q[1] - s[1]); on.moved(n); } };
-      const up = (e) => { if (e.pointerId !== id) return; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); const n = list.find(x => x.id === held); held = null; went || !n || Math.hypot(n.at[0] - s[0], n.at[1] - s[1]) < 12 ? on.done(n, went) : on.beside(...s, e); }; // a tap beside a spot, not on it, marks a new one
+      const up = (e) => { if (e.pointerId !== id) return; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); const n = list.find(x => x.id === held); held = null; went || !n || !on.waits() && Math.hypot(n.at[0] - s[0], n.at[1] - s[1]) < 12 ? on.done(n, went) : on.beside(...s, e); }; // a tap beside a spot, or while a new mark is expected here, is a new mark
       addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
     },
     now: (id) => list.find(h => h.id === id),
