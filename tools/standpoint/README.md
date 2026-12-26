@@ -12,11 +12,12 @@ Every answer comes with a range. The camera is only ever worked out from the mar
 
 `solver.js` holds the calculations and needs neither a page nor a library.
 
-- **One camera.** A camera is 15 numbers: its spot, its direction, the zoom, the centre and bend of the lens, the slope of the ground, the height of the street against the feet of the buildings, and how far the satellite picture lies from the map. The solver tries spots all around the marks with ten lenses, then improves the best ones step by step (Levenberg-Marquardt).
+- **One camera.** A camera is 15 numbers: its spot, its direction, the zoom, the centre and bend of the lens, the slope of the ground, the height of the street against the feet of the buildings, and how far the satellite picture lies from the map. Two more are added when roofs are marked on a satellite picture: how far roofs are shifted there, to the east and to the north, for each metre of height. The solver tries spots all around the marks with ten lenses, then improves the best ones step by step (Levenberg-Marquardt).
 - **Unknown stays unknown.** Zoom, crop, lens, slope and pavement are never asked for or guessed by AI. Each may vary within limits that are written in `problem()`.
 - **300 tries.** Every mark and everything assumed is moved by its likely error, one mark is left out in case it is wrong, and the camera is worked out again. The area on the map and every range hold 95% of those answers. Likely errors: 2 pixels for a click in a 1920 × 1080 picture and more in larger ones, 0.5 m for a corner of a map outline, 0.75 m for a spot set by hand and more when zoomed out or on a coarse picture, 3 cm for a known size.
 - **A poor map, or a wrong mark?** Neither is known beforehand. So every case is worked out: the errors of the map as above, twice and four times as large, and, with six marks or more, each mark in turn being on the wrong spot. The 300 tries are shared out by how well the marks support each case. If more than 60% go to one mark being wrong, or to one of two, the page shows its number. With four marks it always says that it is not enough.
-- **Satellite pictures.** Spots can be marked on the picture alone, or together with corners of the map; the shift between the two is then worked out as well. With the picture alone, the place found is as far off as the picture is. How far that can be stands beside the coordinates, with the date and the size of a pixel, as Esri gives them. In some regions the map only holds a coarser version, 1.2 m a pixel in the places tried in Sudan, Mali and Mozambique instead of 0.3 to 0.5 m; then that one is shown, and marks on it count as less exact. Esri [explains the figure](https://github.com/Esri/wayback) as the distance from the true location that things in the picture stay within.
+- **Satellite pictures.** Spots can be marked on the picture alone, or together with corners of the map; the shift between the two is then worked out as well. With the picture alone, the place found is as far off as the picture is. How far that can be stands beside the coordinates; Esri [explains the figure](https://github.com/Esri/wayback) as the distance from the true location that things in the picture stay within. The date and the size of a pixel are shown too, as Esri gives them for the zoom on screen. Where the finest version is missing, the next coarser one is shown, and marks on it count as less exact. Of 44 built-up places in 19 countries with little or no Street View, 25 had 0.3 to 0.5 m a pixel, 14 had 0.5 to 0.6 m and 5 had 1.0 to 1.2 m; 37 of the pictures were taken in 2024 or later.
+- **Roofs.** A satellite hardly ever looks straight down, so on its pictures roofs lie beside their own walls: the higher the further, and all in the same direction. A mark with “Not on the ground” ticked can be at any height, and that shift is worked out together with the camera.
 - **Photo on the map.** The photo is laid on the ground as seen from above. Where the map has no outlines to compare, kerbs, paths and road markings should line up.
 - **Measuring.** A line of sight is followed through the photo to the street, and up from there. Pull a mark up along the edge of a wall and the wall gets a height; a building on the map becomes a simple block.
 - **Second look.** The first answer is hidden, also in the saved project, until the second person has finished. Then both are listed side by side.
@@ -39,6 +40,10 @@ Files never leave the device. The map asks OpenStreetMap, Nominatim, OpenFreeMap
 | 8 spots on a satellite picture, each about 1.2 m off | 3.8 m | 10.6 m | 34 m | 99% |
 | 8 spots on a coarse picture (1.2 m a pixel), each about 1.6 m off | 5.2 m | 14.7 m | 41 m | 99% |
 | 12 such spots | 4.4 m | 10.9 m | 28 m | 99% |
+| 8 corners of roofs on a satellite picture, nothing on the ground | 5.0 m | 22.5 m | 67 m | 100% |
+| 12 such corners | 2.8 m | 7.8 m | 27 m | 100% |
+| 8 spots on a satellite picture, about half of them on roofs | 3.2 m | 12.7 m | 41 m | 100% |
+| 12 such spots | 2.5 m | 6.3 m | 18 m | 98% |
 | Half on the map, half on a picture that lies about 5 m off | 3.2 m | 10.6 m | 43 m | 100% |
 | 8 corners, but the outlines are 1 m off | 3.2 m | 8.2 m | 28 m | 97% |
 | Zoomed in, 60 to 700 m away | 4.2 m | 19.6 m | 87 m | 99% |
@@ -46,6 +51,8 @@ Files never leave the device. The map asks OpenStreetMap, Nominatim, OpenFreeMap
 | Up to 60% of the width cropped off | 3.1 m | 12.6 m | 39 m | 100% |
 | Steep ground, slopes around 10% | 1.5 m | 5.5 m | 19 m | 100% |
 | 640 × 360 picture | 2.0 m | 5.6 m | 27 m | 98% |
+
+In the rows with roofs each spot was about 0.8 m off, the roofs were 3 to 8 m high, and the satellite looked 5 to 30° from the side.
 
 | Known sizes given | Height of a person | Distance between two spots | Truth in the range |
 | --- | --- | --- | --- |
@@ -83,6 +90,8 @@ With every mark right, one was still named in 0 to 5 of 100 streets, and in 6 to
 
 Most of the error came from the picture: it lay 3.8 m from the true positions, and the area on the map does not include that. "Off within the picture" leaves this shift out, as measured with the other photos. The true spot was then inside the area each time, and the true direction and lens were inside their ranges.
 
+**A village without Street View.** One photo taken from a car in Shan State, Myanmar, in December 2022, from [OpenStreetView-5M](https://huggingface.co/datasets/osv5m/osv5m), was matched with Esri's picture of February 2023 (0.55 m a pixel). Hardly anything on the ground could be seen in both, so the marks are nine corners of roofs and the feet of two walls, 28 to 125 m away. The area was 27.4 × 9.1 m. The place stored with such a photo is too rough to judge this: here it lies 23 m further back along the road, and for two other photos by the same driver it lies beside the road. So the edges of the road, which had not been marked, served as a check: with them added, the camera comes out 6 m from the best spot, inside the area. Marks and check were made during development too. To find such a photo, 155 from 24 countries were looked through; most show tracks, bare roads or trees, with too little to mark.
+
 **Real streets, marked on corners of the map.** Five pictures from [KITTI](https://www.cvlibs.net/datasets/kitti/), where the car also recorded its place within centimetres, matched in the tool with the outlines it loads from OpenStreetMap. These corners were marked during development too. No pictures of either set are in this repository.
 
 | Corners marked | Camera off by | Area |
@@ -115,7 +124,7 @@ Untested: phone and CCTV pictures, and marks made by other people.
 - Tell apart places that look the same.
 - Find spots where there are none. On country roads with only gravel, trees and fields, nothing could be marked in both pictures. Haze, deep shadow and trees over the road hide spots as well.
 - See what changed between the photo and the satellite picture. Paint, kerbs and paths are redone; compare the dates.
-- Correct the map or the picture. Outlines can be out of date or shifted, a whole satellite picture can lie metres off, and roofs in it lie further off still. Mark the ground.
+- Correct the map or the picture. Outlines can be out of date or shifted, and a whole satellite picture can lie metres off.
 - Handle fisheye lenses, panoramas, and streets that bend up or down.
 - Reach centimetres. That needs a 3D model of the place made from many photos or a scan. One study came [within 9 cm on average](https://pmc.ncbi.nlm.nih.gov/articles/PMC13139784/) that way.
 

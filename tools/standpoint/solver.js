@@ -1,15 +1,17 @@
 // Where a camera stood, from spots marked in a photo and on a map or satellite picture. No page and no library needed.
 // World: metres east, north and up. Photo: pixels from the top left.
-// A camera is 15 numbers: [east, north, up, bearing, tilt, roll, ln(focal length in pixels), centre x, centre y, bend, slope east, slope north, road, shift east, shift north]
+// A camera is 15 numbers: [east, north, up, bearing, tilt, roll, ln(focal length in pixels), centre x, centre y, bend, slope east, slope north, road, shift east, shift north],
+// and 2 more when roofs were marked on a satellite picture: [lean east, lean north]
 //   centre: how far the lens axis lies from the middle of the photo, in half diagonals (a cropped photo has it off the middle)
 //   bend:   how far the lens pushes a corner of the photo out or in, as a share
 //   slope:  rise of the ground per metre; heights below are heights above that ground, at the feet of the buildings
 //   road:   how much higher or lower the street is than the feet of the buildings
 //   shift:  how far a spot on the satellite picture has to be moved to fit the outlines of the map; 0 unless spots were marked on both
-const N = 15, FIXED = N - 5, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+//   lean:   how far a roof lies off its own walls on the satellite picture, in metres for each metre of height, since the satellite did not look straight down
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const image = (w, h) => ({ w, h, hd: Math.hypot(w, h) / 2 });
 export const floor = (p, x, y) => p[10] * x + p[11] * y;
-const lift = (p, X) => [X[0], X[1], X[2] + floor(p, X[0], X[1])], place = (p, q) => q.pic ? [q.X[0] + p[13], q.X[1] + p[14], q.X[2]] : q.X;
+const lift = (p, X) => [X[0], X[1], X[2] + floor(p, X[0], X[1])], place = (p, q) => q.pic ? [q.X[0] + p[13] - q.X[2] * (p[15] || 0), q.X[1] + p[14] - q.X[2] * (p[16] || 0), q.X[2]] : q.X;
 
 export function basis(p) { // right, up and forward of the camera
   const [, , , a, t, r] = p, sa = Math.sin(a), ca = Math.cos(a), st = Math.sin(t), ct = Math.cos(t), sr = Math.sin(r), cr = Math.cos(r);
@@ -38,16 +40,17 @@ export function above(p, G, u, v, im) { // height of a spot in the photo that li
 export const eye = (p) => p[2] - floor(p, p[0], p[1]) - p[12]; // height of the lens above the street
 
 // ---- how far a camera is from explaining what was marked
-// D: { im, pins: [{ u, v, X: [e, n, up], pic, su, sm, sh }], verts: [{ a: [u, v], b: [u, v], s }], sizes: [{ a, b, h, sh, s, sg }], prior: { lnf: [m, s], pp, bend: [m, s], slope, step, shift } }
+// D: { im, pins: [{ u, v, X: [e, n, up], pic, su, sm, sh }], verts: [{ a: [u, v], b: [u, v], s }], sizes: [{ a, b, h, sh, s, sg }], prior: { lnf: [m, s], pp, bend: [m, s], slope, step, shift, lean } }
 //   su: error of the click in pixels, sm: error of the map, sh: error of the height, pic: marked on the satellite picture; verts: upright edges; sizes: things of known height on the street
 // The error of a pin is its click error plus the map error as this camera would show it in the photo. It is worked out anew for every camera that is
 // tried: with weights kept from the last step, the search can run away from the answer when few corners are marked.
 function residuals(p, D, out) {
-  const { im, pins, verts = [], sizes = [], prior } = D, B = basis(p), f = Math.exp(p[6]), [R, U, F] = B, h2 = im.hd * im.hd, end = rows(D) + FIXED; let k = 0, i = end;
+  const { im, pins, verts = [], sizes = [], prior } = D, B = basis(p), f = Math.exp(p[6]), [R, U, F] = B, h2 = im.hd * im.hd; let k = 0, i = rows(D, p);
+  const E = B.map(a => a[0] + p[10] * a[2]), N = B.map(a => a[1] + p[11] * a[2]), up = B.map(a => a[2]), roof = p.length > 15 ? up.map((v, j) => v - p[15] * E[j] - p[16] * N[j]) : up; // one metre east, north and up, seen from the camera. Going up on a satellite picture also moves a spot sideways
   for (const q of pins) {
-    const e0 = q.X[0] + (q.pic ? p[13] : 0), n0 = q.X[1] + (q.pic ? p[14] : 0), d = [e0 - p[0], n0 - p[1], q.X[2] + floor(p, e0, n0) - p[2]], z = dot(d, F); if (z < .05) { out[k++] = 1e3; out[k++] = 1e3; out[i++] = 0; continue; }
+    const [e0, n0] = place(p, q), d = [e0 - p[0], n0 - p[1], q.X[2] + floor(p, e0, n0) - p[2]], z = dot(d, F); if (z < .05) { out[k++] = 1e3; out[k++] = 1e3; out[i++] = 0; continue; }
     const x = f * dot(d, R) / z, y = f * dot(d, U) / z, G = 1 + p[9] * (x * x + y * y) / h2, du = q.u - im.w / 2 - p[7] * im.hd - x * G, dv = q.v - im.h / 2 - p[8] * im.hd + y * G; let c0 = q.su * q.su, c1 = 0, c2 = c0;
-    for (let j = 0; j < 3; j++) { const t = j < 2 ? p[10 + j] : 0, r = R[j] + t * R[2], u = U[j] + t * U[2], g = F[j] + t * F[2], a = (f * r - x * g) / z, b = (f * u - y * g) / z, n = 2 * p[9] * (x * a + y * b) / h2, e = j < 2 ? q.sm : q.sh, A = (a * G + x * n) * e, C = -(b * G + y * n) * e; c0 += A * A; c1 += A * C; c2 += C * C; }
+    for (let j = 0; j < 3; j++) { const w = j ? j < 2 ? N : q.pic ? roof : up : E, a = (f * w[0] - x * w[2]) / z, b = (f * w[1] - y * w[2]) / z, n = 2 * p[9] * (x * a + y * b) / h2, e = j < 2 ? q.sm : q.sh, A = (a * G + x * n) * e, C = -(b * G + y * n) * e; c0 += A * A; c1 += A * C; c2 += C * C; }
     const l0 = Math.sqrt(c0), l1 = c1 / l0; out[k++] = du / l0; out[k++] = (dv - l1 * du / l0) / Math.sqrt(Math.max(1e-9, c2 - l1 * l1)); out[i++] = Math.sqrt(Math.log(Math.max(1, (c0 * c2 - c1 * c1) / q.su ** 4)) + .01);
   }
   for (const l of verts) {
@@ -60,24 +63,24 @@ function residuals(p, D, out) {
     out[k++] = (H - z.h) / Math.hypot(z.sh, click, slope * (z.sg || 0));
   }
   const c = prior.ppm || [0, 0], m = prior.sm || [0, 0]; out[k++] = (p[6] - prior.lnf[0]) / prior.lnf[1]; out[k++] = (p[7] - c[0]) / prior.pp; out[k++] = (p[8] - c[1]) / prior.pp; out[k++] = (p[9] - prior.bend[0]) / prior.bend[1];
-  out[k++] = (p[10] - m[0]) / prior.slope; out[k++] = (p[11] - m[1]) / prior.slope; out[k++] = (p[12] - (prior.stm || 0)) / prior.step; const o = prior.om || [0, 0]; out[k++] = (p[13] - o[0]) / prior.shift; out[k++] = (p[14] - o[1]) / prior.shift; out[k++] = Math.min(0, eye(p) / .3); return i; // the last one: a lens below the street costs, one above it does not
+  out[k++] = (p[10] - m[0]) / prior.slope; out[k++] = (p[11] - m[1]) / prior.slope; out[k++] = (p[12] - (prior.stm || 0)) / prior.step; const o = prior.om || [0, 0]; out[k++] = (p[13] - o[0]) / prior.shift; out[k++] = (p[14] - o[1]) / prior.shift; if (p.length > 15) { const l = prior.lm || [0, 0]; out[k++] = (p[15] - l[0]) / prior.lean; out[k++] = (p[16] - l[1]) / prior.lean; } out[k++] = Math.min(0, eye(p) / .3); return i; // the last one: a lens below the street costs, one above it does not
 }
-const rows = (D) => D.pins.length * 2 + (D.verts?.length || 0) + (D.sizes?.length || 0);
+const rows = (D, p) => D.pins.length * 2 + (D.verts?.length || 0) + (D.sizes?.length || 0) + (p ? p.length - 5 : 0); // with p: and what is expected of any camera
 function solveSym(A, b, n) { // Cholesky; A is overwritten
   for (let j = 0; j < n; j++) { let s = A[j * n + j]; for (let k = 0; k < j; k++) s -= A[j * n + k] ** 2; if (!(s > 0)) return null; const d = A[j * n + j] = Math.sqrt(s); for (let i = j + 1; i < n; i++) { let t = A[i * n + j]; for (let k = 0; k < j; k++) t -= A[i * n + k] * A[j * n + k]; A[i * n + j] = t / d; } }
   const x = new Float64Array(n); for (let i = 0; i < n; i++) { let t = b[i]; for (let k = 0; k < i; k++) t -= A[i * n + k] * x[k]; x[i] = t / A[i * n + i]; } for (let i = n - 1; i >= 0; i--) { let t = x[i]; for (let k = i + 1; k < n; k++) t -= A[k * n + i] * x[k]; x[i] = t / A[i * n + i]; } return x;
 }
-const lndet = (H) => { const A = Float64Array.from(H); solveSym(A, new Float64Array(N), N); let s = 0; for (let i = 0; i < N; i++) s += 2 * Math.log(A[i * N + i]); return Number.isFinite(s) ? s : Infinity; };
-const STEP = [.001, .001, .001, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-4, .001, .001];
+const lndet = (H) => { const A = Float64Array.from(H), N = Math.sqrt(H.length); solveSym(A, new Float64Array(N), N); let s = 0; for (let i = 0; i < N; i++) s += 2 * Math.log(A[i * N + i]); return Number.isFinite(s) ? s : Infinity; };
+const STEP = [.001, .001, .001, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1e-4, .001, .001, 1e-5, 1e-5];
 export function fit(p0, D, iters = 40) { // Levenberg-Marquardt from a first guess
-  let p = Float64Array.from(p0), lam = 1e-3, c = 0, info = null; const M = rows(D) + FIXED + D.pins.length, r = new Float64Array(M), r2 = new Float64Array(M), J = new Float64Array(M * N), m = residuals(p, D, r); for (let i = 0; i < m; i++) c += r[i] * r[i];
+  let p = Float64Array.from(p0), lam = 1e-3, c = 0, info = null; const N = p.length, M = rows(D, p) + D.pins.length, r = new Float64Array(M), r2 = new Float64Array(M), J = new Float64Array(M * N), m = residuals(p, D, r); for (let i = 0; i < m; i++) c += r[i] * r[i];
   for (let it = 0; it < iters; it++) {
     for (let j = 0; j < N; j++) { const q = Float64Array.from(p); q[j] += STEP[j]; residuals(q, D, r2); for (let i = 0; i < m; i++) J[i * N + j] = (r2[i] - r[i]) / STEP[j]; }
     const H = new Float64Array(N * N), g = new Float64Array(N); for (let i = 0; i < m; i++) for (let a = 0; a < N; a++) { g[a] -= J[i * N + a] * r[i]; for (let b = 0; b <= a; b++) H[a * N + b] += J[i * N + a] * J[i * N + b]; } for (let a = 0; a < N; a++) for (let b = a + 1; b < N; b++) H[a * N + b] = H[b * N + a]; info = H;
     let ok = false, gain = 0; for (let t = 0; t < 8; t++) { const A = Float64Array.from(H); for (let a = 0; a < N; a++) A[a * N + a] += lam * (H[a * N + a] + 1e-9); const d = solveSym(A, g, N); if (!d) { lam *= 10; continue; } const q = p.map((v, i) => v + d[i]); residuals(q, D, r2); let e = 0; for (let i = 0; i < m; i++) e += r2[i] * r2[i]; if (e < c) { gain = c - e; p = q; lam = Math.max(1e-9, lam / 8); ok = true; break; } lam *= 6; }
     if (!ok) break; c -= gain; r.set(r2); if (gain < 1e-7 * (1 + c)) break;
   }
-  let cost = 0; for (let i = 0; i < rows(D) + FIXED; i++) cost += r[i] * r[i]; return { p, cost, score: c, dof: Math.max(1, rows(D) - (D.prior.shift > .01 ? 9 : 7)), get proof() { return c + lndet(info); } }; // proof: twice the log of how badly the marks support what D assumes (Laplace)
+  let cost = 0; for (let i = 0; i < rows(D, p); i++) cost += r[i] * r[i]; return { p, cost, score: c, dof: Math.max(1, rows(D) - (D.prior.shift > .01 ? 9 : 7)), get proof() { return c + lndet(info); } }; // proof: twice the log of how badly the marks support what D assumes (Laplace)
 }
 
 const likeliest = (l) => l.reduce((a, b) => b.score < a.score ? b : a);
@@ -105,7 +108,7 @@ function tries(D, ups, ratio, ring, skip) {
   }
   const out = []; for (const [, C, R, lf] of top.filter((_, i) => i % skip === 0 || i < 4)) {
     const X = [R[0][0], R[1][0], R[2][0]], F = [-R[0][2], -R[1][2], -R[2][2]], t = Math.asin(Math.max(-1, Math.min(1, F[2]))), a = Math.atan2(F[0], F[1]), r = Math.atan2(dot(X, [-Math.sin(a) * Math.sin(t), -Math.cos(a) * Math.sin(t), Math.cos(t)]), dot(X, [Math.cos(a), -Math.sin(a), 0]));
-    const s = fit([...C, a, t, r, lf, 0, 0, 0, 0, 0, 0, 0, 0], D); if (!Number.isFinite(s.cost) || Math.cos(s.p[4]) * Math.cos(s.p[5]) < -.2) continue; const B = basis(s.p); if (pins.every(q => project(s.p, lift(s.p, place(s.p, q)), im, B))) out.push(s);
+    const s = fit([...C, a, t, r, lf, 0, 0, 0, 0, 0, 0, 0, 0, ...D.prior.lean ? [0, 0] : []], D); if (!Number.isFinite(s.cost) || Math.cos(s.p[4]) * Math.cos(s.p[5]) < -.2) continue; const B = basis(s.p); if (pins.every(q => project(s.p, lift(s.p, place(s.p, q)), im, B))) out.push(s);
   }
   return distinct(out);
 }
@@ -126,7 +129,7 @@ function cloud(all, cases, count, seed = 3) { // nudge everything within its err
   for (let i = 0; i < count; i++) {
     while ((i + .5) / count > sum && c < cases.length - 1) sum += cases[++c].share; const { D, odd, fit: own } = cases[c], P = D.prior, gone = odd < 0 && D.pins.length > 4 ? i % D.pins.length : -1; // every case gets its share of the tries
     const E = { im: D.im, pins: D.pins.map((q, j) => { const m = (j === odd ? 0 : q.sm) * k; return { ...q, u: q.u + n() * q.su * k, v: q.v + n() * q.su * k, X: [q.X[0] + n() * m, q.X[1] + n() * m, q.X[2] + n() * q.sh * k] }; }).filter((_, j) => j !== gone), verts: (D.verts || []).map(l => ({ ...l, a: jog(l.a, l.s), b: jog(l.b, l.s) })),
-      sizes: (D.sizes || []).map(z => ({ ...z, a: jog(z.a, z.s), b: jog(z.b, z.s), h: z.h + n() * z.sh * k, g: n() * (z.sg || 0) * k })), prior: { ...P, ppm: [n() * P.pp, n() * P.pp], bend: [P.bend[0] + n() * P.bend[1], P.bend[1]], sm: [n() * P.slope, n() * P.slope], stm: n() * P.step, om: [n() * P.shift, n() * P.shift] } };
+      sizes: (D.sizes || []).map(z => ({ ...z, a: jog(z.a, z.s), b: jog(z.b, z.s), h: z.h + n() * z.sh * k, g: n() * (z.sg || 0) * k })), prior: { ...P, ppm: [n() * P.pp, n() * P.pp], bend: [P.bend[0] + n() * P.bend[1], P.bend[1]], sm: [n() * P.slope, n() * P.slope], stm: n() * P.step, om: [n() * P.shift, n() * P.shift], lm: P.lean && [n() * P.lean, n() * P.lean] } };
     const s = likeliest([own, ...other].map(t => fit(t.p, E, 15))); if (Number.isFinite(s.cost)) out.push(s.p);
   }
   return out;
@@ -138,17 +141,21 @@ export function area(dots) { // the ellipse that holds 95% of the spots
 }
 const chance = (n) => n * (1 - 2 / 9 / n + 3.09 * Math.sqrt(2 / 9 / n)) ** 3; // chi-squared: a misfit this large comes up once in a thousand times when every pin is right
 // ---- what a person marked -> the answer
-// marks: { im, pins: [{ u, v, e, n, exact, pic, hidden, su, sm }], edges: [{ a, b }], sizes: [{ a, b, h }] }; exact: a building corner of the map, pic: a spot on the satellite picture, hidden: its foot cannot be seen
+// marks: { im, pins: [{ u, v, e, n, exact, pic, hidden, su, sm }], edges: [{ a, b }], sizes: [{ a, b, h }] }; exact: a building corner of the map, pic: a spot on the satellite picture, hidden: not on the ground, but at an unknown height above it
 export const pixel = (im) => 2 * Math.max(1, im.hd / 1101); // error of a careful click: 2 pixels in a 1920 x 1080 picture
 export function problem({ im, pins, edges = [], sizes = [] }) {
   const s = pixel(im), both = pins.some(q => q.pic) && pins.some(q => !q.pic);
   return { im, pins: pins.map(q => ({ u: q.u, v: q.v, X: [q.e, q.n, q.hidden ? 4 : 0], pic: !!q.pic, su: q.su || s, sm: q.exact ? .5 : q.sm || .75, sh: q.hidden ? 6 : .15 })), verts: edges.map(l => ({ a: l.a, b: l.b, s: s / 2 })), sizes: sizes.map(z => ({ a: z.a, b: z.b, h: z.h, sh: .03, s: s * .75, sg: .05 })),
-    prior: { lnf: [Math.log(1.1 * Math.max(im.w, im.h)), .9], pp: .1, bend: [0, .03], slope: .06, step: .3, shift: both ? 4 : .001 } };
+    prior: { lnf: [Math.log(1.1 * Math.max(im.w, im.h)), .9], pp: .1, bend: [0, .03], slope: .06, step: .3, shift: both ? 4 : .001, lean: pins.some(q => q.pic && q.hidden) ? .25 : 0 } };
 }
 // Sizes with their range: worked out for the best camera and for every try, with the clicks nudged as well. a: an answer of solve()
 const jog = (g, q, s) => [q[0] + s * g.n(), q[1] + s * g.n()];
-export function wallOf(a, { at, exact, pic, top, sm = .75 }, im) { // height of the wall above a mark
-  const s = pixel(im), g = random(11), m = .6 * (exact ? .5 : sm) * a.k, f = (p, t, d) => { const G = [at[0] + d[0] + (pic ? p[13] : 0), at[1] + d[1] + (pic ? p[14] : 0)]; return above(p, [...G, floor(p, ...G)], t[0], t[1], im); };
+export function footOf(p, { at, pic, hidden, spot }, im) { // the spot on the ground below a mark. at: where it was marked, in metres, spot: in the photo. A roof on a satellite picture is moved back over its walls, by its height in the photo
+  const G = (h) => { const e = at[0] + (pic ? p[13] - h * (p[15] || 0) : 0), n = at[1] + (pic ? p[14] - h * (p[16] || 0) : 0); return [e, n, floor(p, e, n)]; }; if (!pic || !hidden || p.length < 16) return G(0);
+  const [a, b] = [0, 1].map(h => above(p, G(h), spot[0], spot[1], im)); return G(a / (1 + a - b));
+}
+export function wallOf(a, { at, exact, pic, hidden, spot, top, sm = .75 }, im) { // height of the wall above a mark
+  const s = pixel(im), g = random(11), m = .6 * (exact ? .5 : sm) * a.k, f = (p, t, d) => above(p, footOf(p, { at: [at[0] + d[0], at[1] + d[1]], pic, hidden, spot }, im), t[0], t[1], im);
   return { v: f(a.p, top, [0, 0]), r: range(a.dots.map(p => f(p, jog(g, top, s), [m * g.n(), m * g.n()]))) };
 }
 export function sizeOf(a, t, im) { // t: { kind: 'height' | 'distance', a: [u, v], b: [u, v] } of something on the street -> its size v and range r, and how far it is from the camera
