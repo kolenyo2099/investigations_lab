@@ -91,6 +91,7 @@ function tiff(d) {
   const ifd = (o) => { const out = {}; for (let i = 0, n = u16(o); i < n; i++) { const e = o + 2 + i * 12, type = u16(e + 2), c = u32(e + 4), at = (W[type] || 1) * c > 4 ? u32(e + 8) : e + 8; out[u16(e)] = type === 2 ? Array.from({ length: c }, (_, k) => String.fromCharCode(d.getUint8(at + k))).join('').replace(/\0.*$/s, '').trim() : type === 5 ? Array.from({ length: Math.min(c, 8) }, (_, k) => u32(at + k * 8) / u32(at + k * 8 + 4)) : type === 3 ? u16(at) : u32(at); } return out; };
   const a = ifd(u32(4)), x = a[0x8769] ? ifd(a[0x8769]) : {}, g = a[0x8825] ? ifd(a[0x8825]) : {}, out = {};
   const t = /^(\d{4}):(\d\d):(\d\d) (\d\d:\d\d:\d\d)/.exec(x[0x9003] || a[0x0132] || ''); if (t) out.taken = `${t[1]}-${t[2]}-${t[3]} ${t[4]}`;
+  if (x[0xa405] > 0) out.lens = x[0xa405]; // focal length as on a 35 mm camera
   if (a[0x010f] || a[0x0110]) out.camera = [a[0x010f], a[0x0110]].filter(Boolean).join(' ');
   if (Array.isArray(g[2]) && Array.isArray(g[4])) { const deg = (v, neg) => (v[0] + v[1] / 60 + v[2] / 3600) * (neg ? -1 : 1), lat = deg(g[2], g[1] === 'S'), lng = deg(g[4], g[3] === 'W'); if (Number.isFinite(lat + lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat || lng)) out.place = { lat, lng }; }
   return Object.keys(out).length ? out : null;

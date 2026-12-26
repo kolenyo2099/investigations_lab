@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' data: blob: https://tile.openstreetmap.org https://server.arcgisonline.com https://tiles.openfreemap.org https://nominatim.openstreetmap.org; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'self'">
+<title>Standpoint | Investigations Lab</title>
+<meta name="description" content="Mark the same corners in a photo and on a map, and find out where the camera stood and how large things in the picture are, each with a range. Files stay in the browser.">
+<script src="../shared/kit-context.js" data-tool="standpoint" defer></script>
+<link rel="stylesheet" href="../shared/toolkit.css">
+<link rel="stylesheet" href="./styles.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <button class="brand" id="brand" type="button" title="Back to the start">
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17 3 4h14Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="10" cy="16.4" r="2.4" fill="currentColor"/></svg>
+      <b>Investigations Lab</b><span>Standpoint</span>
+    </button>
+    <nav class="seg" id="nav" aria-label="Screens"><button type="button" data-go="files" class="on">Photo</button><button type="button" data-go="work" disabled>Match with the map</button></nav>
+    <div class="sp"></div>
+  </header>
+
+  <section class="screen wrap" id="scr-files">
+    <div class="imp">
+      <div>
+        <h1>Where did the camera stand?</h1>
+        <p class="lede">Mark the same building corners in a photo and on a map. Standpoint works out where the camera stood, which way it faced and how large things in the picture are, each with a range.</p>
+        <div class="drop" id="drop">
+          <strong>Drop a photo or video here</strong><span class="muted">or</span>
+          <button class="btn pri" type="button" id="pick">Choose a file</button>
+          <input type="file" id="file" accept="image/*,video/*,.mkv,.mov,.json" hidden>
+          <span class="hint">Your files stay on this device. A saved project opens here too.</span>
+        </div>
+        <p id="msg" class="imp-msg" role="status" hidden></p>
+        <details class="fmt-d"><summary>How it works, and where it goes wrong</summary>
+          <p><b>What it does.</b> From your marks it works out the one camera that would see those corners there. Then it moves every mark by its likely error and works it out again, 300 times. The area on the map and every range hold 95% of those answers.</p>
+          <p><b>What it leaves open.</b> The zoom, the bend of the lens, whether the photo was cropped, the slope of the street and the height of the pavement are all treated as unknown. Nothing is guessed by AI.</p>
+          <p><b>Eight corners or more.</b> Choose them near and far, left and right. With four or five the area is often large, and one wrong corner can go unnoticed. The yellow lines should sit on the buildings over the whole photo.</p>
+          <p><b>Mark where walls meet the ground.</b> On satellite pictures roofs are shifted by several metres, so the outlines of the map are safer. Do not mix the two: they can be shifted against each other.</p>
+          <p><b>Heights need a known size.</b> Corners on a map say little about how high the camera was. Give the height of one thing you are sure of, close to what you measure, and the ranges become much smaller.</p>
+          <p><b>A good fit is not proof.</b> Repeated or similar houses can fit too. A mirrored picture does not fit at all. Ask a second person to repeat it without seeing your answer.</p></details>
+        <details class="fmt-d"><summary>What this page contacts</summary>
+          <p>Your photo and your marks never leave this device. The map does fetch data, and each request tells the server which area you look at: <b>OpenStreetMap</b> for the street map and, through Nominatim, for the place search, <b>OpenFreeMap</b> for the outlines of buildings, and <b>Esri</b> for satellite pictures if you choose them. The sample contacts nothing.</p></details>
+      </div>
+      <aside class="imp-side"><h2 class="eyebrow">Or try a sample</h2>
+        <button class="sample" type="button" id="sample"><span class="badge">1 picture · Sample</span><strong>A drawn street</strong><span class="muted">An invented street with its own map. The true answers are known, so you can see how close it gets.</span><span class="go">Open sample</span></button>
+      </aside>
+    </div>
+    <div id="film" hidden>
+      <h2 id="film-n"></h2><video id="video" controls muted playsinline preload="auto"></video>
+      <div class="row"><button class="btn" type="button" data-step="-1">−1 frame</button><button class="btn" type="button" data-step="1">+1 frame</button><span class="mono" id="film-t"></span><button class="btn pri lg" type="button" id="use">Use this frame</button></div>
+    </div>
+  </section>
+
+  <section class="screen" id="scr-work" hidden>
+    <div class="say"><p id="say" role="status"></p><button class="btn sm" type="button" id="cancel" hidden>Cancel</button><button class="btn sm" type="button" id="undo" disabled>Undo</button></div>
+    <div class="panes">
+      <div class="pane" id="pp"><img alt="The photo being matched" draggable="false"><svg aria-label="Marks in the photo"><g class="back"></g></svg><canvas class="glass" hidden aria-hidden="true"></canvas>
+        <div class="tl"><div class="seg" id="mode" role="group" aria-label="What a click in the photo does"><button type="button" data-mode="match">Match corners</button><button type="button" data-mode="measure">Measure</button></div><span id="add" hidden><button class="btn sm" type="button" data-add="height">+ Height</button><button class="btn sm" type="button" data-add="distance">+ Distance</button></span></div>
+        <div class="bl"><label class="chk" id="lines-l"><input type="checkbox" id="lines" checked> Map lines</label></div>
+        <div class="br"><button class="btn sm" type="button" data-zoom="1.5" aria-label="Zoom in on the photo">+</button><button class="btn sm" type="button" data-zoom=".667" aria-label="Zoom out of the photo">−</button><button class="btn sm" type="button" data-zoom="fit">Whole photo</button></div>
+      </div>
+      <div class="pane" id="mp"><div class="gl"></div><svg aria-label="Marks on the map"><g class="back"></g><g class="snap" style="display:none"><circle r="9" fill="none" stroke="#0f1720" stroke-width="4"/><circle r="9" fill="none" stroke="#ffe26a" stroke-width="2"/></g></svg>
+        <div class="tl"><form id="find"><input type="search" name="q" placeholder="Place, or 49.01, 8.40" aria-label="Find a place on the map"></form><div class="seg" id="base" role="group" aria-label="Map background"><button type="button" data-base="map">Map</button><button type="button" data-base="satellite">Satellite</button></div><button class="btn sm" type="button" id="tilt" aria-pressed="false">3D</button><label class="chk" id="true-l" hidden><input type="checkbox" id="true"> Show the true answers</label></div>
+        <ul id="found" hidden></ul><p id="note" class="note2" role="status" hidden></p>
+        <div class="br"><button class="btn sm" type="button" data-mz="1" aria-label="Zoom in on the map">+</button><button class="btn sm" type="button" data-mz="-1" aria-label="Zoom out of the map">−</button><button class="btn sm" type="button" data-mz="all">All marks</button></div>
+      </div>
+    </div>
+    <div class="out" id="out"></div>
+  </section>
+</div>
+<div id="dropov" aria-hidden="true"><div>Drop to open this file</div></div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

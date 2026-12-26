@@ -18,7 +18,7 @@
   const IMG = /^image\//, VID = /^video\/|\.(mp4|m4v|mov|webm|mkv)$/i, AUD = /^audio\/|\.(mp3|m4a|wav|ogg|opus|flac)$/i, DOC = /\.(pdf|docx|txt|md|html?)$/i;
   const TOOLS = {
     ocr: ['ocr', 'Text Reader', [IMG, /\.pdf$/i], '#file'], autobolt: ['autobolt', 'AutoBolt', [IMG], 'input[type=file][accept="image/*"]'], geolocator: ['geolocator', 'Geolocator', [IMG], '#imageUpload'],
-    'same-same': ['same-same', 'Same Same', [IMG, VID, AUD], '#file'],
+    'same-same': ['same-same', 'Same Same', [IMG, VID, AUD], '#file'], standpoint: ['standpoint', 'Standpoint', [IMG, VID], '#file'],
     skyline: ['skyline', 'Skyline Finder', [IMG], '#file'], videologue: ['videologue', 'Videologue', [VID], '#file'], transcriber: ['transcribe', 'HRC Transcribe', [AUD, VID], '#file'],
     censorama: ['censorama', 'Censorama', [VID], '#file'], jepajepa: ['jepajepa', 'Jepa! Jepa!', [IMG, VID], '#file'], translate: ['translate', 'HRC Translate', [/\.(pdf|docx|txt)$/i], '#file'],
     'b-rag': ['b-rag', 'B-RAG', [DOC], '#file'], embedscape: ['embedscape', 'EmbedScape', [/\.(csv|tsv|xlsx?|ndjson|jsonl|txt|md|pdf|json)$/i, IMG, VID, AUD], '#file'], events: ['events', 'Event Data Explorer', [/\.(csv|tsv)$/i], '#file'],

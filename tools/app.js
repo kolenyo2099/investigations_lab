@@ -39,6 +39,14 @@ const TOOLS = [
         read: [['verification', 'Digital Verification']]
     },
     {
+        id: 'standpoint', name: 'Standpoint', stage: 'verify', takes: ['photo', 'video'], url: './standpoint/',
+        summary: 'Work out where a camera stood by marking the same building corners in the photo and on a map, then measure people, signs, walls and distances in the picture. Every answer comes with a range.',
+        files: 'Your files stay on your computer.', custody: true,
+        contacts: 'OpenStreetMap, OpenFreeMap and, for satellite pictures, Esri. They can see which area you look at and the places you search for.',
+        download: 'None',
+        read: [['verification', 'Digital Verification']]
+    },
+    {
         id: 'autobolt', name: 'AutoBolt', stage: 'verify', takes: ['photo'], url: './autobolt/',
         summary: 'Suggest the likely region of a street-level photo, as a lead to check in Geolocator. On our test set half of the guesses were more than 477 km away.',
         files: 'Your photo stays on your computer.', custody: true,

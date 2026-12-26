@@ -4,7 +4,7 @@
 //   BASE=http://localhost:8790 node shared/tests/tools.e2e.cjs      (needs Playwright with Chromium)
 const { chromium } = require('playwright'), assert = require('node:assert/strict'), path = require('path');
 const BASE = process.env.BASE || 'http://localhost:8790', only = process.argv.slice(2);
-const ALL = ['autobolt', 'b-rag', 'censorama', 'ch-ch-changes', 'embedscape', 'events', 'geolocator', 'hrcshare', 'jepajepa', 'kiln', 'ocr', 'queryforge', 'same-same', 'skyline', 'surfer', 'transcribe', 'translate', 'videologue', 'case'];
+const ALL = ['autobolt', 'b-rag', 'censorama', 'ch-ch-changes', 'embedscape', 'events', 'geolocator', 'hrcshare', 'jepajepa', 'kiln', 'ocr', 'queryforge', 'same-same', 'skyline', 'standpoint', 'surfer', 'transcribe', 'translate', 'videologue', 'case'];
 (async () => {
   const br = await chromium.launch(), ctx = await br.newContext({ acceptDownloads: true, viewport: { width: 1280, height: 860 } }), errors = []; ctx.setDefaultTimeout(15000);
   ctx.on('page', p => { p.on('pageerror', e => errors.push(`${p.url()}: ${e.message}`)); p.on('console', m => /Content Security Policy/.test(m.text()) && errors.push(`${p.url()}: ${m.text()}`)); });
@@ -25,6 +25,7 @@ const ALL = ['autobolt', 'b-rag', 'censorama', 'ch-ch-changes', 'embedscape', 'e
     async queryforge(p) { await p.click('.example-btn >> nth=0'); await p.evaluate(() => document.querySelector('#btnSaveLedger').click()); await p.waitForFunction(() => kitCase.offer().length > 0); await saved(p, 'queryforge'); },
     async events(p) { await p.click('#sample-story'); await p.waitForTimeout(800); await p.goto(BASE + '/events/'); await p.click('[data-sample=sample-ucdp]'); await p.click('#scr-review button.pri'); await p.waitForFunction(() => kitCase.offer().length > 0); await saved(p, 'events'); },
     async 'same-same'(p) { await p.click('#sample'); await p.waitForSelector('#scr-work:not([hidden])', { timeout: 60000 }); await saved(p, 'same-same', 3); },
+    async standpoint(p) { await p.click('#sample'); await p.waitForSelector('.nums', { timeout: 30000 }); await p.waitForFunction(async () => (await kitCase.offer()).length > 0); await saved(p, 'standpoint', 5); },
     async ocr(p) { await p.click('#sample'); await p.click('#read'); await p.waitForFunction(() => /Finished|failed/.test(document.querySelector('#status').textContent), null, { timeout: 40000 }); await p.fill('#text', 'NOTICE No. 214, corrected'); await saved(p, 'ocr'); },
     async surfer(p) { await p.click('#sample-btn'); await p.click('#open-explorer-btn'); await until(p, () => !document.querySelector('#cib-btn').disabled); await p.click('#cib-btn'); await p.waitForFunction(() => kitCase.offer().length > 0); await p.evaluate(async () => { const [{ openNodeModal }, { idToNode, cibDetection }] = await Promise.all([import('/surfer/assets/js/ui-controller.js'), import('/surfer/assets/js/state.js')]); openNodeModal(idToNode.get([...cibDetection.suspiciousUsers].find(x => idToNode.has(x)))); }); await p.locator('.verdict input[value=unsure]').check(); await p.fill('.verdict textarea', 'Posts read, could be a fan group'); assert.equal((await p.evaluate(() => kitCase.offer().length)), 1); await p.locator('#modal-close').first().click(); await saved(p, 'surfer'); },
   };

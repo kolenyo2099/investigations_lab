@@ -1,0 +1,38 @@
+// Spots that can be dragged, or moved with the arrow keys, drawn over the photo and over the map.
+const NS = 'http://www.w3.org/2000/svg', FONT = 'font-family="Public Sans,system-ui,sans-serif" font-weight="800" text-anchor="middle"';
+export const LOOK = {
+  pin: (h) => `<circle r="6.5" fill="none" stroke="#fff" stroke-width="5"/><circle r="6.5" fill="none" stroke="${h.odd ? '#9a5200' : '#1747a6'}" stroke-width="2.6"/><circle r="1.4" fill="${h.odd ? '#9a5200' : '#1747a6'}"/><g transform="translate(${h.tag || '0 -21'})"><circle r="11" fill="${h.odd ? '#9a5200' : '#1747a6'}" stroke="#fff" stroke-width="1.6"/><text y="4.6" font-size="13" fill="#fff" ${FONT}>${h.text}</text></g>`,
+  wait: (h) => `<circle r="12" fill="#ffe26a" fill-opacity=".55" stroke="#0f1720" stroke-width="2"/><circle r="1.6" fill="#0f1720"/><g transform="translate(0 -25)"><circle r="11" fill="#0f1720" stroke="#fff" stroke-width="1.6"/><text y="4.6" font-size="13" fill="#fff" ${FONT}>${h.text}</text></g>`,
+  top: () => `<rect x="-6" y="-6" width="12" height="12" fill="#ffe26a" stroke="#0f1720" stroke-width="2"/>`,
+  pull: () => `<path d="M0-13 7-3H2.5V8h-5V-3H-7Z" fill="#ffe26a" stroke="#0f1720" stroke-width="1.8" stroke-linejoin="round"/>`,
+  end: () => `<circle r="7" fill="#fff" stroke="#c8102e" stroke-width="3"/><circle r="1.4" fill="#c8102e"/>`
+};
+export function room() { // out of several places for a label, picks the one that covers the least of what is there already
+  const used = [], over = (a) => used.reduce((s, b) => s + Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1])), 0);
+  return { take(x, y, r) { used.push([x - r, y - r, x + r, y + r]); }, pick(l) { let k = 0, low = Infinity; l.forEach((b, i) => { const s = over(b) + i * .4; if (s < low) { low = s; k = i; } }); used.push(l[k]); return k; } };
+}
+// on: { from(event) -> [x, y] in the pane, start(), moved(handle), done(handle, went), beside(x, y, event) }. sync(list) shows the spots:
+// { id, look, text, label, at: [x, y], move(x, y), remove(), odd, tag }
+export function handles(svg, on) {
+  const els = new Map(); let list = [], held = null; const layer = document.createElementNS(NS, 'g'); svg.append(layer);
+  const make = (id) => {
+    const g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'h'); g.setAttribute('tabindex', 0); g.setAttribute('role', 'button'); g.dataset.id = id; layer.append(g); els.set(id, g);
+    g.addEventListener('keydown', (e) => {
+      const h = list.find(h => h.id === id), d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!h) return;
+      if ((e.key === 'Delete' || e.key === 'Backspace') && h.remove) { e.preventDefault(); e.stopPropagation(); return h.remove(); } if (!d || !h.move) return; e.preventDefault(); e.stopPropagation(); if (!e.repeat) on.start(); const s = e.shiftKey ? 8 : 1; h.move(h.at[0] + d[0] * s, h.at[1] + d[1] * s); on.moved(h);
+    });
+    g.addEventListener('keyup', (e) => { if (/^Arrow/.test(e.key)) on.done(list.find(h => h.id === id), true); }); return g;
+  };
+  return {
+    sync(l) { list = l; for (const [id, g] of els) if (!l.some(h => h.id === id)) { g.remove(); els.delete(id); } for (const h of l) { const g = els.get(h.id) || make(h.id), s = `<circle r="22" fill="transparent"/>` + LOOK[h.look](h); g.setAttribute('transform', `translate(${h.at[0].toFixed(1)} ${h.at[1].toFixed(1)})`); g.setAttribute('aria-label', h.label); if (g.was !== s) g.innerHTML = g.was = s; } },
+    near(x, y, r) { let k = null; for (const h of list) { const d = Math.hypot(h.at[0] - x, h.at[1] - y); if (h.move && d < r) { r = d; k = h; } } return k; }, // the nearest, so that close neighbours stay reachable
+    hold(h, e) { // follow the pointer until it is let go
+      const s = on.from(e), a = [...h.at], id = e.pointerId; let went = false; held = h.id; els.get(h.id)?.focus({ preventScroll: true });
+      const mv = (e) => { if (e.pointerId !== id) return; const q = on.from(e); if (!went && Math.hypot(q[0] - s[0], q[1] - s[1]) < 3) return; if (!went) { went = true; on.start(); } const n = list.find(x => x.id === held); if (n) { n.move(a[0] + q[0] - s[0], a[1] + q[1] - s[1]); on.moved(n); } };
+      const up = (e) => { if (e.pointerId !== id) return; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); const n = list.find(x => x.id === held); held = null; went || !n || Math.hypot(n.at[0] - s[0], n.at[1] - s[1]) < 12 ? on.done(n, went) : on.beside(...s, e); }; // a tap beside a spot, not on it, marks a new one
+      addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    },
+    now: (id) => list.find(h => h.id === id),
+    focus: (id) => els.get(id)?.focus({ preventScroll: true })
+  };
+}

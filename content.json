@@ -315,6 +315,7 @@
       "tools": [
         "geolocator",
         "same-same",
+        "standpoint",
         "kiln"
       ],
       "step": 6
@@ -407,6 +408,16 @@
       "launch": "same-same/",
       "needs": "Best on a laptop or desktop.",
       "image": "images/tools/same-same.jpg"
+    },
+    {
+      "id": "standpoint",
+      "stage": "verify",
+      "kind": "browser",
+      "name": "Standpoint",
+      "summary": "Mark the same building corners in a photo and on a map. It works out where the camera stood, which way it faced and how large people, signs and walls in the picture are, each with a range.",
+      "launch": "standpoint/",
+      "needs": "Best on a laptop or desktop.",
+      "image": "images/tools/standpoint.jpg"
     },
     {
       "id": "autobolt",

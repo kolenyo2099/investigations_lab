@@ -13,6 +13,10 @@ test('the report escapes what it is given and marks what is unchecked', () => {
 test('only web addresses become links', () => { assert.equal(safeUrl('javascript:x'), ''); assert.equal(safeUrl('https://a.b'), 'https://a.b'); });
 test('a damaged photo gives no metadata rather than an error', () => { const b = new Uint8Array(64); b.set([0xff, 0xd8, 0xff, 0xe1, 0, 40, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x49, 0x49, 42, 0, 255, 255, 255, 255]); assert.equal(readExif(b.buffer), null); });
 test('date, camera and position from a photo', async () => { const { readFileSync, existsSync } = await import('node:fs'); const p = new URL('./gps.jpg', import.meta.url); assert.ok(existsSync(p)); const b = readFileSync(p); const r = readExif(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); assert.equal(r.taken, '2024-03-05 14:30:00'); assert.equal(r.camera, 'Test Camera One'); assert.ok(Math.abs(r.place.lat + 1.5) < 1e-6 && Math.abs(r.place.lng - 36.75) < 1e-6); });
+test('the lens, when the camera wrote it down as on a 35 mm camera', () => {
+  const u = (v) => [v & 255, v >> 8 & 255, 0, 0], entry = (tag, type, v) => [tag & 255, tag >> 8, type, 0, 1, 0, 0, 0, ...u(v)], photo = (lens) => { const t = [0x49, 0x49, 42, 0, ...u(8), 1, 0, ...entry(0x8769, 4, 26), ...u(0), 1, 0, ...entry(0xa405, 3, lens), ...u(0)]; return new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, t.length + 8, 0x45, 0x78, 0x69, 0x66, 0, 0, ...t, 0xff, 0xd9, ...new Array(12).fill(0)]).buffer; };
+  assert.deepEqual(readExif(photo(26)), { lens: 26 }); assert.equal(readExif(photo(0)), null, '0 means unknown');
+});
 test('a record from the Sidekick extension: files are checked, odd values are dropped', async () => {
   const { readFileSync } = await import('node:fs'), bytes = readFileSync(new URL('./sample.sidekick.zip', import.meta.url)), r = await readSidekick(new File([bytes], 'a.sidekick.zip'));
   assert.ok(r.sources[0].files.length >= 2); assert.equal(r.findings[0].tool, 'sidekick'); assert.equal(r.findings[0].when, '2026-03-03'); assert.match(r.sources[0].url, /^http/);
