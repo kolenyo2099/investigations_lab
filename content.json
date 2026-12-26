@@ -314,6 +314,7 @@
       "file": "sheets/verification.docx",
       "tools": [
         "geolocator",
+        "same-same",
         "kiln"
       ],
       "step": 6
@@ -396,6 +397,16 @@
       "launch": "geolocator/",
       "needs": "Best on a laptop or desktop.",
       "image": "images/tools/geolocator.jpg"
+    },
+    {
+      "id": "same-same",
+      "stage": "verify",
+      "kind": "browser",
+      "name": "Same Same",
+      "summary": "Add videos, photos or sound recordings. It finds copies and shows what was changed in them, and lines up recordings of the same moment by their sound so you can watch them together.",
+      "launch": "same-same/",
+      "needs": "Best on a laptop or desktop.",
+      "image": "images/tools/same-same.jpg"
     },
     {
       "id": "autobolt",

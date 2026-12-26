@@ -31,6 +31,14 @@ const TOOLS = [
         read: [['verification', 'Digital Verification']]
     },
     {
+        id: 'same-same', name: 'Same Same', stage: 'verify', takes: ['photo', 'video', 'audio'], url: './same-same/',
+        summary: 'Find copies of a video or photo and see what was changed, and line up recordings of the same moment by their sound so you can watch them together.',
+        files: 'Your files stay on your computer.', custody: true,
+        contacts: 'Nothing.',
+        download: 'None',
+        read: [['verification', 'Digital Verification']]
+    },
+    {
         id: 'autobolt', name: 'AutoBolt', stage: 'verify', takes: ['photo'], url: './autobolt/',
         summary: 'Suggest the likely region of a street-level photo, as a lead to check in Geolocator. On our test set half of the guesses were more than 477 km away.',
         files: 'Your photo stays on your computer.', custody: true,
