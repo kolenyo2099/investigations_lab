@@ -6,7 +6,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' data: blob: https://tile.openstreetmap.org https://server.arcgisonline.com https://tiles.openfreemap.org https://nominatim.openstreetmap.org; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'self'">
 <title>Standpoint | Investigations Lab</title>
-<meta name="description" content="Mark the same corners in a photo and on a map, and find out where the camera stood and how large things in the picture are, each with a range. Files stay in the browser.">
+<meta name="description" content="Mark the same spots in a photo and on a map or satellite picture, and find out where the camera stood and how large things in the picture are, each with a range. Files stay in the browser.">
 <script src="../shared/kit-context.js" data-tool="standpoint" defer></script>
 <link rel="stylesheet" href="../shared/toolkit.css">
 <link rel="stylesheet" href="./styles.css">
@@ -27,7 +27,7 @@
     <div class="imp">
       <div>
         <h1>Where did the camera stand?</h1>
-        <p class="lede">Mark the same building corners in a photo and on a map. Standpoint works out where the camera stood, which way it faced and how large things in the picture are, each with a range.</p>
+        <p class="lede">Mark the same spots in a photo and on a map or satellite picture. Standpoint works out where the camera stood, which way it faced and how large things in the picture are, each with a range.</p>
         <div class="drop" id="drop">
           <strong>Drop a photo or video here</strong><span class="muted">or</span>
           <button class="btn pri" type="button" id="pick">Choose a file</button>
@@ -36,14 +36,16 @@
         </div>
         <p id="msg" class="imp-msg" role="status" hidden></p>
         <details class="fmt-d"><summary>How it works, and where it goes wrong</summary>
-          <p><b>What it does.</b> From your marks it works out the one camera that would see those corners there. Then it does the same another 300 times, with every mark moved by its likely error and one corner left out in case it is wrong. The area on the map and every range hold 95% of those answers.</p>
+          <p><b>What it does.</b> From your marks it works out the one camera that would see those spots there. Then it does the same another 300 times, with every mark moved by its likely error and one left out in case it is wrong. The area on the map and every range hold 95% of those answers.</p>
           <p><b>What it leaves open.</b> The zoom, the bend of the lens, whether the photo was cropped, the slope of the street and the height of the pavement are all treated as unknown. Nothing is guessed by AI.</p>
-          <p><b>Eight corners or more.</b> Choose them near and far, left and right. With four or five the area is often large, and one wrong corner can go unnoticed. The yellow lines should sit on the buildings over the whole photo.</p>
-          <p><b>Mark where walls meet the ground.</b> On satellite pictures roofs are shifted by several metres, so the outlines of the map are safer. Do not mix the two: they can be shifted against each other.</p>
-          <p><b>Heights need a known size.</b> Corners on a map say little about how high the camera was. Give the height of one thing you are sure of, close to what you measure, and the ranges become much smaller.</p>
+          <p><b>Where there is no Street View.</b> None is needed. Where the map shows the outlines of buildings, your marks snap to their corners. Where it shows none, or a building is missing, choose Satellite and mark spots on the ground that you can see in both pictures: the foot of a wall, the end of a road marking, the base of a pole, the corner of a field. Paint, kerbs and paths change over the years, so compare the dates. Where there is only gravel and trees, there may be nothing to mark.</p>
+          <p><b>Eight marks or more.</b> Choose them near and far, left and right. With four or five the area is often large, and a wrong one can go unnoticed.</p>
+          <p><b>Mark the ground, not the roof.</b> On satellite pictures roofs are shifted to one side by several metres. The whole picture can also lie some metres off, and then so does the place found: how far that can be stands beside the coordinates. If you also mark a few corners on the map, the shift between the two is worked out.</p>
+          <p><b>Check with your eyes.</b> The yellow lines of the map should sit on the buildings over the whole photo. Tick “Photo on the map” to see the photo laid on the ground: kerbs, paths and road markings should line up. Walls and people are smeared outwards there.</p>
+          <p><b>Heights need a known size.</b> Marks on a map say little about how high the camera was. Give the height of one thing you are sure of, close to what you measure, and the ranges become much smaller.</p>
           <p><b>A good fit is not proof.</b> Repeated or similar houses can fit too. A mirrored picture almost never fits. Ask a second person to repeat it without seeing your answer.</p></details>
         <details class="fmt-d"><summary>What this page contacts</summary>
-          <p>Your photo and your marks never leave this device. The map does fetch data, and each request tells the server which area you look at: <b>OpenStreetMap</b> for the street map and, through Nominatim, for the place search, <b>OpenFreeMap</b> for the outlines of buildings, and <b>Esri</b> for satellite pictures if you choose them. The sample contacts nothing.</p></details>
+          <p>Your photo and your marks never leave this device. The map does fetch data, and each request tells the server which area you look at: <b>OpenStreetMap</b> for the street map and, through Nominatim, for the place search, <b>OpenFreeMap</b> for the outlines of buildings, and, if you choose them, <b>Esri</b> for satellite pictures and the date they were taken. The sample contacts nothing.</p></details>
       </div>
       <aside class="imp-side"><h2 class="eyebrow">Or try a sample</h2>
         <button class="sample" type="button" id="sample"><span class="badge">1 picture · Sample</span><strong>A drawn street</strong><span class="muted">An invented street with its own map. The true answers are known, so you can see how close it gets.</span><span class="go">Open sample</span></button>
@@ -59,13 +61,14 @@
     <div class="say"><p id="say" role="status"></p><button class="btn sm" type="button" id="cancel" hidden>Cancel</button><button class="btn sm" type="button" id="undo" disabled>Undo</button></div>
     <div class="panes">
       <div class="pane" id="pp"><img alt="The photo being matched" draggable="false"><svg aria-label="Marks in the photo"><g class="back"></g></svg><canvas class="glass" hidden aria-hidden="true"></canvas>
-        <div class="tl"><div class="seg" id="mode" role="group" aria-label="What a click in the photo does"><button type="button" data-mode="match">Match corners</button><button type="button" data-mode="measure">Measure</button></div><span id="add" hidden><button class="btn sm" type="button" data-add="height">+ Height</button><button class="btn sm" type="button" data-add="distance">+ Distance</button></span></div>
+        <div class="tl"><div class="seg" id="mode" role="group" aria-label="What a click in the photo does"><button type="button" data-mode="match">Match</button><button type="button" data-mode="measure">Measure</button></div><span id="add" hidden><button class="btn sm" type="button" data-add="height">+ Height</button><button class="btn sm" type="button" data-add="distance">+ Distance</button></span></div>
         <div class="bl"><label class="chk" id="lines-l"><input type="checkbox" id="lines" checked> Map lines</label></div>
         <div class="br"><button class="btn sm" type="button" data-zoom="1.5" aria-label="Zoom in on the photo">+</button><button class="btn sm" type="button" data-zoom=".667" aria-label="Zoom out of the photo">−</button><button class="btn sm" type="button" data-zoom="fit">Whole photo</button></div>
       </div>
       <div class="pane" id="mp"><div class="gl"></div><svg aria-label="Marks on the map"><g class="back"></g><g class="snap" style="display:none"><circle r="9" fill="none" stroke="#0f1720" stroke-width="4"/><circle r="9" fill="none" stroke="#ffe26a" stroke-width="2"/></g></svg>
         <div class="tl"><form id="find"><input type="search" name="q" placeholder="Place, or 49.01, 8.40" aria-label="Find a place on the map"></form><div class="seg" id="base" role="group" aria-label="Map background"><button type="button" data-base="map">Map</button><button type="button" data-base="satellite">Satellite</button></div><button class="btn sm" type="button" id="tilt" aria-pressed="false">3D</button><label class="chk" id="true-l" hidden><input type="checkbox" id="true"> Show the true answers</label></div>
         <ul id="found" hidden></ul><p id="note" class="note2" role="status" hidden></p>
+        <div class="bl"><label class="chk" id="lay-l" hidden><input type="checkbox" id="lay"> Photo on the map</label></div>
         <div class="br"><button class="btn sm" type="button" data-mz="1" aria-label="Zoom in on the map">+</button><button class="btn sm" type="button" data-mz="-1" aria-label="Zoom out of the map">−</button><button class="btn sm" type="button" data-mz="all">All marks</button></div>
       </div>
     </div>

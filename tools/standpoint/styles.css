@@ -6,9 +6,9 @@
 .pane{position:relative;overflow:hidden;min-width:0;min-height:0;background:#e9ebe8}#pp{background:#20262d;cursor:crosshair;touch-action:none;user-select:none;-webkit-user-select:none}
 #pp img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;pointer-events:none}
 .pane svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.pane .gl{position:absolute;inset:0;cursor:crosshair}.pane .gl canvas{cursor:inherit}
-.h{outline:none}#mp .h{pointer-events:all;cursor:grab;touch-action:none}.h:focus-visible circle:first-child{fill:rgba(255,226,106,.45);stroke:#0f1720;stroke-width:1.5}
+.h{outline:none}#mp .h{pointer-events:all;cursor:grab;touch-action:none}.h:focus-visible circle:first-child{r:22px;fill:rgba(255,226,106,.45);stroke:#0f1720;stroke-width:1.5}
 .glass{position:absolute;top:52px;width:132px;height:132px;border:2px solid #fff;outline:1px solid var(--ink);pointer-events:none}
-.tl,.bl,.br{position:absolute;display:flex;gap:6px;align-items:center;z-index:3}.tl{left:10px;right:10px;top:10px;flex-wrap:wrap;pointer-events:none}.tl>*{pointer-events:auto}.bl{left:10px;bottom:10px}.br{right:10px;bottom:10px}#mp .br{bottom:34px}#mp:has([data-base=satellite].on):has(.maplibregl-compact-show) .br{bottom:50px}
+.tl,.bl,.br{position:absolute;display:flex;gap:6px;align-items:center;z-index:3}.tl{left:10px;right:10px;top:10px;flex-wrap:wrap;pointer-events:none}.tl>*{pointer-events:auto}.bl{left:10px;bottom:10px}.br{right:10px;bottom:10px}#mp :is(.bl,.br){bottom:34px}#mp:has([data-base=satellite].on):has(.maplibregl-compact-show) :is(.bl,.br){bottom:50px}
 #mode button,#base button{height:28px}.bl .chk,.tl .chk{background:var(--surface);border:1px solid var(--line-2);border-radius:3px;padding:0 9px}#tilt[aria-pressed=true]{background:var(--ink);color:#fff}
 #add{display:inline-flex;gap:6px}#find{flex:1 1 130px;max-width:280px}#find input{width:100%;height:32px}
 #found{position:absolute;left:10px;top:48px;z-index:4;margin:0;padding:0;list-style:none;width:min(360px,calc(100% - 20px));background:var(--surface);border:1px solid var(--line-2);border-radius:3px;max-height:60%;overflow:auto}#found button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:8px 10px;cursor:pointer;font-size:13.5px}#found button:hover{background:var(--surface-2)}

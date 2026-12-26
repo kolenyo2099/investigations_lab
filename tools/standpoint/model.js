@@ -36,6 +36,17 @@ export function outlines(p, im, walls, heights, reach = 150) {
   return out;
 }
 
+// ---- the photo laid on the street, as seen from straight above: a square of n x n pixels, north up, that reaches so many metres around the camera
+export function fromAbove(p, im, photo, reach, n) { // photo: { data, width, height }, the pixels of the photo, which may be smaller than im says
+  const out = new Uint8ClampedArray(n * n * 4), B = basis(p), s = 2 * reach / n, W = photo.width, H = photo.height, D = photo.data;
+  for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o += 4) {
+    const dx = (i + .5) * s - reach, dy = reach - (j + .5) * s; if (dx * dx + dy * dy > reach * reach) continue; const x = p[0] + dx, y = p[1] + dy, g = floor(p, x, y) + p[12], a = project(p, [x, y, g], im, B); if (!a || a[2] < .17 * Math.hypot(dx, dy, g - p[2])) continue; // more than 80 degrees off the axis is never in the photo
+    const u = a[0] * W / im.w - .5, v = a[1] * H / im.h - .5, k = Math.floor(u), l = Math.floor(v); if (k < 0 || l < 0 || k >= W - 1 || l >= H - 1) continue;
+    const fu = u - k, fv = v - l, q = (l * W + k) * 4; for (let c = 0; c < 3; c++) out[o + c] = (D[q + c] * (1 - fu) + D[q + 4 + c] * fu) * (1 - fv) + (D[q + W * 4 + c] * (1 - fu) + D[q + W * 4 + 4 + c] * fu) * fv; out[o + 3] = 255;
+  }
+  return out;
+}
+
 // ---- the 3D model as one glTF file (.glb), which Blender, SketchUp and most viewers open. Metres; up is Y, north is -Z.
 export function ears(r) { // cut an outline into triangles
   const v = r.map((_, i) => i), out = [], area = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]), s = Math.sign(turned(r)) || 1; let guard = r.length * r.length;

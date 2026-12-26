@@ -1,95 +1,121 @@
 # Standpoint
 
-Standpoint matches a photo, or one frame of a video, with a map inside the browser. Mark the same building corners in both, and it answers:
+Standpoint matches a photo, or one frame of a video, with a map or a satellite picture inside the browser. It needs no Street View. Mark the same spots in both, and it answers:
 
 - **Where did the camera stand, and which way did it face?**
 - **How large are things in the picture?** People, signs, walls, and the distance between two spots on the street.
 - **Does a second person get the same answer?** They can repeat it without seeing the first one.
 
-Every answer comes with a range. The camera is only ever worked out from the marks; nobody can push it into place by hand. A good fit is still a lead, not proof: similar streets can fit too.
+Every answer comes with a range. The camera is only ever worked out from the marks; nobody can push it into place by hand. A good fit is still a lead, not proof: similar places can fit too.
 
 ## How it works
 
 `solver.js` holds the calculations and needs neither a page nor a library.
 
-- **One camera.** A camera is 13 numbers: its spot, its direction, the zoom, the centre and bend of the lens, the slope of the ground, and the height of the street against the feet of the buildings. The solver tries spots all around the marked corners with ten lenses, then improves the best ones step by step (Levenberg-Marquardt).
+- **One camera.** A camera is 15 numbers: its spot, its direction, the zoom, the centre and bend of the lens, the slope of the ground, the height of the street against the feet of the buildings, and how far the satellite picture lies from the map. The solver tries spots all around the marks with ten lenses, then improves the best ones step by step (Levenberg-Marquardt).
 - **Unknown stays unknown.** Zoom, crop, lens, slope and pavement are never asked for or guessed by AI. Each may vary within limits that are written in `problem()`.
-- **300 tries.** Every mark and everything assumed is moved by its likely error, one corner is left out in case it is wrong, and the camera is worked out again. The area on the map and every range hold 95% of those answers. Likely errors: 2 pixels for a click in a 1920 × 1080 picture and more in larger ones, 0.5 m for a corner of a map outline, 1.5 m for a spot set freely, 3 cm for a known size.
-- **Wrong corners.** Each corner is left out in turn. If the others then agree with each other, and far better than before, its number is shown. This needs six corners. With four, the page always says that it is not enough.
-- **Measuring.** A line of sight is followed through the photo to the street, and up from there. Pull a corner up along its edge and the wall gets a height; the building becomes a simple block.
+- **300 tries.** Every mark and everything assumed is moved by its likely error, one mark is left out in case it is wrong, and the camera is worked out again. The area on the map and every range hold 95% of those answers. Likely errors: 2 pixels for a click in a 1920 × 1080 picture and more in larger ones, 0.5 m for a corner of a map outline, 0.75 m for a spot set by hand and more when zoomed out or on a coarse picture, 3 cm for a known size.
+- **A poor map, or a wrong mark?** Neither is known beforehand. So every case is worked out: the errors of the map as above, twice and four times as large, and, with six marks or more, each mark in turn being on the wrong spot. The 300 tries are shared out by how well the marks support each case. If more than 60% go to one mark being wrong, or to one of two, the page shows its number. With four marks it always says that it is not enough.
+- **Satellite pictures.** Spots can be marked on the picture alone, or together with corners of the map; the shift between the two is then worked out as well. With the picture alone, the place found is as far off as the picture is. How far that can be stands beside the coordinates, with the date and the size of a pixel, as Esri gives them. In some regions the map only holds a coarser version, 1.2 m a pixel in the places tried in Sudan, Mali and Mozambique instead of 0.3 to 0.5 m; then that one is shown, and marks on it count as less exact. Esri [explains the figure](https://github.com/Esri/wayback) as the distance from the true location that things in the picture stay within.
+- **Photo on the map.** The photo is laid on the ground as seen from above. Where the map has no outlines to compare, kerbs, paths and road markings should line up.
+- **Measuring.** A line of sight is followed through the photo to the street, and up from there. Pull a mark up along the edge of a wall and the wall gets a height; a building on the map becomes a simple block.
 - **Second look.** The first answer is hidden, also in the saved project, until the second person has finished. Then both are listed side by side.
 
 `model.js` draws the outlines of the map over the photo and writes the 3D file (`.glb`, in metres, with the camera and the photo) for Blender and other programs. `photo.js`, `map.js` and `handles.js` are the two panes, `app.js` the rest of the page.
 
-Files never leave the device. The map asks OpenStreetMap, Nominatim, OpenFreeMap and, for satellite pictures, Esri. They can see which area is looked at. The sample asks nobody. MapLibre is shared with Geolocator.
+Files never leave the device. The map asks OpenStreetMap, Nominatim, OpenFreeMap and, for satellite pictures and their dates, Esri. They can see which area is looked at. The sample asks nobody. MapLibre is shared with Geolocator.
 
 ## How well it works
 
-**Made-up streets**, 100 for each row, marked with the errors above. "Off by" is the middle value.
+**Made-up streets**, 100 for each row, marked with the errors above unless the row says otherwise. "Off by" is the middle value.
 
 | Test | Camera off by | 9 in 10 under | Length of the area | True spot inside |
 | --- | --- | --- | --- | --- |
-| 8 corners, 6 to 70 m away | 1.9 m | 5.2 m | 18 m | 100% |
-| 12 corners | 1.4 m | 4.1 m | 9 m | 97% |
-| 6 corners | 1.8 m | 6.7 m | 35 m | 100% |
-| 8 corners set freely, as on a satellite picture | 5.1 m | 13.5 m | 42 m | 100% |
-| Zoomed in, 60 to 700 m away | 4.3 m | 18.2 m | 62 m | 98% |
-| From 8 to 30 m up | 1.9 m | 6.3 m | 21 m | 99% |
-| Up to 60% of the width cropped off | 3.3 m | 11.2 m | 28 m | 99% |
-| Steep ground, slopes around 10% | 1.6 m | 3.9 m | 16 m | 98% |
-| 640 × 360 picture | 1.6 m | 5.8 m | 22 m | 98% |
+| 8 corners of the map, 6 to 70 m away | 1.5 m | 4.5 m | 18 m | 100% |
+| 12 corners | 1.1 m | 2.8 m | 9 m | 98% |
+| 6 corners | 1.7 m | 8.0 m | 47 m | 100% |
+| 8 spots on a satellite picture, each about 0.8 m off | 2.5 m | 6.9 m | 27 m | 100% |
+| 12 such spots | 1.8 m | 4.7 m | 15 m | 99% |
+| 8 spots on a satellite picture, each about 1.2 m off | 3.8 m | 10.6 m | 34 m | 99% |
+| 8 spots on a coarse picture (1.2 m a pixel), each about 1.6 m off | 5.2 m | 14.7 m | 41 m | 99% |
+| 12 such spots | 4.4 m | 10.9 m | 28 m | 99% |
+| Half on the map, half on a picture that lies about 5 m off | 3.2 m | 10.6 m | 43 m | 100% |
+| 8 corners, but the outlines are 1 m off | 3.2 m | 8.2 m | 28 m | 97% |
+| Zoomed in, 60 to 700 m away | 4.2 m | 19.6 m | 87 m | 99% |
+| From 8 to 30 m up | 1.8 m | 4.2 m | 24 m | 100% |
+| Up to 60% of the width cropped off | 3.1 m | 12.6 m | 39 m | 100% |
+| Steep ground, slopes around 10% | 1.5 m | 5.5 m | 19 m | 100% |
+| 640 × 360 picture | 2.0 m | 5.6 m | 27 m | 98% |
 
 | Known sizes given | Height of a person | Distance between two spots | Truth in the range |
 | --- | --- | --- | --- |
-| None | ± 86 cm | ± 56% | 100% |
-| One | ± 32 cm | ± 29% | 97 to 98% |
-| Two | ± 21 cm | ± 20% | 97 to 100% |
+| None | ± 90 cm | ± 53% | 99 to 100% |
+| One | ± 28 cm | ± 31% | 96 to 99% |
+| Two | ± 22 cm | ± 24% | 95 to 98% |
 
-Walls pulled up: ± 11%, truth in the range 99%, or 94% when much of the picture was cropped off.
+Walls pulled up: ± 13% with 8 corners of the map (truth in the range: 100%) and ± 17% with 8 spots 0.8 m off (98%). Where the map or the marks were 1.2 to 1.6 m off, the truth was in the range in 90 to 96%.
 
-**One wrong corner**, 100 made-up streets for each row.
+**One wrong mark**, 100 made-up streets for each row.
 
-| Marked | Wrong by | Right corner named | Another corner named | General warning | No warning | **No warning, and the true spot outside the area** |
+| Marked | Wrong by | Right one named | Another one named | General warning | No warning | **No warning, and the true spot outside the area** |
 | --- | --- | --- | --- | --- | --- | --- |
-| 8 | 3 m | 34 | 4 | 15 | 47 | **3** |
-| 8 | 6 m | 68 | 4 | 8 | 20 | **1** |
-| 8 | 12 m | 77 | 5 | 5 | 13 | **1** |
-| 12 | 6 m | 79 | 0 | 0 | 21 | **1** |
-| 6 | 12 m | 68 | 1 | 15 | 16 | **3** |
+| 8 corners | 3 m | 8 | 3 | 37 | 52 | **1** |
+| 8 corners | 6 m | 50 | 2 | 29 | 19 | **0** |
+| 8 corners | 12 m | 74 | 1 | 18 | 7 | **0** |
+| 12 corners | 6 m | 70 | 1 | 1 | 28 | **0** |
+| 6 corners | 12 m | 56 | 11 | 27 | 6 | **0** |
+| 8 spots, each 1.2 m off | 6 m | 13 | 3 | 64 | 20 | **1** |
+| 8 spots, each 1.2 m off | 12 m | 54 | 5 | 37 | 4 | **0** |
+| 12 spots, each 1.2 m off | 6 m | 20 | 5 | 28 | 47 | **2** |
 
-With every corner right, one was still named in 0 to 5 of 100 streets. Mirrored photos got a warning in 165 of 166 streets with 8 corners, and in 183 of 187 with 6.
+With every mark right, one was still named in 0 to 5 of 100 streets, and in 6 to 10 where the map, or spots set by hand on it, were 1.5 m off. Mirrored photos got a warning in all of 237 streets.
 
-**Real streets.** Five pictures from [KITTI](https://www.cvlibs.net/datasets/kitti/), where the car recorded its place within centimetres, matched in the tool itself with the outlines it loads from OpenStreetMap. The pictures are not in this repository, and the corners were marked during development, not by an independent person.
+**Real places, marked on the satellite picture only.** Six photos taken by a car around Toronto in August and September 2025, from [Boreas](https://github.com/utiasASRL/pyboreas), which recorded its place within centimetres. They were matched in the tool itself with Esri's picture of 16 May 2025 (0.5 m a pixel, "can be 8.5 m off"). The marks are ends of lane dashes, bars of crossings, stop lines, kerbs and cracks. They were set before the recorded places were looked at, but during development, not by an independent person.
+
+| Marks | Their distance | Camera off by | Off within the picture | Area |
+| --- | --- | --- | --- | --- |
+| 11 | 11 to 54 m | 3.5 m | 0.3 m | 22.2 × 3.8 m |
+| 10 | 7 to 35 m | 4.7 m | 1.4 m | 9.1 × 3.1 m |
+| 10 | 6 to 19 m | 2.7 m | 2.0 m | 11.1 × 5.2 m |
+| 9 | 12 to 34 m | 4.3 m | 1.0 m | 16.9 × 5.2 m |
+| 7, none of them near | 25 to 31 m | 2.1 m | 2.5 m | 51 × 38 m, shown as "not enough to tell yet" |
+| 5, all far away | 47 to 62 m | 34 m | 33 m | 73 × 29 m, shown as "not enough to tell yet" |
+
+Most of the error came from the picture: it lay 3.8 m from the true positions, and the area on the map does not include that. "Off within the picture" leaves this shift out, as measured with the other photos. The true spot was then inside the area each time, and the true direction and lens were inside their ranges.
+
+**Real streets, marked on corners of the map.** Five pictures from [KITTI](https://www.cvlibs.net/datasets/kitti/), where the car also recorded its place within centimetres, matched in the tool with the outlines it loads from OpenStreetMap. These corners were marked during development too. No pictures of either set are in this repository.
 
 | Corners marked | Camera off by | Area |
 | --- | --- | --- |
-| 10 | 0.9 m | 12.4 × 3.8 m |
-| 9 | 0.7 m | 20.0 × 6.1 m |
-| 8 | 0.6 m | 7.6 × 6.7 m |
-| 7 | 0.8 m | 14.2 × 5.7 m |
-| 4, all in one part of the picture | 2.8 m | 102 × 11 m, shown as "not enough to tell yet" |
+| 10 | 0.7 m | 20.4 × 5.2 m |
+| 9 | 0.7 m | 24.5 × 7.9 m |
+| 8 | 0.6 m | 8.5 × 6.7 m |
+| 7 | 0.8 m | 24.3 × 8.8 m |
+| 4, all in one part of the picture | 8.3 m | 138 × 27 m, shown as "not enough to tell yet" |
 
 The recorded spot, direction, height and lens were inside the ranges each time. Then the tool got random choices of the corners in the first four:
 
 | Corners chosen | Choices | True spot inside | Camera off by | 1 in 10 over |
 | --- | --- | --- | --- | --- |
-| 4 | 332 | 89% | 4.6 m | 62 m |
-| 5 | 307 | 99% | 1.5 m | 12 m |
-| 6 | 341 | 99% | 1.0 m | 4 m |
-| 7 or 8 | 560 | 100% | 0.8 m | 3 m |
+| 4 | 138 | 90% | 4.8 m | 81 m |
+| 5 | 138 | 99% | 1.8 m | 42 m |
+| 6 | 136 | 99% | 1.1 m | 19 m |
+| 7 or 8 | 224 | 100% | 0.8 m | 2 m |
 
-And in 348 tries, one corner was moved to a wrong building corner 3 to 19 m away. The tool named the right one in 77%, another one in 2%, and gave a general warning in 4%. There was no warning in 17%; in 2% the true spot was also outside the area.
+And in 348 tries, one corner was moved to a wrong building corner 3 to 19 m away. The tool named the right one in 59%, another one in 7%, and gave a general warning in 6%. There was no warning in 27%, and in one of these tries the true spot was outside the area.
 
-In one of these streets parked cars hid the feet of most walls. A person measured by laser at 1.72 m came out as 1.79 m (1.56 to 2.01) once the height of the person beside them was given, as 1.87 m (0.84 to 4.27) with the height of a car 4 m further off, and as 1.67 m (0.01 to 7.61) with nothing given.
+In one of these streets parked cars hid the feet of most walls. A person measured by laser at 1.72 m came out as 1.79 m (1.59 to 1.99) once the height of the person beside them was given, as 1.87 m (0.82 to 4.35) with the height of a car 4 m further off, and as 1.67 m (0.01 to 7.04) with nothing given.
 
 Untested: phone and CCTV pictures, and marks made by other people.
 
 ## What it cannot do
 
 - Give a useful height without a known size. Use something close to what you measure.
-- Notice every wrong corner. See the table, and mark eight or more.
+- Notice every wrong mark. See the tables, and mark eight or more.
 - Tell apart places that look the same.
-- Correct the map. Outlines can be out of date or shifted, and roofs on satellite pictures lie several metres off. Mark where walls meet the ground, and do not mix outlines with the satellite picture.
+- Find spots where there are none. On country roads with only gravel, trees and fields, nothing could be marked in both pictures. Haze, deep shadow and trees over the road hide spots as well.
+- See what changed between the photo and the satellite picture. Paint, kerbs and paths are redone; compare the dates.
+- Correct the map or the picture. Outlines can be out of date or shifted, a whole satellite picture can lie metres off, and roofs in it lie further off still. Mark the ground.
 - Handle fisheye lenses, panoramas, and streets that bend up or down.
 - Reach centimetres. That needs a 3D model of the place made from many photos or a scan. One study came [within 9 cm on average](https://pmc.ncbi.nlm.nih.gov/articles/PMC13139784/) that way.
 
@@ -98,6 +124,7 @@ Untested: phone and CCTV pictures, and marks made by other people.
 - A calculated height, distance or speed [must come with a margin of error](https://pmc.ncbi.nlm.nih.gov/articles/PMC13285715/) (Interpol's review of the field, 2022 to 2025).
 - A model can [agree perfectly with itself and still be metres off](https://arxiv.org/abs/2607.24852). So the page shows the area, and does not call a good fit "accurate".
 - On cropped and stretched pictures, AI estimates of the zoom were [15 to 22% off](https://arxiv.org/abs/2611.36291) (middle values of two methods on three sets of pictures). So the zoom stays open.
+- Building outlines that machines traced from satellite pictures are not used. Where they were compared with the marked corners, the nearest traced corner was mostly 2 to 6 m away, and up to 24 m.
 - The second look hides the first answer, so that it cannot steer the second person.
 - Measuring from one picture follows [Single View Metrology](https://www.microsoft.com/en-us/research/publication/single-view-metrology-4/).
 
@@ -108,4 +135,4 @@ node --test tests/solver.test.mjs        # the calculations
 node tests/e2e.cjs                       # the whole tool; needs Playwright and a local server
 ```
 
-The second test uses a stand-in for the map servers; the real streets above were matched with the real ones. The sample is drawn by `samples/make.py`. The street does not exist, and its true answers are known, so both tests check against them.
+The second test uses a stand-in for the map servers, also for a place without a single building on the map and with only a coarse satellite picture; the real places above were matched with the real ones. Name parts to run only those, such as `node tests/e2e.cjs satellite phone`. The sample is drawn by `samples/make.py`. The street does not exist, and its true answers are known, so both tests check against them.

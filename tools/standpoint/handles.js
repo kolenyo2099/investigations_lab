@@ -1,5 +1,5 @@
 // Spots that can be dragged, or moved with the arrow keys, drawn over the photo and over the map.
-const NS = 'http://www.w3.org/2000/svg', FONT = 'font-family="Public Sans,system-ui,sans-serif" font-weight="800" text-anchor="middle"';
+const NS = 'http://www.w3.org/2000/svg', REACH = matchMedia('(pointer: coarse)').matches ? 22 : 13, FONT = 'font-family="Public Sans,system-ui,sans-serif" font-weight="800" text-anchor="middle"';
 export const LOOK = {
   pin: (h) => `<circle r="6.5" fill="none" stroke="#fff" stroke-width="5"/><circle r="6.5" fill="none" stroke="${h.odd ? '#9a5200' : '#1747a6'}" stroke-width="2.6"/><circle r="1.4" fill="${h.odd ? '#9a5200' : '#1747a6'}"/><g transform="translate(${h.tag || '0 -21'})"><circle r="11" fill="${h.odd ? '#9a5200' : '#1747a6'}" stroke="#fff" stroke-width="1.6"/><text y="4.6" font-size="13" fill="#fff" ${FONT}>${h.text}</text></g>`,
   wait: (h) => `<circle r="12" fill="#ffe26a" fill-opacity=".55" stroke="#0f1720" stroke-width="2"/><circle r="1.6" fill="#0f1720"/><g transform="translate(0 -25)"><circle r="11" fill="#0f1720" stroke="#fff" stroke-width="1.6"/><text y="4.6" font-size="13" fill="#fff" ${FONT}>${h.text}</text></g>`,
@@ -24,7 +24,7 @@ export function handles(svg, on) {
     g.addEventListener('keyup', (e) => { if (/^Arrow/.test(e.key)) on.done(list.find(h => h.id === id), true); }); return g;
   };
   return {
-    sync(l) { list = l; for (const [id, g] of els) if (!l.some(h => h.id === id)) { g.remove(); els.delete(id); } for (const h of l) { const g = els.get(h.id) || make(h.id), s = `<circle r="22" fill="transparent"/>` + LOOK[h.look](h); g.setAttribute('transform', `translate(${h.at[0].toFixed(1)} ${h.at[1].toFixed(1)})`); g.setAttribute('aria-label', h.label); if (g.was !== s) g.innerHTML = g.was = s; } },
+    sync(l) { list = l; for (const [id, g] of els) if (!l.some(h => h.id === id)) { g.remove(); els.delete(id); } for (const h of l) { const g = els.get(h.id) || make(h.id), s = `<circle r="${REACH}" fill="transparent"/>` + LOOK[h.look](h); g.setAttribute('transform', `translate(${h.at[0].toFixed(1)} ${h.at[1].toFixed(1)})`); g.setAttribute('aria-label', h.label); if (g.was !== s) g.innerHTML = g.was = s; } },
     near(x, y, r) { let k = null; for (const h of list) { const d = Math.hypot(h.at[0] - x, h.at[1] - y); if (h.move && d < r) { r = d; k = h; } } return k; }, // the nearest, so that close neighbours stay reachable
     hold(h, e) { // follow the pointer until it is let go
       const s = on.from(e), a = [...h.at], id = e.pointerId; let went = false; held = h.id; els.get(h.id)?.focus({ preventScroll: true });
