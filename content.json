@@ -317,6 +317,17 @@
         "kiln"
       ],
       "step": 6
+    },
+    {
+      "id": "event-dataset",
+      "stage": "analyze",
+      "title": "Building Your Own Event Dataset",
+      "version": "December 2026",
+      "summary": "Decide what counts as an event, collect events from existing data and web searches, and put them on a map and a timeline.",
+      "file": "sheets/event-dataset.docx",
+      "tools": [
+        "events"
+      ]
     }
   ],
   "tools": [
