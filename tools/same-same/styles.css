@@ -19,6 +19,8 @@
 .track u{position:absolute;top:-5px;bottom:-5px;width:2px;background:var(--lab);pointer-events:none}.track s{position:absolute;top:0;bottom:0;width:0;border-left:2px dotted var(--ink)}
 .ticks{position:relative;height:18px;font:12px var(--mono);color:var(--muted)}.ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}.ticks span:first-child{transform:none}
 .seek{width:100%!important}.shift{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 8px;padding:8px 10px;border:1px solid var(--line-2);border-radius:3px}
+@media (max-width:860px) and (orientation:portrait){#scr-work #main{overflow:visible}#main:has(.shift) .stage:not(:has(.tile:nth-child(3))){position:sticky;top:0;z-index:2;background:var(--surface);padding-block:6px}} /* one or two films stay in view while one shifts a file */
+@media (max-width:640px){.stage{--tile:140px!important}.tile{min-height:90px}.tile figcaption{flex-wrap:wrap;gap:0 8px}.tile figcaption .n{flex:1 1 100%}} /* two side by side, or nobody can watch them together */
 .pad{padding:0 14px 14px}.pad p{max-width:78ch}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .copy{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:18px;padding:14px;border-top:1px solid var(--line)}.copy canvas{display:block;max-width:100%;max-height:260px;width:auto;height:auto;margin-bottom:4px;background:var(--surface-2)}.copy h4{margin:0 0 8px;overflow-wrap:anywhere}
 .copy dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0;font-size:13.5px}.copy dt{color:var(--muted)}.copy dd{margin:0;overflow-wrap:anywhere}.pics{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start;font-size:13px}

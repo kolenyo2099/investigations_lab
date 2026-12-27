@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Draws the sample: an invented town square seen by two cameras, two altered copies and a clip from elsewhere.
 Nothing in it was filmed or recorded. The true answers are known, so tests/e2e.cjs checks the tool against them.
-Needs ffmpeg, numpy and Pillow:  python3 make.py"""
-import subprocess, tempfile, os, numpy as np
+Needs ffmpeg, numpy and Pillow:  python3 make.py
+  python3 make.py cameras    draws only the two cameras of the step-by-step example, drawn-near.mp4 and drawn-far.mp4"""
+import subprocess, tempfile, os, sys, numpy as np
 from PIL import Image, ImageDraw
 FPS, W, H, SR = 15, 640, 360, 24000
 
@@ -20,7 +21,7 @@ def scene(seed, base):
         a, b = int(r.integers(0, 1000)), int(r.integers(402, 560)); g = int(r.integers(120, 190)); d.rectangle([a, b, a + int(r.integers(6, 34)), b + int(r.integers(3, 9))], fill=(g, g, g - 8))
     return im
 
-def film(name, bg, flashes, t0, dur, seed, tmp):
+def film(name, bg, flashes, t0, dur, seed, tmp, high=90, long=.5):
     r = np.random.default_rng(seed); n = int(dur * FPS); walk = np.cumsum(r.normal(0, 1, (n + 40, 2)), 0); k = np.ones(9) / 9
     cam = np.stack([np.convolve(walk[:, i], k, 'same') for i in (0, 1)], 1) * 5; cam -= cam.mean(0); people = [(r.uniform(0, 1000), r.uniform(-38, 38), r.uniform(410, 500), tuple(int(v) for v in r.integers(30, 230, 3))) for _ in range(16)]
     p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', '-c:v', 'libx264', '-crf', '27', '-pix_fmt', 'yuv420p', f'{tmp}/{name}.v.mp4'], stdin=subprocess.PIPE)
@@ -29,7 +30,7 @@ def film(name, bg, flashes, t0, dur, seed, tmp):
         for x, v, y, c in people:
             a = (x + v * t) % 1000; s = np.sin(t * 7 + x) * 4; d.ellipse([a - 7, y - 58, a + 7, y - 44], fill=(205, 165, 130)); d.rectangle([a - 10, y - 44, a + 10, y - 16], fill=c); d.line([a, y - 16, a - 6 - s, y], fill=(30, 30, 40), width=5); d.line([a, y - 16, a + 6 + s, y], fill=(30, 30, 40), width=5)
         for f, fx in flashes:
-            if 0 <= t - f < .5: q = 60 * (t - f) + 14; d.ellipse([fx - q, 90 - q, fx + q, 90 + q], fill=(255, 240, 170), outline=(255, 160, 60), width=5)
+            if 0 <= t - f < long: q = 60 * (t - f) + 14; d.ellipse([fx - q, high - q, fx + q, high + q], fill=(255, 240, 170), outline=(255, 160, 60), width=5)
         cx, cy = np.clip(170 + cam[i, 0], 0, 1000 - W), np.clip(130 + cam[i, 1], 0, 560 - H); p.stdin.write(np.asarray(im.crop((int(cx), int(cy), int(cx) + W, int(cy) + H))).tobytes())
     p.stdin.close(); p.wait()
 
@@ -63,4 +64,12 @@ def main():
         cap = Image.new('RGBA', (202, 44), (200, 20, 40, 255)); ImageDraw.Draw(cap).text((16, 10), 'BREAKING', fill='white', font_size=26); cap.save(f'{tmp}/cap.png')
         run('-ss', '4', '-t', '22', '-i', 'camera-north.mp4', '-i', f'{tmp}/cap.png', '-filter_complex', '[0:v]crop=202:360:240:0[c];[c][1:v]overlay=0:40', '-c:v', 'libx264', '-crf', '30', '-c:a', 'aac', '-b:a', '32k', '-movflags', '+faststart', 'repost-upright.mp4')
         run('-ss', '3', '-t', '24', '-i', 'camera-north.mp4', *snd('tune'), '-map', '0:v', '-map', '1:a', '-shortest', '-vf', 'hflip,scale=480:270', '-c:v', 'libx264', '-crf', '30', *aac, 'repost-mirrored-other-music.mp4')
-main()
+def cameras():
+    """Both see one short flash. The far camera stands 100 m farther off, so it hears the bang 0.3 s later than the near one."""
+    here = os.path.dirname(os.path.abspath(__file__)); bangs = [(6.43, 430), (12.1, 500)]; sq = square(18, 4, bangs)
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, look, t0, dur, late, ear in (('near', scene(3, (150, 190, 225)), 0, 16, 0, (.7, .006, 1, [(.045, .3)])), ('far', scene(8, (165, 180, 200)), 3.2, 14, .3, (.35, .012, 2, [(.08, .4), (.13, .2)]))):
+            film(name, look, bangs, t0, dur, 11 + int(t0), tmp, 215, .12); np.asarray(hear(sq, t0 - late, dur, *ear), dtype='<f4').tofile(f'{tmp}/{name}.f32')
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{tmp}/{name}.v.mp4', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', f'{tmp}/{name}.f32', '-vf', 'scale=480:270', '-c:v', 'libx264', '-preset', 'veryslow', '-crf', '29', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', '-metadata', 'comment=Drawn by samples/make.py', '-shortest', f'{here}/drawn-{name}.mp4'], check=True)
+
+if __name__ == '__main__': cameras() if 'cameras' in sys.argv else main()
