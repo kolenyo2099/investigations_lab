@@ -214,11 +214,11 @@ button.lnk{border:0;background:none;padding:0;height:24px;color:#1747a6;text-dec
         const m = links.map(a => decodeURIComponent(a.href)).map(u => /mapCenter=(-?[\d.]+),(-?[\d.]+)/.exec(u)).find(Boolean), terms = $('#searched-terms')?.textContent.trim();
         const place = m ? { lat: +m[2], lng: +m[1] } : null, day = (t) => /\d{4}-\d\d-\d\d/.exec(t || '')?.[0];
         return ['before', 'after'].map((w, i) => ({ title: `Satellite image ${w === 'before' ? 'before' : 'after'} the change, ${dates[i]}`, text: [terms, $('#inspection-fit')?.textContent.trim(), $('#image-credit')?.textContent.trim()].filter(Boolean).join(' '), kind: 'image', place, when: day(dates[i]), thumb: asThumb($(`#image-${w}`)), link: $(`#source-${w}`)?.href || '', made: { by: 'Ch-Ch-Changes (GeoRSCLIP)' } }));
-      }, empty: 'Open one of the likely matches first: the two images being compared are what gets saved.'
+      }, empty: 'Open one of the results first. The two pictures you are comparing are what gets saved.'
     },
     kiln: {
       offer: () => (exported?.features || []).filter(f => !f.properties.is_reference).sort((a, b) => (a.properties.rank ?? 1e9) - (b.properties.rank ?? 1e9)).slice(0, 200).map((f, i) => { const p = f.properties; return { key: `kiln:${p.chips_id}`, title: `Similar place ${p.rank ?? i + 1}`, text: `${p.similarity_score != null ? `Similarity ${p.similarity_score} to the reference. ` : ''}Satellite scene ${p.stac_item_id}. Similar to the model is not the same as the same kind of site.`, kind: 'place', place: { lat: p.center_lat, lng: p.center_lon }, when: p.datetime?.slice(0, 10), made: { by: 'Kiln' }, data: { bbox: [p.bbox_xmin, p.bbox_ymin, p.bbox_xmax, p.bbox_ymax] }, pick: i < 10 }; }),
-      empty: 'Export your matches as GeoJSON in Kiln first. They then appear here to choose from.'
+      empty: 'Save your results in Kiln as a map file (GeoJSON) first. They then appear here to choose from.'
     }
   };
   window.KitBar = { openGate, openSave, send, targets, takes, TOOLS, NAMES, clock, size, where, plural, h, say };

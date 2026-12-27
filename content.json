@@ -443,9 +443,9 @@
       "stage": "verify",
       "kind": "browser",
       "name": "Kiln",
-      "summary": "Search Sentinel-2 imagery by visual similarity, detect land-cover change, or teach it a concept from a few painted examples.",
+      "summary": "Search Sentinel-2 imagery for places that look like one you pick, compare two years to see where the land changed, or label a few squares and let it learn what to look for. It also works on a phone.",
       "launch": "kiln/",
-      "needs": "Best on a laptop or desktop.",
+      "needs": "Downloads 15 to 126 MB for most areas, and shows the size first.",
       "image": "images/tools/kiln.jpg"
     },
     {
@@ -453,9 +453,9 @@
       "stage": "verify",
       "kind": "browser",
       "name": "Ch-Ch-Changes",
-      "summary": "Find where and when a landscape changed. You draw an area and describe the change in your own words, and it searches Sentinel-2 imagery for the places and dates that fit, then shows you the images on either side of the change so you can judge it yourself.",
+      "summary": "Find where and when the land changed. You choose an area and say what changed, in your own words or with a ready-made change such as a new solar farm. It searches Sentinel-2 pictures for the places and dates that fit, and shows you the pictures before and after so you can judge it yourself.",
       "launch": "ch-ch-changes/",
-      "needs": "Downloads a 132 MB remote-sensing model the first time you search. Areas of more than 144 cells need a browser with WebGPU and are searched in stages that save their progress, so a long search can be stopped and continued.",
+      "needs": "Downloads a 150 MB model the first time you search. Areas of more than 144 squares need a browser with WebGPU and are searched in parts that save their progress, so a long search can be stopped and continued.",
       "image": "images/tools/ch-ch-changes.jpg"
     },
     {

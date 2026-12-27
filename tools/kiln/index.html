@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Kiln | Investigations Lab</title>
     <script src="../shared/kit-context.js" data-tool="kiln" defer></script>
-    <script type="module" crossorigin src="./assets/index-B8rLBJp9.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DKPWjOKD.css">
+    <script type="module" crossorigin src="./assets/index-DvWOduE3.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DQBXClRL.css">
   </head>
   <body>
     <div class="app" id="app">
@@ -14,144 +14,136 @@
       <header class="bar">
         <span class="brand"><b>Investigations Lab</b><span>| Kiln</span></span>
         <span class="sp"></span>
-        <span id="app-status" class="status" role="status" aria-live="polite">Starting up…</span>
+        <span id="app-status" class="status" role="status">Starting…</span>
         <button id="about-btn" class="btn sm" type="button">About Kiln</button>
       </header>
 
       <div class="work">
         <aside class="side" id="panel" aria-label="Controls">
 
-          <!-- First-run explainer: folds away once an area is drawn -->
-          <details id="first-run" class="intro" open>
-            <summary>How Kiln works and what it contacts</summary>
+          <div id="first-run" class="intro">
             <h1>Find places that look alike, or see where the land changed</h1>
-            <p>Kiln compares precomputed summaries of Sentinel-2 imagery, one for each 1.28 km square of ground, called a chip. Draw an area and load it, then choose a task.</p>
-            <ol>
-              <li><strong>Similar places:</strong> click a chip, and every other chip is ranked by how much it resembles it.</li>
-              <li><strong>Change:</strong> pick a before and an after period, and each chip is shaded by how much it changed.</li>
-            </ol>
-            <p class="note">Nothing you do is uploaded. Your area and period are sent to Source Cooperative, which hosts the data, and to Element 84 when you inspect a chip. Place searches go to OpenStreetMap Nominatim, and the basemap comes from Esri. The About page explains the limits.</p>
-          </details>
+            <p class="hint">Kiln compares satellite pictures of the ground, one square of 1.28 km at a time. Your work stays in this browser.</p>
+          </div>
+
+          <!-- What to do -->
+          <section class="fsec" id="analysis-mode-section" aria-labelledby="task-h">
+            <h2 id="task-h">What would you like to do?</h2>
+            <div class="tasks" role="group" aria-labelledby="task-h">
+              <button id="mode-similarity-btn" class="active" type="button" aria-pressed="true"><b>Find similar places</b><span>Click one place, and see which others look like it</span></button>
+              <button id="mode-change-btn" type="button" aria-pressed="false"><b>See what changed</b><span>Compare the same area in two different years</span></button>
+              <button id="mode-probe-btn" type="button" aria-pressed="false"><b>Teach Kiln with labels</b><span>Mark squares that show something and squares that do not</span></button>
+            </div>
+          </section>
 
           <!-- Step 1: area -->
           <section class="fsec" aria-labelledby="area-h">
             <h2 id="area-h">1. Choose an area</h2>
             <div class="row">
               <label class="sr" for="coord-input">Place name or coordinates</label>
-              <input id="coord-input" class="grow" type="text" placeholder="Place name, or lat, lon" />
+              <input id="coord-input" class="grow" type="text" placeholder="Place name, or lat, lon" enterkeyhint="search" />
               <button id="coord-go" class="btn" type="button">Go</button>
             </div>
-            <p class="hint">Place names are looked up with OpenStreetMap Nominatim.</p>
             <div class="actions">
-              <button id="draw-btn" class="btn" type="button">Draw area</button>
-              <button id="clear-btn" class="lnk" type="button" disabled>Clear</button>
+              <button id="area-view-btn" class="btn pri" type="button">Use what the map shows</button>
+              <button id="draw-btn" class="lnk" type="button">Draw a box instead</button>
+              <button id="clear-btn" class="lnk" type="button" disabled>Start over</button>
             </div>
-            <p class="hint" id="draw-hint">Press Draw area, then drag a rectangle on the map. Start small, because each extra file part adds about 126 MB.</p>
+            <p class="status-line" id="area-hint" role="status"></p>
 
-            <!-- Confirm: period + cost + load. Hidden until an area is drawn -->
             <div id="confirm-panel" class="hidden">
-              <label class="fld" style="margin-top:12px"><span>Period</span><select id="period-select"></select></label>
+              <label class="fld" style="margin-top:12px"><span>Month</span><select id="period-select"></select></label>
               <p id="cost-text" class="cost" aria-live="polite"></p>
               <div class="actions">
                 <button id="load-btn" class="btn pri" type="button" disabled>Load</button>
-                <button id="clear-area-btn" class="lnk" type="button">Clear area</button>
+                <button id="clear-area-btn" class="lnk" type="button">Choose another area</button>
               </div>
-              <p class="hint">Nothing is downloaded until you press Load.</p>
             </div>
 
             <div id="progress-wrap" class="hidden" style="margin-top:12px">
               <div id="progress-bar-track"><div id="progress-bar"></div></div>
-              <p id="progress-label" aria-live="polite"></p>
+              <p id="progress-label" role="status"></p>
             </div>
           </section>
 
-          <!-- Step 2: task -->
-          <section class="fsec" id="analysis-mode-section" aria-labelledby="task-h">
-            <h2 id="task-h">2. Pick a task</h2>
-            <div class="seg mode-seg" role="group" aria-label="Task">
-              <button id="mode-similarity-btn" class="active" type="button" aria-pressed="true">Similar places</button>
-              <button id="mode-change-btn" type="button" aria-pressed="false">Change</button>
-              <button id="mode-probe-btn" type="button" aria-pressed="false">Concept</button>
-            </div>
-
-            <!-- Similar places -->
+          <!-- Step 2: depends on the task -->
+          <section class="fsec" aria-label="Step 2">
             <div id="similarity-panel">
-              <p class="hint">Load an area, then click a chip on the map to use it as the reference. Every loaded chip is scored against it, and the closest matches are listed below.</p>
-              <div id="similarity-section" class="hidden" style="margin-top:10px">
-                <div id="reference-info">Click a chip on the map to set a reference.</div>
-                <div class="threshold-row">
-                  <label for="threshold-slider">Minimum score</label>
-                  <input id="threshold-slider" type="range" min="0" max="100" value="50" />
-                  <span id="threshold-value">50%</span>
-                </div>
+              <h2>2. Show Kiln an example</h2>
+              <p class="hint">Once the area is loaded, click the square on the map that shows what you are looking for. Zoom in if the squares are small.</p>
+              <div id="similarity-section" class="hidden">
+                <p id="reference-info" class="status-line" role="status"></p>
+                <div class="actions"><button id="clear-reference-btn" class="btn" type="button">Choose another example</button></div>
                 <details class="more">
                   <summary>More options</summary>
+                  <div class="threshold-row">
+                    <label for="threshold-slider">Lowest score</label>
+                    <input id="threshold-slider" type="range" min="0" max="100" value="50" />
+                    <span id="threshold-value">50%</span>
+                  </div>
                   <div id="temporal-section" class="hidden">
-                    <h3>The reference across periods</h3>
+                    <h3>Your example through the years</h3>
                     <p id="temporal-baseline-info"></p>
                     <div id="timeline-chart-container"></div>
                     <p id="temporal-status"></p>
-                    <button id="probe-all-periods-btn" class="btn sm" type="button" disabled>Check all periods</button>
+                    <button id="probe-all-periods-btn" class="btn sm" type="button" disabled>Check all months</button>
                   </div>
-                  <div class="actions"><button id="clear-reference-btn" class="btn sm" type="button">Clear reference</button></div>
                 </details>
               </div>
             </div>
 
-            <!-- Change -->
             <div id="change-section" class="hidden">
-              <p class="hint">Pick a before and an after period for the drawn area. Kiln loads both and shades each chip by how much it changed.</p>
-              <div class="stack" style="margin-top:10px">
-                <label class="fld"><span>Before</span><select id="change-baseline-select"></select></label>
-                <label class="fld"><span>After</span><select id="change-compare-select"></select></label>
+              <h2>2. Choose two moments</h2>
+              <div class="row two">
+                <label class="fld grow"><span>Before</span><select id="change-baseline-select"></select></label>
+                <label class="fld grow"><span>After</span><select id="change-compare-select"></select></label>
               </div>
               <p id="change-seasonality-hint" class="change-hint"></p>
+              <label class="check-row hidden"><input id="change-also-chk" type="checkbox" checked /><span id="change-also-label"></span></label>
               <p id="change-cost" class="cost hidden" aria-live="polite"></p>
-              <div class="actions"><button id="change-compute-btn" class="btn pri" type="button" disabled>Load and compare</button></div>
-              <p id="change-status" class="status-line" aria-live="polite"></p>
-              <details class="more">
-                <summary>More options</summary>
-                <div class="threshold-row">
-                  <label for="change-threshold-slider">Minimum change</label>
-                  <input id="change-threshold-slider" type="range" min="0" max="100" value="30" />
-                  <span id="change-threshold-value">30%</span>
-                </div>
-                <div class="actions"><button id="change-swap-btn" class="btn sm" type="button" disabled>Swap before and after</button></div>
-              </details>
-
+              <div class="actions">
+                <button id="change-compute-btn" class="btn pri" type="button" disabled>Compare</button>
+                <button id="change-swap-btn" class="lnk" type="button" disabled>Swap before and after</button>
+              </div>
+              <p id="change-status" class="status-line" role="status"></p>
               <div id="change-analog-block" class="hidden">
-                <div class="change-analog-sep"></div>
-                <h3>Changes of the same kind</h3>
-                <p class="hint">Click a changed chip on the map or in the list, and Kiln finds chips that changed in the same way, for example from vegetation to bare ground.</p>
-                <p id="change-analog-selected" class="status-line">No chip selected.</p>
-                <div class="actions">
-                  <button id="change-analog-btn" class="btn" type="button" disabled>Find similar changes</button>
-                  <button id="change-analog-back-btn" class="lnk hidden" type="button">Back to amount of change</button>
-                </div>
+                <details class="more">
+                  <summary>More options</summary>
+                  <div class="threshold-row">
+                    <label for="change-threshold-slider">Least change</label>
+                    <input id="change-threshold-slider" type="range" min="0" max="100" value="30" />
+                    <span id="change-threshold-value"></span>
+                  </div>
+                  <h3>Other places that changed in the same way</h3>
+                  <p id="change-analog-selected" class="status-line"></p>
+                  <div class="actions">
+                    <button id="change-analog-btn" class="btn" type="button" disabled>Find the same kind of change</button>
+                    <button id="change-analog-back-btn" class="lnk hidden" type="button">Back to all changes</button>
+                  </div>
+                </details>
               </div>
             </div>
 
-            <!-- Concept -->
             <div id="probe-section" class="hidden">
-              <p class="hint">Teach Kiln a concept by example. Label chips that show the thing you want, such as a solar farm, and chips that do not, then train. Kiln fits a simple classifier in this browser and scores every loaded chip.</p>
-              <div class="seg mode-seg probe-brush-toggle" role="group" aria-label="Label to apply" style="margin-top:10px">
+              <h2>2. Label some squares</h2>
+              <p class="hint" id="probe-brush-hint">Choose a label, then click squares on the map. Click one again to take its label off. Around ten of each works best.</p>
+              <div class="seg mode-seg probe-brush-toggle" role="group" aria-label="Label to give" style="margin-top:10px">
                 <button id="probe-positive-btn" class="probe-brush-pos active" type="button">Shows it</button>
                 <button id="probe-negative-btn" class="probe-brush-neg" type="button">Does not</button>
               </div>
-              <p class="hint" id="probe-brush-hint">Click chips on the map to label them. Shift-click applies the other label, and clicking a labelled chip again removes its label.</p>
-              <p id="probe-counts" class="status-line">0 chips labelled as showing it, 0 as not.</p>
-              <div class="actions"><button id="probe-train-btn" class="btn pri" type="button" disabled>Train and score</button></div>
-              <p id="probe-status" class="status-line" aria-live="polite"></p>
+              <p id="probe-counts" class="status-line"></p>
+              <div class="actions"><button id="probe-train-btn" class="btn pri" type="button" disabled>Learn and search</button></div>
+              <p id="probe-status" class="status-line" role="status"></p>
               <details class="more">
                 <summary>More options</summary>
                 <div class="threshold-row">
-                  <label for="probe-threshold-slider">Minimum match</label>
+                  <label for="probe-threshold-slider">Lowest score</label>
                   <input id="probe-threshold-slider" type="range" min="0" max="100" value="50" />
                   <span id="probe-threshold-value">50%</span>
                 </div>
                 <div class="check-row">
                   <input id="probe-exclude-training-chk" type="checkbox" />
-                  <label for="probe-exclude-training-chk">Only show areas I did not label in, which gives a fairer test of the concept</label>
+                  <label for="probe-exclude-training-chk">Only show areas I did not label in, which is a fairer test</label>
                 </div>
                 <div class="actions"><button id="probe-clear-labels-btn" class="btn sm" type="button">Clear labels</button></div>
               </details>
@@ -160,8 +152,12 @@
 
           <!-- Results: hidden until a search runs -->
           <section id="results-section" class="fsec hidden">
-            <h2>Top matches</h2>
-            <div id="results-reference"></div>
+            <h2>The closest matches</h2>
+            <div class="row results-head">
+              <span id="results-count" class="grow hint" role="status"></span>
+              <label class="show-n">Show <select id="show-count"><option>20</option><option>50</option><option>100</option><option value="0">All</option></select></label>
+            </div>
+            <p class="note">Each result is a place to check, not a finding. The pictures are from Esri and undated, so open a square to see the scene Kiln compared.</p>
             <div id="results-list"></div>
           </section>
 
@@ -171,27 +167,31 @@
             <div id="regions-list"></div>
           </section>
 
-          <details id="export-section" class="fsec">
-            <summary class="fsec-h">Export and saved sessions</summary>
-            <div class="check-row">
-              <input id="export-threshold-chk" type="checkbox" checked />
-              <label for="export-threshold-chk">Only export matches above the minimum score</label>
-            </div>
+          <section id="export-section" class="fsec">
+            <h2>Save</h2>
             <div class="actions">
-              <button id="export-geojson-btn" class="btn sm" type="button" disabled title="Save chips as GeoJSON">GeoJSON</button>
-              <button id="export-csv-btn" class="btn sm" type="button" disabled title="Save chips as CSV">CSV</button>
+              <button id="export-report-btn" class="btn" type="button" disabled>Report</button>
+              <button id="export-csv-btn" class="btn" type="button" disabled>Table (CSV)</button>
+              <button id="export-geojson-btn" class="btn" type="button" disabled>Map file (GeoJSON)</button>
             </div>
-            <div class="actions">
-              <button id="export-session-btn" class="btn sm" type="button" disabled title="Save the area, periods and reference to a JSON file">Save session</button>
-              <button id="import-session-btn" class="btn sm" type="button" title="Open a saved session JSON file">Open session</button>
-            </div>
-            <p class="hint">A session file stores the area, periods and settings but not the downloaded data, so opening one downloads the data again.</p>
-          </details>
+            <details class="more">
+              <summary>More options</summary>
+              <div class="check-row">
+                <input id="export-threshold-chk" type="checkbox" checked />
+                <label for="export-threshold-chk">Only save the squares in the list, not every square loaded</label>
+              </div>
+              <div class="actions">
+                <button id="export-session-btn" class="btn sm" type="button" disabled>Save this search</button>
+                <button id="import-session-btn" class="btn sm" type="button">Open a saved search</button>
+              </div>
+              <p class="hint">A saved search keeps the area, month and examples. The satellite data is downloaded again when you open it.</p>
+            </details>
+          </section>
 
           <input id="session-file-input" type="file" accept=".json,application/json" hidden />
 
           <div id="status-bar">
-            <span id="chip-count">No chips loaded</span>
+            <span id="chip-count"></span>
             <span id="memory-use"></span>
             <span id="session-total"></span>
             <span id="memory-warn"></span>
@@ -217,39 +217,30 @@
 
           <div class="about-section">
             <h3>What Kiln does</h3>
-            <p>Kiln searches satellite imagery by resemblance rather than by keyword. It uses embeddings from Clay v1.5, an open Earth-observation model from LGND AI that turns each 1.28 km square of Sentinel-2 imagery into 256 numbers describing what the ground looks like. Squares that look alike have similar numbers, so Kiln can rank places by how close they are to a reference, measure how much a place changed between two periods, or learn a concept from examples you label.</p>
-            <p>The embeddings come from a public dataset on Source Cooperative, laid out on the MajorTOM grid. Kiln downloads only the parts of each file that overlap your area, and it shows the size before anything is fetched.</p>
+            <p>Kiln searches satellite imagery by resemblance instead of by keyword. An open model called Clay v1.5, from LGND AI, has already turned every 1.28 km square of Sentinel-2 imagery into 256 numbers that describe what the ground looks like. Squares that look alike have similar numbers, so Kiln can rank places by how close they are to your example, measure how much a square changed, or learn from squares you label.</p>
+            <p>The numbers come from a public collection on Source Cooperative. Kiln fetches only the parts that cover your area, and it tells you the size before it downloads anything. That is usually between 15 and 130 MB for a month, depending on how the file for that month is stored.</p>
           </div>
 
           <div class="about-section">
             <h3>What Kiln contacts</h3>
-            <p>Your work is never uploaded, and decoding, scoring and training all run in this browser. Four public services are contacted, and each can see something about what you look at:</p>
+            <p>Your work is never uploaded, and everything is worked out in this browser. Kiln does fetch data from four public services, and each of them can see something about where you look:</p>
             <ul>
-              <li>Source Cooperative (data.source.coop) serves the embedding files. Its file listings and byte-range requests reveal the area and period you load.</li>
-              <li>Element 84 Earth Search (earth-search.aws.element84.com) returns scene details when you inspect a chip, and the preview image is then loaded from the address it gives.</li>
+              <li>Source Cooperative (data.source.coop) serves the embedding files. Your requests show it which area and months you load.</li>
+              <li>Element 84 Earth Search (earth-search.aws.element84.com) is asked only when you open the whole scene of a square.</li>
               <li>OpenStreetMap Nominatim (nominatim.openstreetmap.org) receives any place name you type into the search box.</li>
-              <li>Esri (arcgisonline.com) serves the satellite basemap and place labels, so it sees which part of the map you view. Esri imagery has its own terms of use.</li>
+              <li>Esri (arcgisonline.com) serves the map and the small pictures in the results, so it sees which places you view. Esri imagery has its own terms of use.</li>
             </ul>
           </div>
 
           <div class="about-section">
             <h3>Reading the scores</h3>
-            <p>Similarity is the cosine similarity between two embeddings. Treat it as a ranking within one set of results rather than as an absolute measure.</p>
-            <table class="about-score-table">
-              <thead><tr><th>Score</th><th>What it usually means</th></tr></thead>
-              <tbody>
-                <tr><td>0.92 to 1.00</td><td>Nearly the same kind of surface, and a strong match worth checking first.</td></tr>
-                <tr><td>0.80 to 0.91</td><td>The same broad land cover, with visible differences.</td></tr>
-                <tr><td>0.65 to 0.79</td><td>Related but distinct, and worth a look if strong matches are few.</td></tr>
-                <tr><td>Below 0.65</td><td>Probably unrelated, or a coincidental match.</td></tr>
-              </tbody>
-            </table>
-            <p style="margin-top:8px">For change, the score is the cosine distance between the before and after embeddings, so a higher score means more change.</p>
+            <p>A similarity score is only good for ranking the squares of one search. In a test around Phoenix with places marked in OpenStreetMap, half of the 20 best matches for a single golf course were golf courses too, against one square in ten by chance, and with five examples it was 78%. For quarries it was 15% with one example and 25% with five, against 1.4% by chance. Small or unusual sites, such as airfields and landfills, were hardly found at all.</p>
+            <p>A change score says how many times more a square changed than is usual in your area. Kiln compares with two earlier years where it can, because one cloudy or odd picture otherwise looks just like a change.</p>
           </div>
 
           <div class="about-section">
             <h3>Limits</h3>
-            <p>A chip is 1.28 km across, so a single building, a small camp or a narrow burn scar is usually too small to stand out. Coverage is patchy: the Americas and the Pacific are well covered, other regions may have no data yet, and the data are monthly composites whose available months vary from place to place, reaching back to 2017 in well-covered areas. Change between different months mostly shows the seasons, and clouds or haze can look like change. Check every result against imagery before relying on it.</p>
+            <p>A square is 1.28 km across, so a single building, a small camp or a narrow burn scar is usually too small to stand out. The data are monthly. Most tiles start in 2017, some start later, and months can be missing. Clouds, haze and the seasons can still look like change. Please check every result against dated imagery before you rely on it.</p>
           </div>
 
           <div class="about-footer">
