@@ -50,7 +50,7 @@
 .cbtn[aria-current=true]{border-color:var(--ink);box-shadow:inset 3px 0 0 var(--accent)}
 .cbtn b{overflow-wrap:anywhere}
 .cform{display:grid;gap:12px;padding:14px}
-.cform input,.cform textarea{width:100%;max-width:80ch}
+.cform input,.cform textarea{width:100%;max-width:80ch}.cform .fld>span:first-child{white-space:normal}
 textarea{font:14px/1.45 var(--sans);color:var(--ink);border:1px solid var(--line-2);border-radius:3px;padding:7px 9px}
 dialog{border:1px solid var(--line-2);border-radius:3px;padding:0;background:var(--surface);color:var(--ink);width:min(1080px,calc(100vw - 32px));max-height:calc(100vh - 32px)}
 dialog::backdrop{background:rgba(8,17,31,.55)}
@@ -84,8 +84,8 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
 #mark-view video{display:block;max-width:100%;max-height:58vh}
 #mark-draw{position:absolute;inset:0;cursor:crosshair;touch-action:none}
 .mctl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}.mctl input[type=range]{flex:1 1 100%}
-#sheet-prev{width:100%;height:auto;border:1px solid var(--line-2);display:block}
-@media (max-width:860px){.imp,.rev{grid-template-columns:minmax(0,1fr)}.dlg{grid-template-columns:minmax(0,1fr)}.picked{top:0}.grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}}
+#sheet-prev{width:100%;height:auto;border:1px solid var(--line-2);display:block}#sheet-prev,#mark-draw{scroll-margin-top:72px}
+@media (max-width:860px){.imp,.rev{grid-template-columns:minmax(0,1fr)}.dlg{grid-template-columns:minmax(0,1fr)}.picked{top:0}.grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}.strip{grid-template-columns:minmax(0,1fr) auto}.lane{order:1;grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -167,6 +167,13 @@ dialog::backdrop{background:rgba(8,17,31,.55)}
       </div>
       <aside class="imp-side">
         <div id="saved"></div>
+        <a class="sample" href="../learn/?videologue" target="_top">
+          <span class="badge">3 videos · Example</span>
+          <strong>Which cars left?</strong>
+          <span class="muted">One camera films the same car park three times within five minutes. List the cars, correct the list, follow one car through all three films, and show what is gone.</span>
+          <span class="go">Learn it step by step</span>
+        </a>
+        <p class="hint" style="margin:-6px 0 0">Films: <a href="https://mevadata.org/" target="_blank" rel="noopener">MEVA</a>, Kitware and IARPA, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. They were cut and made smaller. The people in them took part in a recording for research.</p>
         <button class="sample" type="button" id="import-btn">
           <span class="badge">Collection file</span>
           <strong>Open a collection someone sent you</strong>

@@ -1,6 +1,5 @@
 // Videologue: a catalogue of the things that appear in a set of videos, kept in this browser
 // (IndexedDB), with subjects, collections and contact sheets. Everything runs in the page.
-import * as T from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
 import { iou, nms, Tracker, dot, decodeYunet, isCut, timecode, safeName, csv, zip, GROUPS, groupOf, quality, refresh, upgrade, overlap, mergeThings, canSplit, splitOff, reconcile, together } from './core.js';
 
 // All pinned. D-FINE (Apache-2.0 code; weights trained on Objects365). fp16 is NOT used for
@@ -11,11 +10,13 @@ const MODELS = {
   looks: { id: 'onnx-community/dinov2-with-registers-small', revision: 'ec7abea1a8757ec4f9f7b26399d31234ffaa6e6a', label: 'DINOv2 small' },
   words: { id: 'onnx-community/grounding-dino-tiny-ONNX', revision: 'ff690b0a8050566c290287545bd059350f3e9096', label: 'Grounding DINO tiny' },
 };
-const MEDIAPIPE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0';
+const LIBRARY = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js', MEDIAPIPE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0';
 const GUN_MIN = 0.2, WAR_MIN = 0.5, FACE_MIN = 0.8, WORDS_MIN = 0.35; // what the README's check measured, or each model's usual setting
 const FRAME_MAX = 1600, CROP_MAX = 900, PAGE = 120, HASH_MAX = 512 * 1024 * 1024;
-T.env.allowLocalModels = false;
-T.env.localModelPath = new URL('models/', import.meta.url).href;
+// The step-by-step example (../learn/) opens the page with ?learn. It has a catalogue of its own and brings along what the
+// models said about its films, so that they need not be downloaded: samples/answers.json, made by tests/record.cjs, by the
+// SHA-256 of each film. {things: {second: {model, boxes: [[label, score, …box]…]}}, faces: {second: …}, looks: [[second, box, vector]…]}
+const LEARN = new URLSearchParams(location.search).has('learn'), brought = LEARN ? await fetch('samples/answers.json').then(r => r.json()).catch(() => ({})) : {};
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -37,7 +38,7 @@ const files = new Map();             // video id -> File, for this visit only
 const byId = (id) => things.find(t => t.id === id), vid = (t) => videos.find(v => v.id === t.videoId);
 function open() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open('videologue', 2);
+    const r = indexedDB.open(LEARN ? 'videologue-learn' : 'videologue', 2);
     r.onupgradeneeded = () => { for (const s of STORES) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); };
     r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); res(r.result); }; r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error('another tab is using it'));
   });
@@ -90,20 +91,26 @@ async function pickDevice() {
 const progress = (label) => { const f = {}; return (p) => { if (p.status !== 'progress' || !p.total) return; f[p.file] = [p.loaded, p.total]; const [l, t] = Object.values(f).reduce((a, b) => [a[0] + b[0], a[1] + b[1]], [0, 0]); prog(l / t, `Downloading ${label}: ${Math.round(l / 1e6)} of ${Math.round(t / 1e6)} MB. This happens once.`); }; };
 const once = (key, fn) => loaded[key] ||= fn().catch(e => { delete loaded[key]; throw e; });
 
+// The library that runs the models comes from another server, so it is fetched only when a model is needed. Everything else works without it.
+let T; const library = () => once('library', async () => { T = await import(LIBRARY); T.env.allowLocalModels = false; T.env.localModelPath = new URL('models/', import.meta.url).href; });
 const things365 = () => once('things', async () => {
+  await library();
   const load = async (m, dev) => { const o = { revision: m.revision, progress_callback: progress('the model that finds things') }; return { m, proc: await T.AutoProcessor.from_pretrained(m.id, o), net: await T.AutoModelForObjectDetection.from_pretrained(m.id, { ...o, dtype: m.dtype, device: dev }) }; };
   if (!(await pickDevice()).gpu) return load(MODELS.cpu, 'wasm');
   try { return await load(MODELS.gpu, 'webgpu'); } catch (e) { console.warn('WebGPU failed; using the processor.', e); return load(MODELS.cpu, 'wasm'); }
 });
 const faceNet = () => once('faces', async () => {
+  await library();
   T.env.allowLocalModels = true; // YuNet is served from this folder, not from a model host
   try { return await T.AutoModel.from_pretrained('yunet', { local_files_only: true, dtype: 'fp32', device: 'wasm' }); } finally { T.env.allowLocalModels = false; }
 });
 const looksNet = (safe) => once(safe ? 'looks-cpu' : 'looks', async () => {
+  await library();
   const d = await pickDevice(), gpu = d.gpu && d.f16 && !safe, o = { revision: MODELS.looks.revision, progress_callback: progress('the model that compares pictures') };
   return { gpu, proc: await T.AutoProcessor.from_pretrained(MODELS.looks.id, o), net: await T.AutoModel.from_pretrained(MODELS.looks.id, { ...o, dtype: gpu ? 'fp16' : 'q8', device: gpu ? 'webgpu' : 'wasm' }) };
 });
 const wordsNet = () => once('words', async () => {
+  await library();
   const d = await pickDevice(), gpu = d.gpu && d.f16;
   return T.pipeline('zero-shot-object-detection', MODELS.words.id, { revision: MODELS.words.revision, dtype: gpu ? 'fp16' : 'q8', device: gpu ? 'webgpu' : 'wasm', progress_callback: progress('the model that reads descriptions') });
 });
@@ -113,20 +120,25 @@ const warNet = () => once('war', async () => {
   return M.ObjectDetector.createFromOptions(await M.FilesetResolver.forVisionTasks(MEDIAPIPE + '/wasm'), { baseOptions: { modelAssetPath: 'exported_model 2/war-c2yrn_detector.tflite', delegate: 'CPU' }, scoreThreshold: WAR_MIN, runningMode: 'IMAGE' });
 });
 
-async function findThings(frame, opt) {
+async function detect(frame) {
   const { m, proc, net } = await things365(), size = [[frame.height, frame.width]];
   const out = await net(await proc(T.RawImage.fromCanvas(frame)));
-  const r = proc.image_processor.post_process_object_detection(out, Math.min(opt.min, GUN_MIN), size)[0], dets = [];
-  r.boxes.forEach((box, i) => {
-    const label = net.config.id2label[r.classes[i]], group = groupOf(label), score = r.scores[i];
-    if (group === 'gun') { if (opt.gun && score >= GUN_MIN) dets.push({ group, label: 'possible firearm', lead: true, score, box, model: m.label }); }
-    else if (score >= opt.min && opt.groups.has(group) && label !== 'None') dets.push({ group, label: label.toLowerCase(), score, box, model: m.label });
-  });
+  const r = proc.image_processor.post_process_object_detection(out, GUN_MIN, size)[0]; // the lowest score that anyone can ask for
+  return { model: m.label, boxes: r.boxes.map((box, i) => [net.config.id2label[r.classes[i]], r.scores[i], ...box]) };
+}
+async function findThings(frame, opt, told, t) {
+  const { model, boxes } = told?.things[t] || await detect(frame), dets = []; if (told) told.things[t] = { model, boxes };
+  for (const [label, score, ...box] of boxes) {
+    const group = groupOf(label);
+    if (group === 'gun') { if (opt.gun && score >= GUN_MIN) dets.push({ group, label: 'possible firearm', lead: true, score, box, model }); }
+    else if (score >= opt.min && opt.groups.has(group) && label !== 'None') dets.push({ group, label: label.toLowerCase(), score, box, model });
+  }
   return nms(dets, 0.8);
 }
 // YuNet reads a 640 px square, so a large frame is also read in four overlapping parts to keep small faces.
 const sq = Object.assign(document.createElement('canvas'), { width: 640, height: 640 }), sqx = sq.getContext('2d', { willReadFrequently: true });
-async function findFaces(frame) {
+async function findFaces(frame, told, t) {
+  if (told?.faces[t]) return told.faces[t];
   const net = await faceNet(), { width: W, height: H } = frame, parts = [[0, 0, W, H]], dets = [];
   if (Math.max(W, H) > 960) for (const x of [0, .45]) for (const y of [0, .45]) parts.push([x * W, y * H, .55 * W, .55 * H]);
   for (const [x0, y0, w, h] of parts) {
@@ -136,7 +148,8 @@ async function findFaces(frame) {
     for (let i = 0, n = 640 * 640; i < n; i++) { x[i] = px[i * 4 + 2]; x[n + i] = px[i * 4 + 1]; x[2 * n + i] = px[i * 4]; } // blue, green, red, as trained
     dets.push(...decodeYunet(await net({ input: new T.Tensor('float32', x, [1, 3, 640, 640]) }), FACE_MIN, { x0, y0, scale }));
   }
-  return nms(dets, 0.3).map(d => ({ ...d, label: 'face', model: 'YuNet' }));
+  const out = nms(dets, 0.3).map(d => ({ ...d, label: 'face', model: 'YuNet' })); if (told) told.faces[t] = out;
+  return out;
 }
 async function findDescribed(frame, phrases) {
   const net = await wordsNet(), img = T.RawImage.fromCanvas(frame), dets = [];
@@ -160,6 +173,12 @@ async function describeLook(canvas, safe = false) {
   if (!(n > 0 && isFinite(n))) { if (gpu) return describeLook(canvas, true); throw new Error('the picture model gave no usable answer'); }
   return v.map(x => x / n);
 }
+
+// How the example's film looked to the model there. A box that a person drew is never quite the same, so the nearest one counts.
+const toldLook = (told, t, d) => {
+  const [near, v] = (told?.looks || []).filter(l => Math.abs(l[0] - t) < .02).map(l => [iou(l[1], d.box), l[2]]).sort((a, b) => b[0] - a[0])[0] || [0];
+  return near > (d.hand ? .6 : .999) ? typeof v === 'string' ? new Float32Array(Uint8Array.from(atob(v), c => c.charCodeAt(0)).buffer) : v : null;
+};
 
 // ---------------------------------------------------------------- reading a video
 const isVideo = (f) => f.type.startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv|ogv|3gp)$/i.test(f.name);
@@ -194,11 +213,11 @@ const seek = (v, t) => new Promise((res, rej) => {
 });
 
 // Everything one appearance needs to stand on its own: the cut-out, the whole frame, a small picture and its look.
-async function sighting(frame, d, o) {
+async function sighting(frame, d, o, told) {
   const { width: W, height: H } = frame, [x0, y0, x1, y1] = d.box, px = (x1 - x0) * .08, py = (y1 - y0) * .08;
   const cx = Math.max(0, x0 - px), cy = Math.max(0, y0 - py), crop = canvasOf(frame, cx, cy, Math.min(W, x1 + px) - cx, Math.min(H, y1 + py) - cy, CROP_MAX);
-  let vec = null;
-  try { vec = await describeLook(crop); } catch (e) { if (!d.hand) throw e; console.warn('No look for this entry.', e); } // what a person marked is kept even without the model
+  let vec = toldLook(told, o.t, d);
+  if (!vec) try { vec = await describeLook(crop); told?.looks.push([o.t, d.box, vec]); } catch (e) { if (!d.hand) throw e; console.warn('No look for this entry.', e); } // what a person marked is kept even without the model
   return { ...o, group: d.group, label: d.label, model: d.model, score: d.score, lead: !!d.lead, hand: !!d.hand, box: d.box, q: quality(d.score, d.box), vec,
     thumb: await jpeg(canvasOf(crop, 0, 0, crop.width, crop.height, 200), .8), crop: await jpeg(crop), frame: await jpeg(canvasOf(frame, 0, 0, W, H, FRAME_MAX), .85) };
 }
@@ -206,12 +225,12 @@ const kindsOf = (opt) => [...[...opt.groups].map(g => g === 'other' ? 'everythin
 
 // Reads a new video, or with `rec` searches one that is already in the catalogue once more.
 async function readVideo(file, opt, say, rec = null) {
-  const v = await openVideo(file), W = v.videoWidth, H = v.videoHeight, found = [], used = new Set(), kinds = kindsOf(opt);
+  const v = await openVideo(file), W = v.videoWidth, H = v.videoHeight, found = [], used = new Set(), kinds = kindsOf(opt), told = LEARN ? brought[await sha256(file)] ||= { things: {}, faces: {}, looks: [] } : null;
   rec ||= { id: uid(), key: fileKey(file), name: file.webkitRelativePath || file.name, size: file.size, modified: file.lastModified, sha256: null, w: W, h: H, dur: v.duration, passes: [], added: Date.now() };
   const pass = { at: Date.now(), every: opt.every, min: opt.min, same: opt.same, kinds, models: [], through: 0, looked: 0, skipped: 0, stopped: false, error: null };
   // A track is finished: describe its best picture, then join it to an earlier entry that looks alike, or start one.
   const finish = async (k) => {
-    const seen = await sighting(k.frame, k.best, { t0: k.t0, t1: k.t1, n: k.n, t: k.at, path: k.path });
+    const seen = await sighting(k.frame, k.best, { t0: k.t0, t1: k.t1, n: k.n, t: k.at, path: k.path }, told);
     let twin = null, s = opt.same;
     if (opt.same < 1) for (const f of found) if (f.group === k.group) { const d = dot(f.vec, seen.vec); if (d >= s && !f.seen.some(o => overlap(o, k))) { s = d; twin = f; } } // two things on screen together are two things
     if (twin) { twin.seen.push(seen); refresh(twin); }
@@ -224,8 +243,8 @@ async function readVideo(file, opt, say, rec = null) {
       const t = Math.min(Math.max(0, v.duration - 0.05), i * opt.every);
       try { await seek(v, t); } catch { pass.skipped++; continue; }
       const frame = canvasOf(v, 0, 0, W, H, Infinity), dets = [];
-      if (opt.groups.size || opt.gun) dets.push(...await findThings(frame, opt));
-      if (opt.faces) dets.push(...await findFaces(frame));
+      if (opt.groups.size || opt.gun) dets.push(...await findThings(frame, opt, told, t));
+      if (opt.faces) dets.push(...await findFaces(frame, told, t));
       if (opt.phrases.length) dets.push(...await findDescribed(frame, opt.phrases));
       if (opt.war) dets.push(...await findWar(frame));
       for (const d of dets) { d.box = [Math.max(0, d.box[0]), Math.max(0, d.box[1]), Math.min(W, d.box[2]), Math.min(H, d.box[3])]; used.add(d.model); }
@@ -286,7 +305,8 @@ async function readAll(todo, opt, rep) {
   busy = true; stopAsked = false; $('#stop').disabled = false; lock(true);
   try {
     navigator.storage?.persist?.().catch(() => { });
-    if (todo.length && !nothing(opt)) {
+    const known = LEARN && (await Promise.all(todo.map(([f]) => sha256(f)))).every(h => brought[h]);
+    if (todo.length && !nothing(opt) && !known) {
       prog(0, 'Loading the models.');
       if (opt.groups.size || opt.gun) await things365();
       if (opt.faces) await faceNet();
@@ -339,7 +359,7 @@ function review(rep) {
   if (rep.dup?.length) add('ok', `${plural(rep.dup.length, 'video was', 'videos were')} already in the catalogue and not searched again. The file is connected now, so you can watch it, add things from it by hand, or search it for something else.`);
   if (rep.other) add('warn', `${plural(rep.other, 'file is', 'files are')} not a video and ${rep.other === 1 ? 'was' : 'were'} left out.`);
   if (rep.unsaved) add('bad', `The results could not be saved in this browser (${esc(rep.unsaved)}), so they will be gone when you close this tab. Export what you need before then.`);
-  if (rep.error) add('bad', `The work stopped with an error: ${esc(rep.error)}. If a model was still downloading, check the connection and add the videos again.`);
+  if (rep.error) add('bad', `The work stopped with an error: ${esc(rep.error)}. If a model was still downloading, check the connection, reload this page and add the videos again.`);
   if (!db) add('warn', 'This browser is not saving your work, so it will be gone when you close this tab.');
   $('#rev').innerHTML = `<div><p class="eyebrow">Check what was read</p><h2>${n ? `${plural(n, 'thing')} added to your catalogue` : 'Nothing new was added'}</h2><ul class="checks">${ck.join('')}</ul>
     <p class="note">These are suggestions from a model that has never seen your case. It misses things, gives things the wrong name, and may list one person several times or group two similar things under one entry. If something is not here, that does not mean it is not in the video.</p></div>
@@ -514,16 +534,16 @@ function openThing(id, n = null) {
       <p class="hint" id="d-msg" role="status" style="margin-top:8px"></p></div>`;
   if (!$('#dlg').open) $('#dlg').showModal();
 }
-// What the kit's "Save to case" button offers: the open entry, or the ticked ones, or everything in view.
+// What the kit's "Save to case" button offers: the open entry, or the ticked ones, or everything in view. What a person has gathered in a collection or a subject is ticked at once.
 window.kitCase = {
   async offer() {
-    if ($('#scr-work').hidden || view !== 'things' && !$('#dlg').open) return [];
-    const one = $('#dlg').open && byId(current), list = one ? [one] : chosen.size ? [...chosen].map(byId) : order.map(byId).filter(t => t && t.status !== 'rejected').slice(0, 200);
+    if ($('#scr-work').hidden) return [];
+    const one = $('#dlg').open && byId(current), own = !one && view !== 'things', notes = new Map(own && view === 'collections' && coll ? coll.items.map(i => [i.id, i.note]) : []), list = one ? [one] : chosen.size && !own ? [...chosen].map(byId) : order.map(byId).filter(t => t && t.status !== 'rejected').slice(0, 200);
     return Promise.all(list.filter(t => t && vid(t)).map(async t => {
       const v = vid(t), s = one ? t.seen[at] : t.seen.find(x => x.crop && x.crop === t.crop) || t.seen[0], who = subjOf(t)?.name;
       return { key: `videologue:${v.sha256 || v.id}:${t.id}`, title: name(t), kind: 'moment', at: { t0: s.t0, t1: s.t1 }, thumb: await dataUrl(s.thumb), concerns: who ? [who] : null, source: v.sha256 ? { sha256: v.sha256, name: v.name, size: v.size } : files.has(v.id) ? { file: files.get(v.id) } : { name: v.name, size: v.size },
-        text: [t.seen.length > 1 && `Seen ${t.seen.length} times: ${t.seen.slice(0, 20).map(span).join(', ')}${t.seen.length > 20 ? ' and later' : ''}.`, t.own && t.own !== t.label && !s.hand && `The tool called it ${t.label}.`, t.lead && 'An unvalidated lead: the detector that suggested it is often wrong.', t.status === 'confirmed' && 'A person marked the label as right in Videologue.'].filter(Boolean).join(' '),
-        made: s.hand ? null : { by: `Videologue (${s.model || 'object detector'})` }, pick: !!one || chosen.size > 0 };
+        text: [notes.get(t.id), t.seen.length > 1 && `Seen ${t.seen.length} times: ${t.seen.slice(0, 20).map(span).join(', ')}${t.seen.length > 20 ? ' and later' : ''}.`, t.own && t.own !== t.label && !s.hand && `The tool called it ${t.label}.`, t.lead && 'An unvalidated lead: the detector that suggested it is often wrong.', t.status === 'confirmed' && 'A person marked the label as right in Videologue.'].filter(Boolean).join(' '),
+        made: s.hand ? null : { by: `Videologue (${s.model || 'object detector'})` }, pick: !!one || own || chosen.size > 0 };
     }));
   },
   file: () => files.get($('#dlg').open ? byId(current)?.videoId : files.size === 1 ? [...files.keys()][0] : '') || null
@@ -532,7 +552,7 @@ async function dlgAct(a) {
   const t = byId(current), s = t.seen[at];
   if (['confirmed', 'rejected', 'unchecked'].includes(a)) { mark([t.id], a); openThing(t.id, at); $(`#dlg-b [data-d=${a}]`)?.focus(); }
   if (a === 'add') { const c = addTo($('#d-to').value, [t.id]); if (c) { $('#d-to').innerHTML = collOptions(); $('#d-msg').textContent = `It is now in "${c.name}".`; } }
-  if (a === 'like') { like = { vecs: [s.vec || t.vec], title: `${name(t)} from ${vname(t)}` }; shown = PAGE; $('#dlg').close(); work('things'); $('#main').scrollTop = 0; }
+  if (a === 'like') { like = { vecs: [s.vec || t.vec], title: `${name(t)} from ${vname(t)}` }; $('#f-video').value = ''; shown = PAGE; $('#dlg').close(); work('things'); $('#main').scrollTop = 0; } // from all videos, whatever the list was showing
   if (a === 'mark') { $('#dlg').close(); openMark(t.videoId, s.t); }
   if (a === 'delete' && await deleteThing(t)) $('#dlg').close();
   if (a === 'play') needFile(vid(t), () => {
@@ -598,7 +618,7 @@ async function markSave() {
   if (!shot) return; if (!label) { say('Please write what it is.'); return f.label.focus(); }
   $('#mark-save').disabled = true; say('Saving. The first time, the tool also downloads the small model that compares pictures.');
   try {
-    const seen = await sighting(shot.frame, { group: 'by hand', label, model: 'Added by hand', score: null, hand: true, box: shot.box }, { t0: from, t1: to, n: 1, t: shot.t, path: [[+shot.t.toFixed(3), ...shot.box]] });
+    const seen = await sighting(shot.frame, { group: 'by hand', label, model: 'Added by hand', score: null, hand: true, box: shot.box }, { t0: from, t1: to, n: 1, t: shot.t, path: [[+shot.t.toFixed(3), ...shot.box]] }, brought[v.sha256]);
     if (!videos.includes(v)) throw new Error('the video was removed from the catalogue');
     const t = refresh({ id: uid(), videoId: v.id, subjectId: null, status: 'unchecked', own: '', seen: [seen] });
     things.push(t); await save('things', t);
@@ -631,7 +651,7 @@ function renderSubjects() {
 }
 async function subjAct(a) {
   const s = subj, m = membersOf(s);
-  if (a === 'like') { like = { vecs: m.flatMap(t => t.seen.map(x => x.vec)).filter(Boolean), title: s.name, skip: new Set(m.map(t => t.id)), subject: s.id }; shown = PAGE; chosen.clear(); work('things'); $('#main').scrollTop = 0; }
+  if (a === 'like') { like = { vecs: m.flatMap(t => t.seen.map(x => x.vec)).filter(Boolean), title: s.name, skip: new Set(m.map(t => t.id)), subject: s.id }; $('#f-video').value = ''; shown = PAGE; chosen.clear(); work('things'); $('#main').scrollTop = 0; }
   if (a === 'mark') { openMark(m[0]?.videoId); $('#mark-f').elements.sub.value = s.id; }
   if (a === 'coll') { const c = { id: uid(), name: s.name, about: s.about, items: m.map(t => ({ id: t.id, note: '' })), created: Date.now() }; collections.push(c); coll = c; save('collections', c); work('collections'); }
   if (a === 'del') {
@@ -905,3 +925,4 @@ addEventListener('drop', async e => { e.preventDefault(); over(0); if (!$$('dial
 addEventListener('beforeunload', e => { if (busy) e.preventDefault(); });
 
 await load(); show('import'); await pickDevice();
+if (LEARN) window.kitLearn = { brought, all: () => things.map(t => ({ ...t, film: vname(t) })) }; // for the steps and for tests/record.cjs

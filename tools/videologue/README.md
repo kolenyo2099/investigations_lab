@@ -25,6 +25,25 @@ Videos are read in the browser and never uploaded. The catalogue is saved in the
 - **A mark can be lost in a merge.** If the merged entries were not all marked the same way, the result counts as not checked. If any of them was an unvalidated lead, so is the result.
 - **Times count from the start of the file.** They say nothing about when the events took place.
 
+## The example
+
+[`../learn/?videologue`](../learn/) goes step by step through three short films and one question: which cars leave this car park? `samples/car-park-1.mp4` to `car-park-3.mp4` are 7 seconds long each and have no sound. The second begins 3 minutes and 13 seconds after the first, the third 1 minute and 38 seconds after that.
+
+**Material.** The films are from [MEVA](https://mevadata.org/) (Multiview Extended Video with Activities), which Kitware Inc. recorded for IARPA to test programs that read surveillance video, licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The people in it are about 100 actors who [agreed to be filmed](https://arxiv.org/abs/2012.00914). They were cut from a [ten-minute selection of MEVA recordings](https://huggingface.co/datasets/Jordan8717/agentic-vbench-meva-activity-ledgers) (`meva_activity_montage.mp4`, from 60.4, 433.3 and 591.6 seconds), made smaller (from 1920 to 1280 pixels wide) and saved again. No face and no license plate can be read in them. One camera turns from view to view and comes back to this car park.
+
+**What comes out.** Counted by eye, film 1 shows ten cars and an orange lift, film 2 the same ten cars, one of them driving out of the picture, and four people, and film 3 seven cars.
+
+| Lowest score | Film 1 | Film 2 | Film 3 |
+|---|---|---|---|
+| 0.40, as set at the start | 7 of 10 cars | 8 of 10 cars, 16 entries for the four people | 6 of 7 cars |
+| 0.25, as in the example | 10 of 10 cars | 10 of 10 cars, 19 entries for the four people | 7 of 7 cars |
+
+The cars that are missing at 0.40 are dark and score 0.26 to 0.32 in film 1. At 0.25 the tool still loses the dark red one in film 2, from 3.5 to 6 seconds, although it does not move. Compared with the light silver car of film 1, the same car in the same place in film 2 scores 0.91, a different silver car beside it 0.76 to 0.81, and the same car seen from the side in film 3 only 0.63. So a different car comes before the right one. That is why the example lets a person choose.
+
+**What is not known.** These are bright, steady pictures from one camera on one day. 0.25 is right for them and says nothing about other footage. That the car driving in film 3 is the one whose place is empty was decided by eye. The full recording supports it: the car stands there until the camera turns away, and is backing out when it turns back.
+
+**What the example brings along.** `samples/answers.json` holds what the larger detector (D-FINE M) and the model that compares pictures said about these three films, so that nobody has to download 150 MB for the example. `node videologue/tests/record.cjs` makes the file by running the tool with its real models, on the processor instead of the graphics card, and then checks that the films give the same catalogue with the answers alone, for seven settings of the lowest score. The page reads the file only with `?learn` in its address, and uses it only for these three files, which it knows by their SHA-256. Everything else is worked out while the example runs. With `?learn` the catalogue is kept apart, in a database called `videologue-learn`.
+
 ## Weapons and victims: unvalidated leads
 
 These detectors have not been validated on footage from investigations. They are off by default, their results carry an "Unvalidated lead" mark in the catalogue, the table and the contact sheets, and the mark stays until a person has checked the entry.
@@ -52,7 +71,7 @@ The YOLO26 and RF-DETR options of the earlier version are gone because their lab
 | Things you describe | [Grounding DINO tiny](https://huggingface.co/IDEA-Research/grounding-dino-tiny) (`onnx-community/grounding-dino-tiny-ONNX` at `ff690b0a`) | Apache-2.0 | 360 or 204 MB | if chosen |
 | Earlier weapon and victim model | `exported_model 2/war-c2yrn_detector.tflite`, run with MediaPipe Tasks Vision 1.5.0 | The Lab's own; MediaPipe is Apache-2.0 | 11 MB from this site, 14 MB from jsDelivr | if chosen |
 
-Models come from Hugging Face, and transformers.js 4.3.2 and its runtime (about 27 MB) from jsDelivr. The browser caches them. No other server is contacted.
+Models come from Hugging Face, and transformers.js 4.3.2 and its runtime (about 27 MB) from jsDelivr. They are fetched when a video is searched for the first time, not when the page opens, so a catalogue can be read, sorted and extended by hand without a connection. The browser caches them. No other server is contacted.
 
 The D-FINE weights were trained on [Objects365](https://www.objects365.org/download.html), whose terms allow academic use only, and the authors of D-FINE warn that these weights should not be assumed to be cleared for commercial use.
 
@@ -67,6 +86,7 @@ Two things to know before changing a model:
 - `app.js` reads the videos, runs the models, stores the catalogue and draws the views and exports.
 - `core.js` holds the parts that need no page: following boxes, noticing cuts, merging and splitting entries, comparing a repeat search with the catalogue, reading YuNet's output, times, the table and the ZIP file.
 - `tests/core.test.mjs` checks `core.js`: `node --test tools/videologue/tests/core.test.mjs` from the repository root.
+- `samples/` holds the films of the example and what the models said about them, made by `tests/record.cjs`. The steps are in `../learn/steps/videologue.js`.
 
 ## Running it
 
@@ -92,4 +112,4 @@ It needs a recent Chrome, Edge, Firefox or Safari and has been tested in Chromiu
 
 ## With the rest of the kit
 
-The open entry, the ticked ones or everything in view can be saved to the kit's [case file](../case/README.md), with the picture, the time in the video and the subject's name.
+The open entry, the ticked ones, the open collection or subject, or everything in view can be saved to the kit's [case file](../case/README.md), with the picture, the time in the video, your note and the subject's name.
