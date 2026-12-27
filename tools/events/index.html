@@ -70,7 +70,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--pri);width:16px;height
 .dot.sh-1{border-radius:1px}.dot.sh-2{border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%)}.dot.sh-3{border-radius:0;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
 .lg-cat{display:grid;gap:6px}.fmt-d p{margin:8px 0 0;max-width:68ch;font-size:13.5px;color:var(--ink-2)}.fmt-d+.fmt-d{margin-top:10px}
 .brand,a.brand:hover{color:inherit;text-decoration:none}
-@media (min-width:981px){.lg-cat.dup{display:none}}
+@media (min-width:981px){.lg-cat.dup,.legend:not(:has(>:not(.dup))){display:none}}
 
 /* shell */
 .app{display:flex;flex-direction:column;height:100%}
@@ -103,8 +103,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--pri);width:16px;height
 .formats dt{font-weight:700;font-size:13px}
 .formats dd{margin:2px 0 0;font-size:13.5px;color:var(--muted)}
 .imp-side{display:grid;gap:10px}
-.sample{display:grid;gap:4px;text-align:left;padding:16px;border-radius:3px;border:1px solid var(--line);background:var(--surface);cursor:pointer;justify-items:start}
+.sample{display:grid;gap:4px;text-align:left;padding:16px;border-radius:3px;border:1px solid var(--line);background:var(--surface);cursor:pointer;justify-items:start;color:inherit;text-decoration:none}
 .sample:hover{border-color:var(--ink)}
+.credit a{color:var(--record)}
 .sample strong{font-size:17px;font-weight:700;margin-top:6px}
 .sample .go{margin-top:6px;font-size:13.5px;font-weight:600;color:var(--record)}
 .loaded{display:grid;gap:6px;margin-top:14px}
@@ -263,7 +264,7 @@ td.nowrap{white-space:nowrap}
 .tb-more{padding:10px;display:flex;justify-content:center}
 
 /* drawer */
-#drawer{position:fixed;z-index:2000;top:calc(52px + env(safe-area-inset-top,0px));right:0;bottom:0;width:min(430px,100%);display:flex;flex-direction:column;background:var(--surface);border-left:1px solid var(--line-2);box-shadow:-16px 0 40px rgba(0,0,0,.14)}
+#drawer{position:fixed;z-index:2000;top:max(calc(52px + env(safe-area-inset-top,0px)),var(--strip,0px));right:0;bottom:0;width:min(430px,100%);display:flex;flex-direction:column;background:var(--surface);border-left:1px solid var(--line-2);box-shadow:-16px 0 40px rgba(0,0,0,.14)}
 .dr-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--line)}
 .dr-b{flex:1;overflow:auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom,0px));display:grid;gap:18px;align-content:start}
 .d-tag{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13.5px;font-weight:650}
@@ -364,7 +365,7 @@ td.nowrap{white-space:nowrap}
   .btn{min-height:38px}.btn.sm{min-height:34px}
   select,input[type=search],input[type=text],input[type=number],input[type=date],input[type=url]{font-size:16px;min-height:38px}
   .legend div:has(>.lg-size){display:none}
-  #drawer{top:auto;height:80%;width:100%;border-left:0;border-top:1px solid var(--line-2);border-radius:14px 14px 0 0}
+  #drawer{top:max(20%,var(--strip,0px));width:100%;border-left:0;border-top:1px solid var(--line-2);border-radius:14px 14px 0 0}
   .stat .v{font-size:22px}
   .bd-row{grid-template-columns:minmax(0,1fr)}
 }
@@ -439,7 +440,7 @@ table.sheet{table-layout:fixed;font-size:13px}
 .sh-map-h .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sh-mapw{position:relative;flex:1;min-height:220px}
 #shmap{position:absolute;inset:0;background:var(--water)}
-@media (max-width:860px){.sh-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 7px var(--shmh,260px)}.sh-split{cursor:row-resize;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.sh-split::after{inset:2px auto 2px 50%;width:28px;height:auto;margin:0 0 0 -14px;border:0;border-top:1px solid var(--line-2);border-bottom:1px solid var(--line-2)}}
+@media (max-width:860px){.sh-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 7px var(--shmh,min(260px,50%))}.sh-mapw{min-height:0}.sh-split{cursor:row-resize;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.sh-split::after{inset:2px auto 2px 50%;width:28px;height:auto;margin:0 0 0 -14px;border:0;border-top:1px solid var(--line-2);border-bottom:1px solid var(--line-2)}}
 
 /* placing a row on a map */
 .leaflet-container.placing{cursor:crosshair}
@@ -583,7 +584,7 @@ body.embed .st-frame{flex:none}
 #share[open]{display:flex;flex-direction:column}
 #share::backdrop{background:rgba(8,17,31,.55)}
 #share h2{margin:4px 0 0;font-size:24px;line-height:1.05;font-weight:760;font-stretch:72%}
-.sx-b{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 390px}
+.sx-b{position:relative;flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 390px}
 .sx-pv{min-width:0;overflow:auto;padding:14px;display:grid;gap:10px;align-content:start;background:var(--surface-2)}
 .sx-pvbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .sx-stage{position:relative;overflow:hidden;margin-inline:auto}
@@ -656,6 +657,12 @@ body.embed .st-frame{flex:none}
       <aside class="imp-side">
         <div id="projects" class="loaded" style="margin:0 0 14px"></div>
         <h2 class="eyebrow">Or open a sample</h2>
+        <a class="sample" href="../learn/?events" target="_top">
+          <span class="badge">1,031 events · Example</span>
+          <strong>Who attacked civilians in July 2025?</strong>
+          <span class="muted">A table of violence in DR Congo. Find the events that answer the question, and find out which dots and numbers cannot be taken as they are.</span>
+          <span class="go">Learn it step by step</span>
+        </a>
         <button class="sample" type="button" id="sample-story">
           <span class="badge">Map timeline · Sample</span>
           <strong>DR Congo, the deadliest events of 2025</strong>
@@ -666,9 +673,9 @@ body.embed .st-frame{flex:none}
           <span class="badge">UCDP GED · Event level</span>
           <strong>DR Congo, 2025</strong>
           <span class="muted">1,031 events with both sides, fatality estimates and cited sources</span>
-          <span class="muted">UCDP GED data, licensed under CC BY 4.0. Cite Davies, Pettersson and Öberg (2026) and Sundberg and Melander (2013).</span>
           <span class="go">Open sample →</span>
         </button>
+        <p class="hint credit">All three use the <a href="https://ucdp.uu.se/downloads/" target="_blank" rel="noopener noreferrer">Georeferenced Event Dataset</a> of the Uppsala Conflict Data Program (UCDP), unchanged, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>. Cite Davies, Pettersson and Öberg (2026) and Sundberg and Melander (2013).</p>
         <div id="loaded" class="loaded"></div>
       </aside>
     </div>
@@ -998,6 +1005,7 @@ body.embed .st-frame{flex:none}
 <script>
 'use strict';
 const SRC=document.documentElement.outerHTML; // the page before any script touches it; exported maps are this plus their data
+const LEARN=new URLSearchParams(location.search).has('learn'); // the step-by-step example: nothing of it is kept in the browser
 const DAY=864e5, BLANK='(blank)', OTHER='__other';
 const $=(s,r=document)=>r.querySelector(s);
 const nf=new Intl.NumberFormat('en-US'), cf=new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:1});
@@ -1009,7 +1017,7 @@ const _dm=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:
 const MSH=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const fD=t=>_d.format(t), fM=t=>_m.format(t);
 const debounce=(f,ms)=>{let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>f(...a),ms)}};
-const store={get(k){try{return localStorage.getItem('uav.'+k)}catch{return null}},set(k,v){try{localStorage.setItem('uav.'+k,v)}catch{}}};
+const store=LEARN?{get(){return null},set(){}}:{get(k){try{return localStorage.getItem('uav.'+k)}catch{return null}},set(k,v){try{localStorage.setItem('uav.'+k,v)}catch{}}};
 const uniq=a=>[...new Set(a.filter(Boolean))];
 const put=(el,...k)=>el.replaceChildren(...k.flat(Infinity).filter(x=>x!=null&&x!==false&&x!==''));
 const CIV=/^civilians\b/i; // victims, not actors: kept out of actor rankings
@@ -1125,8 +1133,9 @@ function ingest(text,fileName){
 function parseSources(r,kind,map){
   const clean=s=>String(s||'').replace(/\s+/g,' ').trim();
   if(kind==='ucdp'&&map.source==='source_article'){
-    let out=[...String(r.source_article||'').matchAll(/"([^"]*)"/g)].map(m=>{
-      const p=m[1].split(','), di=p.findIndex(x=>/^\s*\d{4}-\d{2}-\d{2}\s*$/.test(x));
+    const a=String(r.source_article||'').trim(); // "name,date,headline";"name,…": a headline can hold quotation marks of its own
+    let out=(a[0]==='"'?a.replace(/^"|"\s*;?\s*$/g,'').split(/"\s*;\s*"/):[]).map(m=>{
+      const p=m.split(','), di=p.findIndex(x=>/^\s*\d{4}-\d{2}-\d{2}\s*$/.test(x));
       return di>0?{name:clean(p.slice(0,di).join(',')),date:clean(p[di]),headline:clean(p.slice(di+1).join(','))}:{name:clean(p[0]),date:'',headline:clean(p.slice(1).join(','))};
     });
     if(!out.length){const o=String(r.source_office||'').split(';'),d=String(r.source_date||'').split(';'),hl=String(r.source_headline||'').split(';'); out=o.map((n,i)=>({name:clean(n),date:clean(d[i]),headline:clean(hl[i])}));}
@@ -1163,6 +1172,7 @@ function normalize(raw,kind,map){
   return {rows,drop};
 }
 
+const oddRange=e=>e.lo!=null&&(e.lo>e.fat||e.hi<e.fat); // low, best and high contradict each other
 function vals(k,e){
   if(k==='actor'){const a=[]; if(e.a1&&!CIV.test(e.a1))a.push(e.a1); if(e.a2&&e.a2!==e.a1&&!CIV.test(e.a2))a.push(e.a2); return a.length?a:[BLANK];}
   const v=k.startsWith('col:')?String(e.raw[k.slice(4)]??'').trim():e[k];
@@ -1293,6 +1303,7 @@ function renderReview(){
     ck('ok',`${fN(n)} rows have a date and coordinates`);
     const d=p.norm.drop; if(d.coords||d.date) ck('warn',`${fN(d.coords+d.date)} rows will be left out: `+[d.coords&&`${fN(d.coords)} without usable coordinates`,d.date&&`${fN(d.date)} without a readable date`].filter(Boolean).join(', '));
     ck('ok',mn===mx?`All rows are dated ${fD(mn)}`:`Dates run from ${fD(mn)} to ${fD(mx)}`);
+    const odd=rows.filter(oddRange).length; if(odd) ck('warn',`In ${fN(odd)} row${odd===1?'':'s'} the low estimate is above the best one, or the high one below it. Check the sources before you use the range`);
     if(ctry.size) ck('ok',ctry.size===1?`One country: ${[...ctry.keys()][0]}`:`${ctry.size} countries, most rows in ${[...ctry].sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0]).join(' and ')}`);
   }
   const ex=c=>{for(const r of p.raw){const v=String(r[c]??'').trim(); if(v) return v.length>48?v.slice(0,48)+'…':v;} return '';};
@@ -1509,7 +1520,7 @@ function ensureMap(){
   M.data=L.featureGroup().addTo(map); M.hi=L.layerGroup().addTo(map);
   map.on('zoomend',()=>{if(M.heat) M.heat.setOptions(heatOpts());});
   M.data.on('mouseover',ev=>tipFor(ev.propagatedFrom||ev.layer,ev.originalEvent)).on('mousemove',ev=>moveTip(ev.originalEvent)).on('mouseout',hideTip)
-    .on('click',ev=>{const l=ev.propagatedFrom||ev.layer; hideTip(); if(l.e) select(l.e,true); else if(l.g) selectGroup(l.g);});
+    .on('click',ev=>{const l=ev.propagatedFrom||ev.layer; hideTip(); if(l.e){const g=sameSpot(l.e); g.length>1?selectSpot(g):select(l.e,true);} else if(l.g) selectGroup(l.g);});
 }
 const BASEMAPS=[['outline','Outline (built in)'],['gray','Esri light grey'],['streets','Esri streets'],['topo','Esri topographic'],['sat','Esri satellite']];
 function applyBasemap(B=M,b=S.V.basemap){
@@ -1565,7 +1576,7 @@ function renderMap(){
   } else {
     const arr=view.slice().sort((a,b)=>sizeVal(b)-sizeVal(a));
     for(const e of arr){const m=new ShapeMarker([e.lat,e.lon],{shape:CS.shape(val1(V.colorBy,e)),renderer:M.dataR,radius:radius(sizeVal(e)),fillColor:CS.col(val1(V.colorBy,e)),fillOpacity:V.opacity,color:PAL.mk,weight:1,opacity:1}); m.e=e; M.data.addLayer(m);}
-    sub=`${fN(view.length)} events · click a circle for details`;
+    const spots=new Set(view.map(e=>e.lat+','+e.lon)).size; sub=`${fN(view.length)} events${spots<view.length?` at ${fN(spots)} places`:''} · click a mark for details`;
   }
   const C=cmpDs(); if(C){const cr=cmpRows(C); for(const e of cr){const m=L.circleMarker([e.lat,e.lon],{renderer:M.dataR,radius:4.5,fill:false,color:PAL.ink,weight:1.3,opacity:.7}); m.c={e,ds:C}; M.data.addLayer(m);} sub+=` · rings: ${fN(cr.length)} rows from ${C.name}`;}
   $('#map-sub').textContent=sub;
@@ -1618,11 +1629,12 @@ function hideTip(){tip.hidden=true;}
 const placeOf=items=>{const c=new Map(); for(const e of items){const p=uniq([e.place,e.adm1]).join(', '); c.set(p,(c.get(p)||0)+1);} return [...c].sort((a,b)=>b[1]-a[1])[0]?.[0]||'Unnamed location';};
 function tipFor(l,ev){
   const ck=S.V.colorBy;
-  if(l.e){const e=l.e, v=val1(ck,e);
+  if(l.e){const e=l.e, v=val1(ck,e), n=sameSpot(e).length;
     showTip([h('div',{class:'v'},`${fN(e.fat)} ${e.fat===1?'fatality':'fatalities'}`+(S.ds.kind==='acledAgg'?` · ${fN(e.events)} events`:'')),
       h('div',{class:'row'},h('i',{class:'dot '+CS.sh(v),style:'background:'+CS.col(v)}),dispV(v)),
       e.a1&&h('div',null,e.a1+(e.a2?' vs '+e.a2:'')),
-      h('div',{class:'m'},(S.ds.kind==='acledAgg'?'Week of ':'')+fD(e.date)+' · '+(uniq([e.place,e.adm1]).join(', ')||'Unnamed location'))],ev);}
+      h('div',{class:'m'},(S.ds.kind==='acledAgg'?'Week of ':'')+fD(e.date)+' · '+(uniq([e.place,e.adm1]).join(', ')||'Unnamed location')),
+      n>1&&h('div',{class:'m'},`${fN(n)} events at this place. Click to list them`)],ev);}
   else if(l.c){const e=l.c.e, C=l.c.ds;
     showTip([h('div',{class:'m'},`${FORMATS[C.kind].name} · ${C.name}`),h('div',{class:'v'},`${fN(e.fat)} fatalities`+(C.kind==='acledAgg'?` · ${fN(e.events)} events`:'')),h('div',null,dispV(val1('cat',e))+(e.a1?' · '+e.a1+(e.a2?' vs '+e.a2:''):'')),h('div',{class:'m'},fD(e.date)+' · '+(uniq([e.place,e.adm1]).join(', ')||'Unnamed location'))],ev);}
   else if(l.g){const g=l.g, top=[...g.by].sort((a,b)=>b[1]-a[1]).slice(0,5);
@@ -1644,7 +1656,8 @@ function yTicks(max){ if(max<=0) return [0,1]; const s0=max/4, p=10**Math.floor(
 function renderTimeline(){
   const V=S.V, box=$('#tl'), u=V.tlBin==='auto'?autoBin():V.tlBin;
   const bins=[]; for(let t=binStart(S.ds.min,u);t<=S.ds.max;t=binNext(t,u)) bins.push(t);
-  $('#tl-sub').textContent=`${measureWord()[0].toUpperCase()+measureWord().slice(1)} per ${u}${V.tlCum?', cumulative':''} · drag across the chart to pick dates, or click a bar`;
+  const long=S.tl.filter(e=>binNext(binStart(e.date,u),u)<=e.end).length, into=S.F.from==null?0:S.tl.filter(e=>e.date<S.F.from&&e.end>=S.F.from).length, pl=(n,a,b)=>`${fN(n)} ${n===1?a:b}`;
+  $('#tl-sub').textContent=`${measureWord()[0].toUpperCase()+measureWord().slice(1)} per ${u}${V.tlCum?', cumulative':''} · drag across the chart to pick dates, or click a bar`+(S.ds.map.dateEnd?(long?`. ${pl(long,'event runs into the next '+u+' and counts','events run into the next '+u+' and count')} on the first day.`:'')+(into?` ${pl(into,'event','events')} from before may have lasted into these dates and ${into===1?'is':'are'} not counted.`:''):'');
   if(bins.length>2500){put(box,h('p',{class:'empty'},'Too many bars at this interval. Pick a longer one.')); put($('#tl-lg'),); return;}
   const split=V.tlSplit, series=split?[...CS.top,...(CS.rest.length?[OTHER]:[])]:['__all'], si=new Map(series.map((s,i)=>[s,i]));
   const Mx=bins.map(()=>new Float64Array(series.length)), bi=t=>{let lo=0,hi=bins.length-1; while(lo<hi){const mid=(lo+hi+1)>>1; if(bins[mid]<=t) lo=mid; else hi=mid-1;} return lo;};
@@ -1654,7 +1667,7 @@ function renderTimeline(){
   if(C){for(const e of C.rows) if(e.date>=bins[0]&&e.date<tEnd) cm[bi(e.date)]+=metric(e); if(V.tlCum) for(let i=1;i<cm.length;i++) cm[i]+=cm[i-1];}
   const lines=V.tlType==='lines', colS=s=>s==='__all'?PAL.bar:s===OTHER?PAL.other:CS.col(s);
   put($('#tl-lg'),...(series.length>1?series.map(s=>h('span',null,h('i',{class:lines?'key':'sw',style:'background:'+colS(s)}),dispV(s))):[]),cm?h('span',null,h('i',{class:'key',style:`background:repeating-linear-gradient(90deg,${PAL.ink} 0 4px,transparent 4px 6px)`}),`${C.name} (compared)`):null);
-  const sm=split&&!lines&&series.length>4&&!cm, RH=34, W=Math.max(320,box.clientWidth-12), H=sm?38+series.length*RH:200, m={l:sm?138:46,r:12,t:12,b:26}, pw=W-m.l-m.r, ph=H-m.t-m.b, n=bins.length, bw=pw/n;
+  const sm=split&&!lines&&series.length>4&&!cm, RH=34, W=Math.max(320,box.clientWidth-12), H=sm?38+series.length*RH:200, m={l:sm?138:54,r:12,t:12,b:26}, pw=W-m.l-m.r, ph=H-m.t-m.b, n=bins.length, bw=pw/n;
   let ymax=0; for(const r of Mx){let t=0; for(const v of r){t+=v; if(lines&&v>ymax) ymax=v;} if(!lines&&t>ymax) ymax=t; if(sm) for(const v of r) if(v>ymax) ymax=v;}
   if(cm) for(const v of cm) if(v>ymax) ymax=v;
   const yt=yTicks(ymax), top=yt[yt.length-1], Y=v=>m.t+ph-v/top*ph;
@@ -1812,9 +1825,15 @@ const win=(e,b=2,a=7)=>`after:${iso(e.date-b*DAY)} before:${iso(e.end+a*DAY)}`;
 function sourceQuery(s,e){ if(s.headline) return `${s.headline} ${siteOf(s.name)}`; return `${siteOf(s.name)} ${e.place||e.adm1} ${e.place&&e.adm2!==e.place?e.adm2:''} ${win(e)}`; }
 function eventQuery(e){ const who=[e.a1,e.a2].filter(Boolean).map(a=>a.replace(/\s*\(.*?\)\s*/g,' ')).join(' '); return `${who} ${uniq([e.place,e.adm1]).join(' ')} ${e.country} ${who?'':e.sub||e.cat} ${win(e)}`; }
 const ext=(href,t)=>h('a',{class:'ext',href,target:'_blank',rel:'noopener noreferrer'},t);
-function openDrawer(kind){ if($('#drawer').hidden) S.ret=document.activeElement; $('#dr-k').textContent=kind; $('#drawer').hidden=false; $('#dr-x').focus({preventScroll:true}); }
+// The panel begins below the kit's strip, so that “Save to case” can be reached while an event is open.
+let strip=null; const below=()=>$('#drawer').style.setProperty('--strip',(strip?.getBoundingClientRect().bottom||0)+'px');
+function openDrawer(kind){ if(!strip&&(strip=$('.kit-context'))) new ResizeObserver(below).observe(strip); below(); if($('#drawer').hidden) S.ret=document.activeElement; $('#dr-k').textContent=kind; $('#drawer').hidden=false; $('#dr-x').focus({preventScroll:true}); }
 function closeDrawer(){const was=!$('#drawer').hidden; $('#drawer').hidden=true; if(was&&S.ret&&document.contains(S.ret)) S.ret.focus({preventScroll:true}); S.ret=null; S.sel=S.group=S.form=null; if(M&&S.ds&&S.ds.rows.length){drawHi(); markTableSel();}}
-function select(e,pan){ S.sel=e; S.group=null; renderDetail(e,S.group); drawHi(); markTableSel(); if(pan) M.map.panInside([e.lat,e.lon],{paddingTopLeft:[40,40],paddingBottomRight:[innerWidth>640?450:40,40]}); }
+function select(e,pan){ S.sel=e; S.group=null; renderDetail(e,S.group); drawHi(); markTableSel(); if(pan) panTo(e.lat,e.lon); }
+const panTo=(lat,lon)=>M.map.panInside([lat,lon],{paddingTopLeft:[40,40],paddingBottomRight:[innerWidth>640?450:40,40]}); // beside the panel
+// Events with the same coordinates lie on top of each other on the map, so only one of them could be reached there.
+const sameSpot=e=>S.view.filter(x=>x.lat===e.lat&&x.lon===e.lon);
+function selectSpot(items){ const {lat,lon}=items[0], sum=k=>items.reduce((n,e)=>n+e[k],0); selectGroup({items,lat,lon,ev:sum('events'),fat:sum('fat'),size:Math.max(...items.map(sizeVal))}); panTo(lat,lon); }
 function selectGroup(g){ if(g.items.length===1){S.group=null; return select(g.items[0]);} S.group=g; S.sel=null; renderGroup(g); drawHi(); markTableSel(); }
 function renderGroup(g){
   const items=g.items.slice().sort((a,b)=>b.date-a.date), ck=S.V.colorBy; let mn=Infinity,mx=-Infinity; for(const e of items){mn=Math.min(mn,e.date); mx=Math.max(mx,e.end);}
@@ -1843,7 +1862,7 @@ window.kitCase={offer(){
 function renderDetail(e,back){
   const ds=S.ds, kind=ds.kind, r=e.raw, kv=[], add=(k,v)=>{if(v!==''&&v!=null) kv.push(h('dt',null,k),h('dd',null,v));};
   const title=titleOf(e), dateTxt=dateText(e);
-  if(kind==='ucdp'){ add('Fatalities',`${fN(e.fat)} best estimate · low ${fN(e.lo)} · high ${fN(e.hi)}`);
+  if(kind==='ucdp'){ add('Fatalities',`${fN(e.fat)} best estimate · low ${fN(e.lo)} · high ${fN(e.hi)}`+(oddRange(e)?'. These contradict each other: check the sources':''));
     add('By party',[['Side A',r.deaths_a],['Side B',r.deaths_b],['Civilians',r.deaths_civilians],['Unknown',r.deaths_unknown]].filter(x=>x[1]!==''&&x[1]!=null).map(x=>`${x[0]} ${x[1]}`).join(' · '));
     add('Conflict',e.sub); add('Dyad',r.dyad_name); }
   else { add(lab('fat'),fN(e.fat)); if(kind==='acledAgg') add('Events',fN(e.events)); if(e.sub) add(lab('sub'),e.sub); }
@@ -1879,10 +1898,14 @@ function renderDetail(e,back){
 /* ---------- export ---------- */
 function saveFile(name,text,type){const a=h('a',{href:URL.createObjectURL(new Blob([text],{type})),download:name}); a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
 // An exported map is this app plus the basemap and only the rows that pass the filters, so hidden rows never leave the computer.
+// Its libraries and fonts go into the file, so that it opens on any computer.
 const exportCols=ds=>ds.cols.filter(c=>ds.colMeta?.[c]!=='drop'); // columns marked “Don’t export” never leave the computer
-function writeExport(x,name){
+async function writeExport(x,name){
+  let html=SRC.slice(0,SRC.lastIndexOf('</body>')).replace(/<script src="[^"]*kit-context\.js"[^>]*><\/script>\n?/,'');
+  const libs=[...html.matchAll(/<script src="(vendor\/[^"]+)"><\/script>/g)], [ff,...code]=await Promise.all([fontFaces(),...libs.map(m=>fetch(m[1]).then(r=>r.ok?r.text():null).catch(()=>null))]);
+  libs.forEach((m,i)=>{ if(code[i]) html=html.replace(m[0],()=>'<script>'+code[i].replace(/<\/script/gi,'<\\/script')+'<\/script>'); }); if(ff) html=html.replace(/(<style id="fonts">)[\s\S]*?(?=<\/style>)/,(_,a)=>a+ff);
   delete x.id; const geo=[...document.querySelectorAll('script[id^="geo-"]')].map(s=>s.outerHTML).join('\n');
-  saveFile(name,'<!doctype html>\n'+SRC.slice(0,SRC.lastIndexOf('</body>'))+geo+
+  saveFile(name,'<!doctype html>\n'+html+geo+
     '\n<script type="application/json" id="export">'+JSON.stringify(x).replace(/</g,'\\u003c')+'<\/script>\n</body></html>','text/html');
 }
 // The exporter's own source mentions the tag too, so the data is the last one in the file.
@@ -1893,7 +1916,7 @@ function exportMap(){
     applied:[...(ds.applied||[]),...[...document.querySelectorAll('#chips .chip>span')].map(s=>s.textContent)]},ds.name.replace(/\.\w+$/,'')+' map.html');
 }
 function openExport(x){
-  for(const el of document.querySelectorAll('.sample,.imp-side>h2')) el.remove(); // the samples aren't bundled
+  for(const el of document.querySelectorAll('.sample,.imp-side>h2,.imp-side>.credit')) el.remove(); // the samples aren't bundled
   S.viewer=true; S.embed=x.mode==='embed'; S.storyX=S.embed||x.mode==='story'; S.more=x.more||{};
   if(S.embed){ document.body.classList.add('embed');
     if(parent!==window){ const post=()=>parent.postMessage({'event-explorer-height':Math.ceil(document.documentElement.getBoundingClientRect().height)},'*'); new ResizeObserver(post).observe(document.body); addEventListener('load',post); setTimeout(post,800); setTimeout(post,2500); } } // lets the article fit the iframe to the graphic; repeated in case the article's listener wasn't ready
@@ -1905,7 +1928,7 @@ function openExport(x){
 // A project is a dataset you can edit. It autosaves to IndexedDB (localStorage is too small for images) and downloads as a .json file.
 // Rows stay plain objects keyed by column name, as read from the CSV; `__out` marks rows left out of the map timeline.
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const DB=(()=>{ let p;
+const DB=LEARN?{list:async()=>[],get:async()=>{},put:async()=>{},del:async()=>{}}:(()=>{ let p;
   const open=()=>p||(p=new Promise((res,rej)=>{const q=indexedDB.open('event-explorer',1);
     q.onupgradeneeded=()=>{q.result.createObjectStore('meta',{keyPath:'id'}); q.result.createObjectStore('projects',{keyPath:'id'});};
     q.onsuccess=()=>res(q.result); q.onerror=()=>{p=null; rej(q.error);};}));
@@ -1934,7 +1957,7 @@ function openProject(x,fresh){
 }
 function ensureProject(ds){
   ds.media??={}; ds.colMeta??={}; ds.story??={}; if(ds.pid||S.viewer) return; ds.pid=uid(); ds.name=ds.name.replace(/\.(csv|tsv|txt)$/i,'');
-  navigator.storage?.persist?.().catch(()=>{}); renderHeader();
+  if(!LEARN) navigator.storage?.persist?.().catch(()=>{}); renderHeader();
 }
 function saveProject(ds){ if(!ds.pid||S.viewer) return; ds.saveState='saving'; renderSave();
   DB.put(projectOf(ds)).then(()=>{ds.saveState='saved';},err=>{ds.saveState='error'; ds.saveErr=err?.message||'';}).finally(renderSave); }
@@ -1961,12 +1984,16 @@ function rebuild(ds){
   const nd=buildDataset(p); delete nd.name; delete nd.map; Object.assign(ds,nd);
   if(S.ds===ds){ S.sizeKey=null; S.group=null; if(S.sel) S.sel=ds.rows.find(e=>e.raw===S.sel.raw)||null; if(PAL&&ds.rows.length) makeCS(); }
 }
+// A click elsewhere ends the typing, which saves and draws the page anew. That waits until the pointer is up, or the click would miss its button.
+let held=false; for(const t of ['pointerdown','pointerup','pointercancel']) addEventListener(t,ev=>{held=t==='pointerdown'&&ev.button===0;},true);
+const whenUp=f=>held?setTimeout(whenUp,30,f):f();
 function changed(){
-  const ds=S.ds, scr=document.body.dataset.screen; rebuild(ds); ds.saveState='pending'; saveSoon(ds);
-  if(scr==='scr-sheet') renderSheet(); else if(scr==='scr-story') renderStory();
-  else if(scr==='scr-explore'){ if(ds.rows.length){buildControls(); update();} else openSheet(ds); }
-  if(S.form&&!$('#drawer').hidden&&!$('#drawer').contains(document.activeElement)) openForm(S.form);
-  renderSave();
+  const ds=S.ds; rebuild(ds); ds.saveState='pending'; saveSoon(ds);
+  whenUp(()=>{ if(S.ds!==ds) return; const scr=document.body.dataset.screen;
+    if(scr==='scr-sheet') renderSheet(); else if(scr==='scr-story') renderStory();
+    else if(scr==='scr-explore'){ if(ds.rows.length){buildControls(); update();} else openSheet(ds); }
+    if(S.form&&!$('#drawer').hidden&&!$('#drawer').contains(document.activeElement)) openForm(S.form);
+    renderSave(); });
 }
 function act(f,u){ const ds=S.ds; ensureProject(ds); const sh=ds.sh??={r:0,c:0,undo:[],redo:[]}; f(); sh.undo.push([f,u]); if(sh.undo.length>300) sh.undo.shift(); sh.redo=[]; changed(); }
 function undo(){ const sh=S.ds?.sh, a=sh?.undo.pop(); if(!a) return; a[1](); sh.redo.push(a); changed(); }
@@ -1992,7 +2019,7 @@ const SH_RH=31;
 function shMsg(t){ const m=$('#sh-msg'); m.textContent=t; m.hidden=!t; clearTimeout(shMsg.t); if(t) shMsg.t=setTimeout(()=>{m.hidden=true;},8000); }
 function openSheet(ds){
   if(S.ds!==ds){ S.ds=ds; ds.F??=defaultF(ds); ds.V??=defaultV(ds); S.F=ds.F; S.V=ds.V; }
-  ensureProject(ds); ds.sh??={r:0,c:0,undo:[],redo:[]}; closeDrawer(); show('scr-sheet'); renderSheet(); $('#sh-grid').focus({preventScroll:true});
+  ensureProject(ds); const sh=ds.sh??={r:0,c:0,undo:[],redo:[]}, at=S.sel?ds.raw.indexOf(S.sel.raw):-1; if(at>=0) sh.bad=false; closeDrawer(); show('scr-sheet'); renderSheet(); const g=$('#sh-grid'); if(at>=0){g.scrollTop=at*SH_RH-g.clientHeight/2; shMove(at,sh.c);} g.focus({preventScroll:true}); // at the event that was open
 }
 const shCur=()=>S.ds.sh.vis[S.ds.sh.r];
 function renderSheet(){
@@ -2229,7 +2256,7 @@ function ed(tag,f,val,ph,save,cls){
   val=val||''; if(!editing()) return val?h(tag,{class:cls},val):null;
   const el=h(tag,{class:(cls?cls+' ':'')+'ed',contentEditable:'plaintext-only','data-f':f,'data-ph':ph,role:'textbox','aria-label':ph,'aria-multiline':String(tag==='p')},val);
   el.addEventListener('keydown',ev=>{ ev.stopPropagation(); if(ev.key==='Enter'&&(tag!=='p'||ev.metaKey||ev.ctrlKey)){ev.preventDefault(); el.blur();} else if(ev.key==='Escape'){el.textContent=val; el.blur();} });
-  el.addEventListener('blur',()=>{ const v=el.innerText.replace(/\n{3,}/g,'\n\n').trim(); if(v!==val) setTimeout(()=>save(v)); });
+  el.addEventListener('blur',()=>{ const v=el.innerText.replace(/\n{3,}/g,'\n\n').trim(); if(v!==val) setTimeout(whenUp,0,()=>save(v)); });
   return el;
 }
 function keepFocus(fn){
@@ -2706,9 +2733,10 @@ addEventListener('keydown',ev=>{
   if(scr==='scr-story'&&!t.closest?.('.leaflet-container')&&(ev.key==='ArrowRight'||ev.key==='ArrowLeft')){ ev.preventDefault(); stGo(S.st.i+(ev.key==='ArrowRight'?1:-1)); }
 });
 // a save that hasn't finished yet would be lost with the page
-addEventListener('beforeunload',ev=>{ const p=S.datasets.filter(d=>d.saveState==='pending'||d.saveState==='saving'); if(!p.length) return; p.forEach(saveProject); ev.preventDefault(); ev.returnValue=''; });
+addEventListener('beforeunload',ev=>{ const p=S.datasets.filter(d=>d.saveState==='pending'||d.saveState==='saving'); if(LEARN||!p.length) return; p.forEach(saveProject); ev.preventDefault(); ev.returnValue=''; });
 show('scr-import'); if(!document.body.classList.contains('embed')) renderProjects();
 addEventListener('DOMContentLoaded',()=>{const x=$('#export'); if(x) openExport(JSON.parse(x.textContent));});
+if(LEARN) window.kitLearn={S,get map(){return M?.map}}; // for the step-by-step example
 </script>
 <!-- Embedded data: Natural Earth basemap (public domain) and sample CSVs. -->
 

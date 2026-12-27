@@ -5,5 +5,6 @@ export const EXAMPLES = [
   { id: 'case', name: 'Case file', what: 'A small case about the hospital in Chernihiv, from the question to the write-up. Record the sources, save what a tool found, check it, and work on it together with a colleague.' },
   { id: 'standpoint', name: 'Standpoint', what: 'A photo of the damaged hospital in Chernihiv, Ukraine. Find out where the camera stood, then rebuild the hospital in 3D.' },
   { id: 'surfer', name: 'Schuim Surfer', what: '6,463 real posts from Thanksgiving week 2015, by accounts that Twitter linked to Russia’s Internet Research Agency. Find the accounts that spread an invented food poisoning together.' },
+  { id: 'events', name: 'Event Data Explorer', what: '1,031 events of violence in DR Congo in 2025, recorded by the Uppsala Conflict Data Program. Find out who attacked civilians in July, which dots are in the wrong place, and which number is not one attack.' },
   { id: 'hrcshare', name: 'HRC Share', what: 'Send a photo to a colleague without a server in between, compare a code so that nobody can get in between, and receive a file back.' }
 ];
