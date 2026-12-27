@@ -123,7 +123,7 @@ def main():
     pins = [{'n': i + 1, 'p': click(project((*c, 0))), 'z': 1, 'm': ll(c), 'exact': True, 'hidden': False, 'top': click(project((*c, t))) if t else None} for i, (c, t) in enumerate(corners)]
     things = [{'n': i + 1, 'kind': 'height', 'name': n, 'a': click(project((x, y, ROAD)), .8), 'b': click(project((x, y, ROAD + h)), .8), 'known': None} for i, (n, (x, y, h)) in enumerate(THINGS.items())]
     things.append({'n': 4, 'kind': 'distance', 'name': 'Crossing', 'a': click(project((-3.65, 13.6, ROAD)), .8), 'b': click(project((-3.65, 17.6, ROAD)), .8), 'known': None})
-    json.dump({'photo': 'street.jpg', 'tip': 'Try it: the bus stop sign is 2.55 m high. Type 2.55 as its known height.', 'origin': ll((0, 0)), 'pins': pins, 'things': things, 'buildings': [{'rings': [[ll(q) for q in h[0]]], 'color': hexa(h[2])} for h in HOUSES], 'extra': [{'rings': [[ll(q) for q in f[0]]], 'color': f[1]} for f in FLAT],
+    json.dump({'photo': 'street.jpg', 'origin': ll((0, 0)), 'pins': pins, 'things': things, 'buildings': [{'rings': [[ll(q) for q in h[0]]], 'color': hexa(h[2])} for h in HOUSES], 'extra': [{'rings': [[ll(q) for q in f[0]]], 'color': f[1]} for f in FLAT],
         'truth': {'place': ll(CAM[:2]), 'up': round(CAM[2] - ROAD, 2), 'facing': round(math.degrees(CAM[3]), 1), 'lens': round(CAM[6] / HD * 21.63, 1), 'sizes': {**{n: v[2] for n, v in THINGS.items()}, 'Crossing': 4.0}, 'walls': {str(i + 1): t for i, (_, t) in enumerate(corners) if t}}}, open(f'{here}/street.json', 'w'), separators=(',', ':'))
     print([(p['n'], p['p'], p['top']) for p in pins])
 if __name__ == '__main__': main()

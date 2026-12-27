@@ -8,24 +8,37 @@ Standpoint matches a photo, or one frame of a video, with a map or a satellite p
 
 Every answer comes with a range. The camera is only ever worked out from the marks; nobody can push it into place by hand. A good fit is still a lead, not proof: similar places can fit too.
 
+It is meant for people who have never done this. The page asks for one thing at a time, in plain words, and shows only the buttons that are of use at that moment.
+
+## The example
+
+The regional hospital in Chernihiv, Ukraine, was [hit by artillery fire on 3 March 2022](https://www.pbs.org/wgbh/frontline/interactive/ap-russia-war-crimes-ukraine/event/chernihiv-hospital-hit-by-artillery-fire-at-least-). The example asks where the person stood who took [this photo](https://commons.wikimedia.org/wiki/File:Chernihiv_regional_hospital.jpg) on 11 April 2022. “Try it yourself” opens the photo at the right place; “See it finished” opens it with 14 marks. The photo is by Star61, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), made smaller. It is also in the picture of this tool on the Lab page, under the same licence.
+
+The marks lie on Esri's picture of 23 August 2018 (0.31 m a pixel), taken from a fixed version of its archive, so that the example stays as it is. Five are on the ground. Nine are on the building, whose foot is hidden by rubble, bushes and a wall; eight of these share a height with others. The camera stood within 7.9 × 3.3 m, which counts as medium: ± 9.3% of the 43 m to the marks. Where the photographer really stood is not known, so this is not a test of the tool. Two things can be checked. Each mark was left out in turn and looked for with the others: half of them were found to within 0.58 m, the farthest to within 2.01 m. And the lens worked out from the stripes of the crossing alone, without any map, is 25.5 mm (24.8 to 26.4), at the lower end of the range of the finished example (25 to 32 mm). The marks were set during development, not by an independent person.
+
 ## How it works
 
 `solver.js` holds the calculations and needs neither a page nor a library.
 
-- **One camera.** A camera is 13 numbers: its spot, its direction, the zoom, the centre and bend of the lens, the slope of the ground, and the height of the street against the feet of the buildings. Each satellite picture that was marked on adds two, for how far it lies from the map or from the other picture. When roofs are marked on it, it adds two more: how far roofs are shifted there, to the east and to the north, for each metre of height. The solver tries spots all around the marks with ten lenses, then improves the best ones step by step (Levenberg-Marquardt).
+- **One question at a time.** The line above the pictures says what to do now: find the place, mark a spot in the photo, mark the same spot from above, say whether it is on the ground. With four marks there is a first answer. From then on a frame shows the part of the photo, one of nine, where one more mark should shorten the area most; parts that already have a mark, or in which nothing was found, are left out. It never shows where a mark belongs, since that is for a person to see. When a mark does not fit the others, the page says which one and asks to look at it again. With eight marks and an answer that is at least medium, or when someone presses “Show the result”, the numbers appear, and it turns to checking, measuring and saving. `guide()` in `app.js` holds all of this.
+- **Finding the way around.** After each mark both pictures show everything again. As soon as the direction of the camera is known to within 90°, the satellite picture is turned like the photo, unless someone has turned it by hand. On a phone the photo makes room for the satellite picture while a spot is looked for there; a small cut-out shows the spot. A mark can only be dragged once it has been picked, so nobody moves one while moving the picture. A click near the corner of a building on the map takes that corner; on a satellite picture only a click right on it does.
+- **Looking again.** Before saving, the page suggests two checks: the photo laid on the map, and going through the marks one by one. A mark that someone is not sure of counts as three times less exact, and is listed as such.
+- **One camera.** A camera is 13 numbers: its spot, its direction, the zoom, the centre and bend of the lens, the slope of the ground, and the height of the street against the feet of the buildings. Each satellite picture that was marked on adds two, for how far it lies from the map or from the other picture. When roofs are marked on it, it adds two more: how far roofs are shifted there, to the east and to the north, for each metre of height. Marks that are level with each other add one, their height. The solver tries spots all around the marks with ten lenses, then improves the best ones step by step (Levenberg-Marquardt).
 - **Unknown stays unknown.** Zoom, crop, lens, slope and pavement are never asked for or guessed by AI. Each may vary within limits that are written in `problem()`.
-- **300 tries.** Every mark and everything assumed is moved by its likely error, one mark is left out in case it is wrong, and the camera is worked out again. The area on the map and every range hold 95% of those answers. Likely errors: 2 pixels for a click in a 1920 × 1080 picture and more in larger ones, 0.5 m for a corner of a map outline, 0.75 m for a spot set by hand and more when zoomed out or on a coarse picture, 3 cm for a known size.
-- **A poor map, or a wrong mark?** Neither is known beforehand. So every case is worked out: the errors of the map as above, twice and four times as large, and, with six marks or more, each mark in turn being on the wrong spot. The 300 tries are shared out by how well the marks support each case. If more than 60% go to one mark being wrong, or to one of two, the page shows its number. With four marks it always says that it is not enough.
+- **300 calculations.** Every mark and everything assumed is moved by its likely error, one mark is left out in case it is wrong, and the camera is worked out again. The area on the map and every range hold 95% of those answers. Likely errors: 2 pixels for a click in a 1920 × 1080 picture and more in larger ones, 0.5 m for a corner of a map outline, 0.75 m for a spot set by hand and more when zoomed out or on a coarse picture, 3 cm for a known size.
+- **A poor map, or a wrong mark?** Neither is known beforehand. So every case is worked out: the errors of the map as above, twice and four times as large, and, with six marks or more, each mark in turn being on the wrong spot. The 300 calculations are shared out by how well the marks support each case. If more than 60% go to one mark being wrong, or to one of two, the page shows its number. With four marks nothing would show that one is wrong, so the page says that the answer only holds if all four are right. From five on it allows for one wrong mark, and the area often gets longer at first, see “Where one more mark helps”.
 - **Satellite pictures.** Spots can be marked on the picture alone, or together with corners of the map; the shift between the two is then worked out as well. With the picture alone, the place found is as far off as the picture is. What Esri states about that stands beside the coordinates; it [explains the figure](https://github.com/Esri/wayback) as the distance from the true location that things in the picture stay within. That does not hold for everything: a terrace at the edge of a cliff lies up to 4 m apart on three pictures stated as 0.1 to 0.15 m. The date and the size of a pixel are shown too, as Esri gives them for the zoom on screen. Where the finest version is missing, the next coarser one is shown, and marks on it count as less exact. Of 44 built-up places in 19 countries with little or no Street View, 25 had 0.3 to 0.5 m a pixel, 14 had 0.5 to 0.6 m and 5 had 1.0 to 1.2 m; 37 of the pictures were taken in 2024 or later.
 - **Older pictures.** Press the date above the map. Esri keeps every version of its map since 2014 in an [archive](https://livingatlas.arcgis.com/wayback/). The day a version came out says little about the day its pictures were taken, so the list shows each picture of this place once, by the day it was taken, and names the one closest to the date in the file of the photo. Esri finds most of these days within seconds and a few only after a minute; what is known can be used at once. Each mark remembers the picture it was set on. Two pictures of the same place can lie metres apart. So marks may be spread over several of them, and the shifts between them are worked out together with the camera.
-- **Roofs.** A satellite hardly ever looks straight down, so on its pictures roofs lie beside their own walls: the higher the further, and all in the same direction. A mark with “Not on the ground” ticked can be at any height, and that shift is worked out together with the camera.
-- **Photo on the map.** The photo is laid on the ground as seen from above. Where the map has no outlines to compare, kerbs, paths and road markings should line up.
+- **Roofs.** A satellite hardly ever looks straight down, so on its pictures roofs lie beside their own walls: the higher the further, and all in the same direction. That shift is worked out together with the camera. A mark that is not on the ground can be at any height from a step to a tower block: it is expected 8 m up, give or take 16, and never below the ground. This is what makes it possible to use a photo in which rubble, cars or bushes hide the foot of every wall.
+- **Same height.** The corners of one flat roof are level with each other. Say so, and they share one height. This makes the answer much more exact, see the table.
+- **How sure.** Half the length of the area is compared with the distance to the marks (the middle one). Up to 15% counts as medium. More than that counts as low, and so do fewer than six marks and marks that do not agree. High needs 5% or less, and a second person whose answer lies within 5% too. The limits come from [Blender Visual Investigation](https://blendervisualinvestigation.com/knowledge-base/docs/techniques/foundation-preparation/scale-estimation/), which sets them for the size of a scene; here they are used for the place of the camera. As its [guide to camera matching](https://blendervisualinvestigation.com/knowledge-base/docs/techniques/foundation-preparation/camera-matching/) advises, the answer is also tested on what was not used for it: every mark is left out in turn and looked for with the others.
+- **Photo on the map.** At the press of a button, the photo is laid on the ground as seen from above. Where the map has no outlines to compare, kerbs, paths and road markings should line up.
 - **Measuring.** A line of sight is followed through the photo to the street, and up from there. Pull a mark up along the edge of a wall and the wall gets a height; a building on the map becomes a simple block.
 - **Second look.** The first answer is hidden, also in the saved project, until the second person has finished. Then both are listed side by side.
 
 `model.js` draws the outlines of the map over the photo and writes the 3D file (`.glb`, in metres, with the camera and the photo) for Blender and other programs. `photo.js`, `map.js` and `handles.js` are the two panes, `app.js` the rest of the page.
 
-Files never leave the device. The map asks OpenStreetMap, Nominatim, OpenFreeMap and, for satellite pictures and their dates, Esri. They can see which area is looked at. Esri's archive is only asked when someone presses the date. Its list of versions lies on a server of Amazon, which does not learn the place. The sample asks nobody. MapLibre is shared with Geolocator.
+Files never leave the device. The map asks OpenStreetMap, Nominatim, OpenFreeMap and, for satellite pictures and their dates, Esri. They can see which area is looked at. Esri is asked once someone wants to see the place from above, its archive once someone presses the date or opens the example. The list of versions lies on a server of Amazon, which does not learn the place. MapLibre is shared with Geolocator.
 
 ## How well it works
 
@@ -41,10 +54,10 @@ Files never leave the device. The map asks OpenStreetMap, Nominatim, OpenFreeMap
 | 8 spots on a satellite picture, each about 1.2 m off | 3.8 m | 10.6 m | 34 m | 99% |
 | 8 spots on a coarse picture (1.2 m a pixel), each about 1.6 m off | 5.2 m | 14.7 m | 41 m | 99% |
 | 12 such spots | 4.4 m | 10.9 m | 28 m | 99% |
-| 8 corners of roofs on a satellite picture, nothing on the ground | 5.0 m | 22.5 m | 67 m | 100% |
-| 12 such corners | 2.8 m | 7.8 m | 27 m | 100% |
-| 8 spots on a satellite picture, about half of them on roofs | 3.2 m | 12.7 m | 41 m | 100% |
-| 12 such spots | 2.5 m | 6.3 m | 18 m | 98% |
+| 8 corners of roofs on a satellite picture, nothing on the ground | 7.0 m | 39.3 m | 88 m | 100% |
+| 12 such corners | 4.8 m | 12.4 m | 37 m | 100% |
+| 8 spots on a satellite picture, about half of them on roofs | 3.1 m | 13.3 m | 45 m | 100% |
+| 12 such spots | 2.4 m | 6.4 m | 18 m | 98% |
 | Half on the map, half on a picture that lies about 5 m off | 3.2 m | 10.6 m | 43 m | 100% |
 | 8 spots, half on each of two satellite pictures about 5 m apart | 2.6 m | 7.3 m | 30 m | 100% |
 | 12 such spots | 1.6 m | 3.8 m | 13 m | 100% |
@@ -55,7 +68,25 @@ Files never leave the device. The map asks OpenStreetMap, Nominatim, OpenFreeMap
 | Steep ground, slopes around 10% | 1.5 m | 5.5 m | 19 m | 100% |
 | 640 × 360 picture | 2.0 m | 5.6 m | 27 m | 98% |
 
-In the rows with roofs each spot was about 0.8 m off, the roofs were 3 to 8 m high, and the satellite looked 5 to 30° from the side.
+In the rows with roofs each spot was about 0.8 m off, the roofs were 3 to 8 m high, each at a height of its own, and the satellite looked 5 to 30° from the side.
+
+**Corners of the same roof.** Made-up places with one or two flat roofs, six marks on them and four on the ground (middle values), each about 0.6 m off on a satellite picture that looked up to 19° from the side.
+
+| Roofs | Heights | Places | Area | Camera off by | 9 in 10 under | True spot inside | True height and lens in their ranges |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 3 to 12 m high | each mark its own | 120 | 37.9 × 7.8 m | 3.4 m | 25.0 m | 100% | 97% and 100% |
+| 3 to 12 m high | same height | 120 | 16.9 × 5.8 m | 1.8 m | 4.4 m | 100% | 99% and 99% |
+| 12 to 30 m high | each mark its own | 80 | 40.3 × 8.9 m | 3.3 m | 18.9 m | 100% | 92% and 94% |
+| 12 to 30 m high | same height | 80 | 17.3 × 6.3 m | 2.1 m | 5.6 m | 100% | 100% and 100% |
+
+**Where one more mark helps.** 32 made-up places for each row, almost half of the spots on roofs. In each part of the photo one more spot was marked, and the length of the area compared with what it was before (middle values):
+
+| Marks so far | In the part that the page names | Anywhere | In the part it would name last |
+| --- | --- | --- | --- |
+| 4 | 114% | 127% | 128% |
+| 5 | 64% | 78% | 85% |
+| 6 | 52% | 79% | 87% |
+| 7 | 43% | 74% | 88% |
 
 | Known sizes given | Height of a person | Distance between two spots | Truth in the range |
 | --- | --- | --- | --- |
@@ -78,7 +109,18 @@ Walls pulled up: ± 13% with 8 corners of the map (truth in the range: 100%) and
 | 8 spots, each 1.2 m off | 12 m | 54 | 5 | 37 | 4 | **0** |
 | 12 spots, each 1.2 m off | 6 m | 20 | 5 | 28 | 47 | **2** |
 
-With every mark right, one was still named in 0 to 5 of 100 streets, and in 6 to 10 where the map, or spots set by hand on it, were 1.5 m off. Mirrored photos got a warning in all of 237 streets.
+**How sure, tested.** 600 made-up places with 8 or 12 spots on a satellite picture, each about 0.8 m off. In a third of them one spot lay 6 to 20 m off, in another third two spots, both by the same step, as when two corners are marked on the wrong house.
+
+| Spots | Wrong ones | Places | One of them named | Counted as medium | True spot outside the area | **Medium, and the true spot outside** |
+| --- | --- | --- | --- | --- | --- | --- |
+| 8 | none | 100 | | 11 | 0 | **0** |
+| 8 | 1 | 100 | 76 | 4 | 1 | **0** |
+| 8 | 2 | 100 | 53 | 1 | 6 | **0** |
+| 12 | none | 100 | | 60 | 0 | **0** |
+| 12 | 1 | 100 | 72 | 16 | 2 | **0** |
+| 12 | 2 | 100 | 60 | 0 | 4 | **0** |
+
+In the first table, with every mark right, one was still named in 0 to 5 of 100 streets, and in 6 to 10 where the map, or spots set by hand on it, were 1.5 m off. Mirrored photos got a warning in all of 237 streets.
 
 **Real places, marked on the satellite picture only.** Six photos taken by a car around Toronto in August and September 2025, from [Boreas](https://github.com/utiasASRL/pyboreas), which recorded its place within centimetres. They were matched in the tool itself with Esri's picture of 16 May 2025 (0.5 m a pixel, up to 8.5 m off as Esri states). The marks are ends of lane dashes, bars of crossings, stop lines, kerbs and cracks. They were set before the recorded places were looked at, but during development, not by an independent person.
 
@@ -144,7 +186,7 @@ Untested: phone and CCTV pictures, and marks made by other people.
 ## What it cannot do
 
 - Give a useful height without a known size. Use something close to what you measure.
-- Notice every wrong mark. See the tables, and mark eight or more.
+- Notice every wrong mark. See the tables, and mark eight or more. When two marks are wrong in the same way, one of them is named only a little more than half of the time.
 - Tell apart places that look the same.
 - Find spots where there are none. On country roads with only gravel, trees and fields, nothing could be marked in both pictures, and the same goes for forests and meadows. Haze, deep shadow and trees over the road hide spots as well.
 - See what changed between the photo and the satellite picture. Paint, kerbs and paths are redone; pick a picture from close to the day of the photo.
@@ -169,4 +211,4 @@ node --test tests/*.test.mjs             # the calculations, and the list of old
 node tests/e2e.cjs                       # the whole tool; needs Playwright and a local server
 ```
 
-The second test uses a stand-in for the map servers and for Esri's archive, also for a place without a single building on the map and with only a coarse satellite picture; the real places above were matched with the real ones. Name parts to run only those, such as `node tests/e2e.cjs satellite phone`. The sample is drawn by `samples/make.py`. The street does not exist, and its true answers are known, so both tests check against them.
+The second test uses a stand-in for the map servers and for Esri's archive, also for a place without a single building on the map and with only a coarse satellite picture; the real places above were matched with the real ones. Name parts to run only those, such as `node tests/e2e.cjs satellite phone`. Both also use a street that does not exist, drawn by `tests/street/make.py`. Its true answers are known, so the tests check against them.
