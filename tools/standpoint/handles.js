@@ -1,9 +1,10 @@
 // Spots that can be dragged, or moved with the arrow keys, drawn over the photo and over the map.
 const NS = 'http://www.w3.org/2000/svg', REACH = matchMedia('(pointer: coarse)').matches ? 22 : 13, FONT = 'font-family="Public Sans,system-ui,sans-serif" font-weight="800" text-anchor="middle"';
+const AIM = [['#0f1720', 5.4], ['#ffe26a', 2.6]].map(([c, w]) => `<g fill="none" stroke="${c}" stroke-width="${w}"><circle r="19"/><path d="M0-19V-9M0 19V9M-19 0H-9M19 0H9"/></g>`).join(''); // the mark that counts now. Its middle stays open, so that the spot can be seen
 export const LOOK = {
-  pin: (h) => `${h.on ? '<circle r="15" fill="none" stroke="#0f1720" stroke-width="6"/><circle r="15" fill="none" stroke="#ffe26a" stroke-width="3.4"/>' : ''}<circle r="6.5" fill="none" stroke="#fff" stroke-width="5"/><circle r="6.5" fill="none" stroke="${h.odd ? '#9a5200' : '#1747a6'}" stroke-width="2.6"/><circle r="1.4" fill="${h.odd ? '#9a5200' : '#1747a6'}"/><g transform="translate(${h.tag || '0 -21'})"><circle r="11" fill="${h.odd ? '#9a5200' : '#1747a6'}" stroke="#fff" stroke-width="1.6"/><text y="4.6" font-size="13" fill="#fff" ${FONT}>${h.text}</text></g>`,
+  pin: (h) => `${h.on ? AIM : `<circle r="6.5" fill="none" stroke="#fff" stroke-width="5"/><circle r="6.5" fill="none" stroke="${h.odd ? '#9a5200' : '#1747a6'}" stroke-width="2.6"/><circle r="1.4" fill="${h.odd ? '#9a5200' : '#1747a6'}"/>`}<g transform="translate(${h.tag || '0 -21'})"><circle r="11" fill="${h.odd ? '#9a5200' : '#1747a6'}" stroke="#fff" stroke-width="1.6"/><text y="4.6" font-size="13" fill="#fff" ${FONT}>${h.text}</text></g>`,
   dot: (h) => `<circle r="4" fill="${h.odd ? '#9a5200' : '#1747a6'}" stroke="#fff" stroke-width="1.8"/>`,
-  wait: (h) => `<circle r="12" fill="#ffe26a" fill-opacity=".55" stroke="#0f1720" stroke-width="2"/><circle r="1.6" fill="#0f1720"/><g transform="translate(0 -25)"><circle r="11" fill="#0f1720" stroke="#fff" stroke-width="1.6"/><text y="4.6" font-size="13" fill="#fff" ${FONT}>${h.text}</text></g>`,
+  wait: (h) => `${AIM}<g transform="translate(0 -31)"><circle r="11" fill="#0f1720" stroke="#fff" stroke-width="1.6"/><text y="4.6" font-size="13" fill="#fff" ${FONT}>${h.text}</text></g>`,
   top: () => `<rect x="-6" y="-6" width="12" height="12" fill="#ffe26a" stroke="#0f1720" stroke-width="2"/>`,
   pull: () => `<path d="M0-13 7-3H2.5V8h-5V-3H-7Z" fill="#ffe26a" stroke="#0f1720" stroke-width="1.8" stroke-linejoin="round"/>`,
   end: () => `<circle r="7" fill="#fff" stroke="#c8102e" stroke-width="3"/><circle r="1.4" fill="#c8102e"/>`
