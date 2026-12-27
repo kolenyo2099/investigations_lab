@@ -5,6 +5,7 @@ Standpoint matches a photo, or one frame of a video, with a map or a satellite p
 - **Where did the camera stand, and which way did it face?**
 - **How large are things in the picture?** People, signs, walls, and the distance between two spots on the ground.
 - **Does a second person get the same answer?** They can repeat it without seeing the first one.
+- **What does the scene look like in 3D?** An extra step after the answer, for those who want it: the photo on the ground and on the walls of the buildings, to be turned and looked at from all sides.
 
 Every answer comes with a range. The camera is only ever worked out from the marks; nobody can push it into place by hand. A good fit is still a lead, not proof: similar places can fit too.
 
@@ -12,9 +13,9 @@ It is meant for people who have never done this. The page asks for one thing at 
 
 ## The example
 
-The regional hospital in Chernihiv, Ukraine, was [hit by artillery fire on 3 March 2022](https://www.pbs.org/wgbh/frontline/interactive/ap-russia-war-crimes-ukraine/event/chernihiv-hospital-hit-by-artillery-fire-at-least-). The example asks where the person stood who took [this photo](https://commons.wikimedia.org/wiki/File:Chernihiv_regional_hospital.jpg) on 11 April 2022. “Try it yourself” opens the photo at the right place; “See it finished” opens it with 14 marks. The photo is by Star61, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), made smaller. It is also in the picture of this tool on the Lab page, under the same licence.
+The regional hospital in Chernihiv, Ukraine, was [hit by artillery fire on 3 March 2022](https://www.pbs.org/wgbh/frontline/interactive/ap-russia-war-crimes-ukraine/event/chernihiv-hospital-hit-by-artillery-fire-at-least-). The example asks where the person stood who took [this photo](https://commons.wikimedia.org/wiki/File:Chernihiv_regional_hospital.jpg) on 11 April 2022. “Try it yourself” opens the photo at the right place; “See it finished” opens it with 14 marks, and “3D scene” then shows the hospital as four buildings. The photo is by Star61, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), made smaller. It is also in the picture of this tool in `images/tools/`, under the same licence.
 
-The marks lie on Esri's picture of 23 August 2018 (0.31 m a pixel), taken from a fixed version of its archive, so that the example stays as it is. Five are on the ground. Nine are on the building, whose foot is hidden by rubble, bushes and a wall; eight of these share a height with others. The camera stood within 7.9 × 3.3 m, which counts as medium: ± 9.5% of the 42 m to the marks. Where the photographer really stood is not known, so this is not a test of the tool. Three things can be checked. Each mark was left out in turn and looked for with the others: half of them were found to within 0.58 m, the farthest to within 2.01 m. The lens worked out from the stripes of the crossing alone, without any map, is 25.5 mm (24.8 to 26.4), at the lower end of the range of the finished example (25 to 32 mm). And the heights: the roof of the low wing, one storey on a raised basement, comes out at 6.5 m (5.9 to 7.4), the top corner of the main building, three storeys and an attic on such a basement, at 16.9 m (15.7 to 18.5). The marks were set during development, not by an independent person.
+The marks lie on Esri's picture of 23 August 2018 (0.31 m a pixel), taken from a fixed version of its archive, so that the example stays as it is. Five are on the ground. Nine are on the building, whose foot is hidden by rubble, bushes and a wall; eight of these share a height with others. The camera stood within 7.9 × 3.3 m, which counts as medium: ± 9.5% of the 42 m to the marks. Where the photographer really stood is not known, so this is not a test of the tool. Three things can be checked. Each mark was left out in turn and looked for with the others: half of them were found to within 0.58 m, the farthest to within 2.01 m. The lens worked out from the stripes of the crossing alone, without any map, is 25.5 mm (24.8 to 26.4), at the lower end of the range of the finished example (25 to 32 mm). And the heights: the roof of the low wing, one storey on a raised basement, comes out at 6.5 m (5.9 to 7.4), the top corner of the main building, three storeys and an attic on such a basement, at 16.9 m (15.7 to 18.5). For the 3D scene the building was outlined again, on its own, and six corners of its roofs were put in place in the photo, which moved the outlines by 0.2 to 0.4 m: the main building comes out at 16.6 m (15.4 to 18.4), the three low wings at 6.5 to 6.6 m (5.8 to 7.6). The marks and outlines were set during development, not by an independent person.
 
 ## How it works
 
@@ -34,9 +35,10 @@ The marks lie on Esri's picture of 23 August 2018 (0.31 m a pixel), taken from a
 - **How sure.** Half the length of the area is compared with the distance to the marks: that of the middle one, or the average of the two in the middle. Up to 15% counts as medium. More than that counts as low, and so do fewer than six marks, marks that do not agree, and a photo that does not line up by eye. High needs 5% or less, and a second person whose answer lies within 5% too. The limits come from [Blender Visual Investigation](https://blendervisualinvestigation.com/knowledge-base/docs/techniques/foundation-preparation/scale-estimation/), which sets them for the size of a scene; here they are used for the place of the camera. As its [guide to camera matching](https://blendervisualinvestigation.com/knowledge-base/docs/techniques/foundation-preparation/camera-matching/) advises, the answer is also tested on what was not used for it: every mark is left out in turn and looked for with the others.
 - **Photo on the map.** At the press of a button, the photo is laid on the ground as seen from above. Where the map has no outlines to compare, kerbs, paths and road markings should line up.
 - **Measuring.** A line of sight is followed through the photo to the street, and up from there. Pull a mark up along the edge of a wall and the wall gets a height; a building on the map becomes a simple block.
+- **The scene in 3D.** Someone clicks the corners of a building from above, or the building itself where the map shows it, and then its top edge in the photo. The line of sight through that spot is followed to the wall, which gives the height. Yellow lines then show in the photo where the building would stand, and the question is whether they follow it. If not, their corners can be dragged in the photo. One corner takes the building along sideways, a second one also nearer or farther, and each stays where it was put. That matters most where no roof was marked on the satellite picture, since nothing tells then how far roofs are shifted there. The photo is laid on the ground and on every wall that the camera could see; what it does not show stays grey, and nothing is made up. Roofs and surroundings come from the satellite picture, with its date, since it can be older than what the photo shows. “From the camera” always looks like the photo, because the photo was laid on the scene from that spot, so the page says that it proves nothing. A thing that stands in front, like a tree, a car or a person, is painted flat on what lies behind it, and so is the sky where a wall is gone. Each building has a height, a distance and a range for both, and the table says how its outline was made. That follows the advice of Blender Visual Investigation to [give every dimension as a range, with what it rests on](https://blendervisualinvestigation.com/knowledge-base/docs/techniques/foundation-preparation/uncertainty-and-error-ranges/).
 - **Second look.** The first answer is hidden, also in the saved project, until the second person has finished. Then both are listed side by side.
 
-`model.js` draws the outlines of the map over the photo and writes the 3D file (`.glb`, in metres, with the camera and the photo) for Blender and other programs. `photo.js`, `map.js` and `handles.js` are the two panes, `app.js` the rest of the page.
+`model.js` draws the outlines of buildings over the photo, works out which piece of the photo belongs on which wall, and writes the 3D file for Blender and other programs: a `.glb` in metres, with the camera, the buildings and the photo laid on them. The satellite picture is only shown on the page and in pictures of it, with its credit; it is not in the file. `scene.js` shows the scene in 3D without any library. `photo.js`, `map.js` and `handles.js` are the two panes, `app.js` the rest of the page.
 
 Files never leave the device. The map asks OpenStreetMap, Nominatim, OpenFreeMap and, for satellite pictures and their dates, Esri. They can see which area is looked at. Esri is asked once someone wants to see the place from above, its archive once someone presses the date or opens the example. The list of versions lies on a server of Amazon, which does not learn the place. MapLibre is shared with Geolocator.
 
@@ -105,6 +107,17 @@ In the other 49 the marks did not agree. None came to 5% or less.
 | Two | ± 22 cm | ± 24% | 95 to 98% |
 
 Walls pulled up: ± 13% with 8 corners of the map (truth in the range: 100%) and ± 17% with 8 spots 0.8 m off (98%). Where the map or the marks were 1.2 to 1.6 m off, the truth was in the range in 90 to 96%.
+
+**Buildings in the 3D scene.** Made-up places with buildings 14 to 60 m away, 3 to 12 m high, and up to 30 m in the rows with a satellite picture. Each corner of an outline was about 0.4 m off on the map and 0.6 m on a satellite picture that looked up to 19° from the side. There were ten marks on the ground, or eight and four on roofs.
+
+| Outlined on | Corners put in place in the photo | Buildings | Height off by | 95 in 100 under | Range | True height in the range | Yellow lines beside the corner they miss most, of the width of the photo |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| The map | none | 309 | 2% | 8% | ± 9% | 99% | 1.0% |
+| The map | two | 309 | 1% | 5% | ± 8% | 100% | 0.2% |
+| A satellite picture, with marks on roofs | none | 485 | 3% | 13% | ± 18% | 99% | 1.8% |
+| A satellite picture, with marks on roofs | two | 487 | 3% | 12% | ± 17% | 99% | 0.2% |
+| A satellite picture, all marks on the ground | none | 485 | 5% | 16% | ± 23% | 99% | 3.0% |
+| A satellite picture, all marks on the ground | two | 486 | 4% | 13% | ± 21% | 99% | 0.2% |
 
 **One wrong mark**, 100 made-up streets for each row.
 
@@ -191,7 +204,7 @@ And in 348 tries, one corner was moved to a wrong building corner 3 to 19 m away
 
 In one of these streets parked cars hid the feet of most walls. A person measured by laser at 1.72 m came out as 1.79 m (1.59 to 1.99) once the height of the person beside them was given, as 1.87 m (0.82 to 4.35) with the height of a car 4 m further off, and as 1.67 m (0.01 to 7.04) with nothing given.
 
-**Tried by beginners.** Four times a test person who did not know the tool was asked to find out where the photographer of the example stood, with nothing but the page to go by. These test persons were AI models that played a student, saw only the screen and clicked on it, up to 90 times. So this shows where the page is unclear, not how well people do. The page was changed after each run, and the next one used the new version.
+**Tried by beginners.** Four times a test person who did not know the tool was asked to find out where the photographer of the example stood, with nothing but the page to go by. These test persons were AI models that played a student, saw only the screen and clicked on it, up to 90 times. So this shows where the page is unclear, not how well people do. The page was changed after each run, and the next one used the new version. A fifth test person rebuilt the hospital in 3D from the finished example without its buildings: three blocks in 73 steps, 16.4, 6.6 and 6.5 m high, where the example has 16.6, 6.6 and 6.5 m. The wording, a few faults with names and views, and the colour of walls that the photo does not show were changed after that.
 
 | Run | Actions | Of these to move, zoom and turn the pictures | Marks | Area | How sure | Best spot, away from that of the finished example |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -214,6 +227,7 @@ Untested: phone and CCTV pictures, and people who have never seen the tool.
 - Say how high the camera was above its own feet on a slope. The height counts from the level of the ground that was marked: on the mountain path it said 4 and 6 m for a robot about a metre tall.
 - Correct the map or the picture. Outlines can be out of date or shifted, and a satellite picture, or a part of it, can lie metres off.
 - Handle fisheye lenses, panoramas, and streets that bend up or down.
+- Show in 3D what the photo does not show. Everything there comes from one photo and a few clicks: the backs of buildings stay grey, each building is a block with a flat top, and what stands in front of a wall is painted on it.
 - Reach centimetres. That needs a 3D model of the place made from many photos or a scan. One study came [within 9 cm on average](https://pmc.ncbi.nlm.nih.gov/articles/PMC13139784/) that way.
 
 ## Why it is built this way

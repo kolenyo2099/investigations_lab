@@ -147,11 +147,11 @@ export function area(dots) { // the ellipse that holds 95% of the spots
 const chance = (n) => n * (1 - 2 / 9 / n + 3.09 * Math.sqrt(2 / 9 / n)) ** 3; // chi-squared: a misfit this large comes up once in a thousand times when every pin is right
 // ---- what a person marked -> the answer
 // marks: { im, pins: [{ u, v, e, n, exact, pic, hidden, level, su, sm }], edges: [{ a, b }], sizes: [{ a, b, h }] }; exact: a building corner of the map, pic: a name for the satellite picture it was set on, or false, hidden: not on the ground, but at an unknown height above it, level: the same number for marks that share this height
-const HIGH = [8, 16]; // a mark that is not on the ground is expected this many metres above it, give or take, but never below it: from a step to a tower block
+const LEAN = .25, HIGH = [8, 16]; // a mark that is not on the ground is expected this many metres above it, give or take, but never below it: from a step to a tower block
 export const pixel = (im) => 2 * Math.max(1, im.hd / 1101); // error of a careful click: 2 pixels in a 1920 x 1080 picture
 export function problem({ im, pins, edges = [], sizes = [], pics = [] }) { // pics: the pictures, the most exact one first
   const s = pixel(im), used = [...new Set([...pics, ...pins.map(q => q.pic)])].filter(k => k && pins.some(q => q.pic === k)), more = [], seat = {}, put = (...m) => 13 + more.push(m, m) - 2;
-  for (const k of used) seat[k] = { on: pins.some(q => !q.pic) ? put(4, .001) : more.length ? put(5.7, .001) : put(.001, .001), tilt: pins.some(q => q.pic === k && q.hidden) ? put(.25, 1e-5) : 0 }; if (!used.length) put(.001, .001);
+  for (const k of used) seat[k] = { on: pins.some(q => !q.pic) ? put(4, .001) : more.length ? put(5.7, .001) : put(.001, .001), tilt: pins.some(q => q.pic === k && q.hidden) ? put(LEAN, 1e-5) : 0 }; if (!used.length) put(.001, .001);
   const level = {}; for (const q of pins) if (q.hidden && q.level && pins.some(o => o !== q && o.hidden && o.level === q.level)) level[q.level] ??= 12 + more.push([HIGH[1], .001]);
   return { im, pins: pins.map(q => ({ u: q.u, v: q.v, X: [q.e, q.n, q.hidden ? HIGH[0] : 0], ...(seat[q.pic] || { on: 0, tilt: 0 }), up: q.hidden && level[q.level] || 0, hidden: !!q.hidden, su: q.su || s, sm: q.exact ? .5 : q.sm || .75, sh: q.hidden && !level[q.level] ? HIGH[1] : .15 })), verts: edges.map(l => ({ a: l.a, b: l.b, s: s / 2 })), sizes: sizes.map(z => ({ a: z.a, b: z.b, h: z.h, sh: .03, s: s * .75, sg: .05 })),
     prior: { lnf: [Math.log(1.1 * Math.max(im.w, im.h)), .9], pp: .1, bend: [0, .03], slope: .06, step: .3, more }, seat, level };
@@ -171,6 +171,28 @@ export function wallOf(a, { at, exact, on, tilt, up, hidden, spot, top, sm = .75
 }
 export function heightOf(a, m, im) { // how high above the ground a mark is
   const h = m.up ? { v: HIGH[0] + a.p[m.up], r: range(a.dots.map(p => HIGH[0] + p[m.up])) } : wallOf(a, { ...m, top: m.spot }, im); return { v: Math.max(0, h.v), r: h.r.map(v => Math.max(0, v)) };
+}
+// A building: its corners as they were clicked from above, and one spot on its top edge in the photo. On a satellite picture it is the roof that was clicked, which lies beside its own walls, so they stand where the roof would be without its height
+export function raise(p, { ring, on, lean = [0, 0], spot, tops, stiff = 1 }, im) { // -> { h: its height above the ground there, ring: where its walls stand, far: how far away it is, move: how far the outline was moved }, or null when the line of sight through the spot misses it. tops: { corner of the ring: its top in the photo }; these count in place of the spot
+  const see = (q) => { const r = ray(p, ...q, im), l = Math.hypot(r[0], r[1]); return [r[0] / l, r[1] / l, r[2] / l]; }, rise = ([s, c, z], t) => p[2] + z * t - floor(p, p[0] + s * t, p[1] + c * t), by = on ? [p[on], p[on + 1]] : [0, 0], held = Object.entries(tops || {}).map(([i, q]) => ({ i: +i, to: see(q) })), to = see(spot), [s, c] = to; let h = 0, H, R, move = 0, beside = 0; // beside: by how much the line passes the building
+  for (let k = 0; k < 40; k++) {
+    R = ring.map(q => [q[0] + by[0] - h * lean[0], q[1] + by[1] - h * lean[1]]);
+    if (held.length) { // the outline as a whole goes to where its corners are seen: sideways after one of them, also nearer or farther after two. stiff: how much it resists. Then those corners go the rest of the way
+      let a = stiff, b = 0, d = stiff, e = 0, f = 0; for (const { i, to: [s, c] } of held) { const o = (R[i][0] - p[0]) * c - (R[i][1] - p[1]) * s; a += c * c; b -= s * c; d += s * s; e -= o * c; f += o * s; }
+      const x = (e * d - b * f) / (a * d - b * b), y = (a * f - b * e) / (a * d - b * b); R = R.map(q => [q[0] + x, q[1] + y]); move = Math.hypot(x, y); const l = held.map(({ i, to }) => { const [s, c] = to, X = R[i][0] - p[0], Y = R[i][1] - p[1], t = X * s + Y * c; move = Math.max(move, Math.abs(X * c - Y * s)); R[i] = [p[0] + s * t, p[1] + c * t]; return t; }); if (l.some(t => t < .5)) return null; H = l.reduce((s, t, k) => s + rise(held[k].to, t), 0) / l.length;
+    } else {
+      let t = Infinity; beside = 0; R.forEach((a, i) => { const b = R[(i + 1) % R.length], x = b[0] - a[0], y = b[1] - a[1], X = a[0] - p[0], Y = a[1] - p[1], d = s * y - c * x, f = (X * y - Y * x) / d, u = (X * c - Y * s) / d; if (Math.abs(d) > 1e-9 && f > .5 && u >= 0 && u <= 1 && f < t) t = f; }); // the nearest wall
+      if (t === Infinity) { beside = Infinity; for (const a of R) { const X = a[0] - p[0], Y = a[1] - p[1], f = X * s + Y * c, off = Math.abs(X * c - Y * s) / f; if (f > .5 && off < beside) { beside = off; t = f; } } } // the nearest corner. A high roof is shifted so far that the line may only meet the walls once their height is about right
+      if (t === Infinity) return null; H = rise(to, t);
+    }
+    if (Math.abs(H - h) < .002) break; h = H;
+  }
+  const far = Math.min(...R.map((a, i) => { const b = R[(i + 1) % R.length], x = b[0] - a[0], y = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1))); return Math.hypot(a[0] + t * x - p[0], a[1] + t * y - p[1]); })); // its nearest point
+  return beside > (stiff < 1 ? .15 : .05) ? null : { h, ring: R, far, move }; // just beside a corner counts as the corner, and further beside it where nothing tells how far roofs are shifted
+}
+export function raised(a, { ring, on, tilt, roof, spot, tops, sm = .75 }, im) { // the same with ranges. roof: it was clicked on a satellite picture. How far roofs are shifted there is unknown until marks higher up were set on it
+  const s = pixel(im), g = random(17), m = .6 * sm * a.k, lean = (p) => roof && tilt ? [p[tilt], p[tilt + 1]] : [0, 0], put = Object.entries(tops || {}), loose = roof && !tilt, stiff = loose ? .1 : 1, b = raise(a.p, { ring, on, lean: lean(a.p), spot, tops, stiff }, im); if (!b || b.move > 3 + .05 * b.far + (loose ? 3 * LEAN * b.h : 0)) return null; // moved so far that it is hardly the same building
+  const all = a.dots.map(p => { const d = [m * g.n(), m * g.n()], l = loose ? [LEAN * g.n(), LEAN * g.n()] : lean(p), own = () => put.length ? m * g.n() : 0; return raise(p, { ring: ring.map(q => [q[0] + d[0] + own(), q[1] + d[1] + own()]), on, lean: l, spot: jog(g, spot, s), tops: Object.fromEntries(put.map(([i, q]) => [i, jog(g, q, s)])), stiff }, im); }); return { ...b, r: range(all.map(q => q ? q.h : NaN)), farR: range(all.map(q => q ? q.far : NaN)) };
 }
 export function sizeOf(a, t, im) { // t: { kind: 'height' | 'distance', a: [u, v], b: [u, v] } of something on the street -> its size v and range r, and how far it is from the camera
   const s = pixel(im), g = random(5), far = (p, G) => Math.hypot(G[0] - p[0], G[1] - p[1]), f = (p, u, v, x, y) => { const G = ground(p, u[0], u[1], im, x), H = t.kind === 'distance' ? ground(p, v[0], v[1], im, y) : null; return !G || t.kind === 'distance' && !H ? [NaN, NaN, null, null] : [H ? far(G, H) : above(p, G, v[0], v[1], im), far(p, G), G, H]; };
