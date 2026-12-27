@@ -45,8 +45,9 @@ function all(still, turn) { // every mark and the camera. While marking, with ro
   const l = S.pins.filter(q => q.m).map(q => q.m), end = finished() || S.both, near = A && A.area.long < 40; if (!map || !l.length) return; if (A && (end || near)) l.push(P.from(A.p)); if (end && A.area.long < 100) l.push(...ring(A, q => q));
   map.fit(l, still, turn, end ? 1 : 1.3, end ? 20 : 17.6);
 }
-function overview() { // both pictures show everything. The satellite picture lies like the photo as soon as that is clear, and as long as nobody turns it by hand
-  const own = map && (turned.by === null || map.map.isMoving() || Math.abs((map.view().turn - turned.by + 540) % 360 - 180) < 1), turn = own && !tilted && sat() && clear() ? facing() : undefined; if (turn !== undefined) turned = { by: turn, at: turned.at || whole().length }; refresh(); photo.fit(); if (!tilted) all(false, turn);
+function overview() { // both pictures show everything. The satellite picture lies like the photo as soon as that is clear. What someone turned by hand stays, unless it is clearly another direction
+  let turn; if (map && !tilted && sat() && clear()) { const off = (a) => Math.abs((map.view().turn - a + 540) % 360 - 180), [lo, , hi] = numbers(A).facingR; if (turned.by !== null ? map.map.isMoving() || off(turned.by) < 1 : off(0) < 1 || off((lo + hi) / 2) > Math.max(30, (hi - lo) / 2)) turned = { by: turn = facing(), at: turned.at || whole().length }; }
+  refresh(); photo.fit(); if (!tilted) all(false, turn);
 }
 function settle() { if (due && !busy) { due = false; overview(); } } // unless someone is at work in one of the pictures again
 
