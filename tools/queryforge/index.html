@@ -17,6 +17,8 @@
     .bar-fld{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--muted)}
     .bar-fld select{max-width:22ch}
 
+    .screen{position:relative}#live{top:0} /* or what only screen readers see makes the whole page longer, and the header scrolls away */
+
     /* start screen */
     .start-choices{margin-top:28px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;align-items:stretch}
     .start-form{display:grid;align-content:start;gap:8px;padding:20px;border:1px solid var(--line-2);border-radius:3px;background:var(--surface)}
@@ -102,7 +104,7 @@
     .vault-count{font-size:13px;color:var(--muted)}
     #coverage{margin-top:12px}
 
-    #preview{font:14px/1.6 var(--mono);padding:12px 14px;margin:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);overflow-wrap:anywhere;min-height:48px}
+    #preview{font:14px/1.6 var(--mono);padding:12px 14px;margin:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);overflow-wrap:anywhere;min-height:48px;max-height:max(38vh,140px);overflow-y:auto}
     .preview-empty{color:var(--muted);font-family:var(--sans)}
     #translation{margin:0 14px 12px}
     #translation.empty{color:var(--muted);font-size:14px}
@@ -163,11 +165,11 @@
     .dlg,#projectDialog{width:min(640px,100%);max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;overflow:hidden}
     #ledgerCard{width:min(860px,100%)}
     #projectDialog{padding:0}
-    #projectDialog[open]{display:flex}
+    #projectDialog:not([open]){display:none}
     #projectDialog::backdrop{background:color-mix(in srgb,#0b1f3a 35%,transparent)}
     .tut-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
     .tut-header-title{font-size:16px;font-weight:700}
-    .tut-body,.ledger-body,.project-content{padding:16px;overflow:auto;display:grid;gap:12px;align-content:start}
+    .tut-body,.ledger-body,.project-content{padding:16px;overflow:auto;display:grid;grid-auto-rows:max-content;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start}
     .tut-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--line);background:var(--surface-2)}
     .tut-step-label{font-size:13px;font-weight:700;font-stretch:80%;letter-spacing:.09em;color:var(--muted)}
     .tut-heading{font-size:22px;font-weight:760;font-stretch:72%;line-height:1.1}
@@ -191,7 +193,7 @@
     .sweep-row.done .sweep-row-dates{color:var(--muted)}
     .sweep-cells{display:flex;flex-wrap:wrap;gap:4px}
     .sweep-cell{min-width:28px;height:26px;padding:0 8px;border-radius:5px;border:1px solid var(--line-2);background:var(--surface);cursor:pointer;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
-    .sweep-cell:hover:not(:disabled){background:var(--surface-2)}
+    .sweep-cell:hover:not(:disabled,.done){background:var(--surface-2)}
     .sweep-cell.done{background:var(--pri);border-color:var(--pri);color:var(--pri-ink)}
     .sweep-cell:disabled{opacity:.4;cursor:not-allowed}
     .ledger-intro{margin:0;font-size:13.5px;color:var(--ink-2)}
@@ -227,9 +229,11 @@
       .bar-fld>span{display:none}
     }
     @media (max-width:640px){
+      .sweep-list,.ledger-list{max-height:none}
       .bar .bar-fld{order:8;flex:0 1 130px;min-width:0}.bar-fld select{width:100%;height:38px}
       .bar .bar-fld~*,.bar .sp{order:0}.app .bar>.seg{flex:1 1 180px}
     }
+    @media (max-height:560px){.tut-header,.tut-footer{padding-block:8px}.ledger-footer-note{display:none}} /* a phone on its side */
   </style>
 </head>
 
@@ -287,6 +291,12 @@
       </div>
       <div class="imp-side">
         <p class="eyebrow">Or start from an example</p>
+        <a class="sample" href="../learn/?queryforge" target="_top">
+          <span class="badge">Libya, 2022 to 2023 · Example</span>
+          <strong>Who warned about the dams of Derna?</strong>
+          <span class="hint">In September 2023 two dams above the Libyan city of Derna broke. Build a search for what was written about them before.</span>
+          <span class="go">Learn it step by step</span>
+        </a>
         <button class="sample example-btn" type="button" data-example="recent">
           <span class="badge">Any of several words</span>
           <strong>Recent deportation coverage</strong>
@@ -305,6 +315,7 @@
           <span class="hint">Pages that use the exact phrase forced returns and have returns in their headline.</span>
           <span class="go">Open this example</span>
         </button>
+        <p class="hint credit">The outlets of each country come from <a href="https://www.mediacloud.org/" target="_blank" rel="noopener">Media Cloud</a> (its <a href="https://doi.org/10.5281/zenodo.18189311" target="_blank" rel="noopener">collections by country</a> are free to use, CC0) and from the <a href="https://www.gdeltproject.org/" target="_blank" rel="noopener">GDELT Project</a> (free to use if it is named).</p>
       </div>
     </div></div>
   </main>
@@ -525,29 +536,30 @@
         <p class="hint" id="searchNote">Opens Google's Web results in Verbatim mode in a new tab.</p>
       </section>
     </section></div>
-
-    <div class="vault-overlay" id="vaultOverlay"></div>
-    <aside id="vault" aria-label="Sources">
-      <div class="vault-header">
-        <div class="vault-title-row">
-          <span class="vault-title">Sources</span>
-          <button class="btn sm ghost" id="vaultCloseBtn" type="button">Close</button>
-        </div>
-        <div class="vault-tools">
-          <button class="lnk" id="vaultAll" type="button">Select all</button>
-          <button class="lnk" id="vaultNone" type="button">Select none</button>
-          <span class="vault-tool-count" id="vaultToolCount"></span>
-        </div>
-        <label class="sr" for="vaultFilter">Filter sources</label>
-        <input type="search" id="vaultFilter" placeholder="Filter sources" autocomplete="off">
-      </div>
-      <div class="vault-body" id="vaultBody">
-        <div class="vault-status">No sources yet. Browse a database or load your own list to add some.</div>
-      </div>
-    </aside>
   </div>
 
 </div>
+
+  <!-- ═══ SOURCES, beside the page and not inside it, because it covers the header too ═══ -->
+  <div class="vault-overlay" id="vaultOverlay"></div>
+  <aside id="vault" aria-label="Sources">
+    <div class="vault-header">
+      <div class="vault-title-row">
+        <span class="vault-title">Sources</span>
+        <button class="btn sm ghost" id="vaultCloseBtn" type="button">Close</button>
+      </div>
+      <div class="vault-tools">
+        <button class="lnk" id="vaultAll" type="button">Select all</button>
+        <button class="lnk" id="vaultNone" type="button">Select none</button>
+        <span class="vault-tool-count" id="vaultToolCount"></span>
+      </div>
+      <label class="sr" for="vaultFilter">Filter sources</label>
+      <input type="search" id="vaultFilter" placeholder="Filter sources" autocomplete="off">
+    </div>
+    <div class="vault-body" id="vaultBody">
+      <div class="vault-status">No sources yet. Browse a database or load your own list to add some.</div>
+    </div>
+  </aside>
 
   <!-- ═══ GUIDE ═══ -->
   <div id="tutorialBackdrop">
@@ -573,7 +585,7 @@
         <button class="btn sm ghost" id="sweepClose" type="button">Close</button>
       </div>
       <div class="tut-body">
-        <p class="tut-text">A single search over several years returns one ranked list in which recent, popular pages crowd out the rest. A sweep splits the period into windows small enough to read to the end. When every search in the list is done you can say the whole period was covered, and a sweep that finds nothing is evidence that nothing was published.</p>
+        <p class="tut-text">A single search over several years returns one ranked list in which recent, popular pages crowd out the rest. A sweep splits the period into windows small enough to read to the end. When every search in the list is done you can say which period and which sites you went through. A sweep that finds nothing means that Google shows no such page. It does not mean that nothing was published.</p>
         <div class="sweep-inputs">
           <div class="fld"><label for="sweepStart"><span>From</span></label><input type="date" id="sweepStart"></div>
           <div class="fld"><label for="sweepEnd"><span>Until</span></label><input type="date" id="sweepEnd"></div>
@@ -697,6 +709,8 @@ const MAX_QUERY_CHARS = 1800;
 // (measured the same day), so a query using them opens without it.
 const GOOGLE_SEARCH_URL = 'https://www.google.com/search?udm=14&tbs=li:1&q=';
 const GOOGLE_SEARCH_URL_NO_VERBATIM = 'https://www.google.com/search?udm=14&q=';
+// With ?learn the page belongs to the example (learn/?queryforge): nothing the person keeps here is read or written.
+const LEARN = new URLSearchParams(location.search).has('learn');
 const needsNoVerbatim = query => /(^|[\s(])(inurl|intext):/i.test(query);
 
 const $ = id => document.getElementById(id);
@@ -2043,7 +2057,7 @@ async function availabilityFor(dbKey, type) {
       const counts = await db.availability(type);
       if (counts) {
         _availMem.set(key, counts);
-        try {
+        if (!LEARN) try {
           localStorage.setItem(key, JSON.stringify(
             { at: Date.now(), counts: Object.fromEntries(counts) }));
         } catch (e) { /* quota — memory cache still holds for this session */ }
@@ -2198,7 +2212,7 @@ function cachedAvailability(dbKey, type) {
   const key = availKey(dbKey, type);
   if (_availMem.has(key)) return _availMem.get(key);
   try {
-    const raw = localStorage.getItem(key);
+    const raw = LEARN ? null : localStorage.getItem(key);
     if (raw) {
       const { at, counts } = JSON.parse(raw);
       if (Date.now() - at < AVAIL_TTL_MS) {
@@ -2429,7 +2443,7 @@ async function runDbFetch() {
     const typeLabel = db.types[type] || type;
     const countryLabel = countryName(country);
     const regionLabel = region ? wanted : '';
-    const label = [typeLabel, regionLabel || countryLabel].filter(Boolean).join(' · ');
+    const label = [db.label, typeLabel, regionLabel || countryLabel].filter(Boolean).join(' · ');
 
     const { added, dupes } = addGroup({
       label, db: dbKey, confidence: db.confidence, items,
@@ -2629,7 +2643,7 @@ function coverageNotice() {
     } else if (only === 'asserted' && dbs.size === 1 && dbs.has('wikidata')) {
       lines.push(`<strong>Catalogued by volunteers.</strong> Good for North America and Western Europe. Expect real gaps in local media elsewhere.`);
     } else if (only === 'asserted' && dbs.size === 1 && dbs.has('mediacloud')) {
-      lines.push(`<strong>Catalogued by Media Cloud.</strong> Country comes from their own national collections and registry metadata, not guessed from coverage — but only as complete as their catalogue is.`);
+      lines.push(`<strong>Catalogued by Media Cloud.</strong> Country comes from their own national collections and registry metadata, not guessed from coverage. It is only as complete as their catalogue.`);
     } else if (only === 'asserted') {
       lines.push(`<strong>Asserted sources.</strong> A cataloguing process assigned these countries directly rather than guessing from coverage.`);
     } else {
@@ -2656,6 +2670,14 @@ function openVault(open) {
 
 function toggleVault() { openVault(!state.vaultOpen); }
 
+// What the filter leaves of a group: the sources whose address or name fits. The name of the group counts only if none does,
+// because it holds the country, and "libya" is meant to find addresses and not everything.
+function vaultShown(g) {
+  const q = vaultFilter.value.trim().toLowerCase(), has = t => (t || '').toLowerCase().includes(q);
+  const fit = q ? g.items.filter(it => has(it.domain) || has(it.name)) : g.items;
+  return fit.length || !has(g.label) ? fit : g.items;
+}
+
 function renderVault() {
   const v = vaultBody;
   v.innerHTML = '';
@@ -2665,19 +2687,12 @@ function renderVault() {
     return;
   }
 
-  const q = vaultFilter.value.trim().toLowerCase();
-  const match = it =>
-    !q ||
-    it.domain.toLowerCase().includes(q) ||
-    (it.name && it.name.toLowerCase().includes(q));
-
+  const q = vaultFilter.value.trim();
   let anyShown = false;
 
   for (const g of state.groups) {
-    const visible = g.items.filter(match);
-    const groupMatchesLabel = q && g.label.toLowerCase().includes(q);
-    const shown = groupMatchesLabel ? g.items : visible;
-    if (q && !shown.length && !groupMatchesLabel) continue;
+    const shown = vaultShown(g);
+    if (q && !shown.length) continue;
     anyShown = true;
 
     const wrap = el('div', 'vgroup');
@@ -2685,13 +2700,13 @@ function renderVault() {
 
     const all = el('input');
     all.type = 'checkbox';
-    all.checked = g.items.length > 0 && g.items.every(i => i.on);
-    all.indeterminate = g.items.some(i => i.on) && !all.checked;
+    all.checked = shown.length > 0 && shown.every(i => i.on);
+    all.indeterminate = shown.some(i => i.on) && !all.checked;
     all.setAttribute('aria-label', 'Select all in ' + g.label);
-    all.onchange = () => { g.items.forEach(i => i.on = all.checked); state.batchIndex = 0; render(); };
+    all.onchange = () => { shown.forEach(i => i.on = all.checked); state.batchIndex = 0; render(); };
     head.appendChild(all);
 
-    head.appendChild(el('span', 'vgroup-name', `${g.label} — ${g.items.filter(i => i.on).length}/${g.items.length}`));
+    head.appendChild(el('span', 'vgroup-name', `${g.label}, ${g.items.filter(i => i.on).length} of ${g.items.length}`));
     head.appendChild(el('span', 'tag ' + g.confidence, CONF_WORD[g.confidence]));
 
     const rm = el('button', 'vgroup-remove', '\u00d7');
@@ -2724,8 +2739,9 @@ function renderVault() {
 
 vaultFilter.addEventListener('input', renderVault);
 
-$('vaultAll').onclick = () => { allItems().forEach(i => i.on = true); state.batchIndex = 0; render(); };
-$('vaultNone').onclick = () => { allItems().forEach(i => i.on = false); state.batchIndex = 0; render(); };
+// Both act on what the filter shows.
+$('vaultAll').onclick = () => { state.groups.flatMap(vaultShown).forEach(i => i.on = true); state.batchIndex = 0; render(); };
+$('vaultNone').onclick = () => { state.groups.flatMap(vaultShown).forEach(i => i.on = false); state.batchIndex = 0; render(); };
 
 $('vaultClear').onclick = () => {
   state.groups = [];
@@ -3035,7 +3051,7 @@ function escAttr(s) {
    making accidental edits, gaps, and reordering detectable.
    ══════════════════════════════════════════════════════════════ */
 
-const LEDGER_DB = 'query-forge-search-ledger';
+const LEDGER_DB = 'query-forge-search-ledger' + (LEARN ? '-learn' : '');
 const LEDGER_DB_VERSION = 1;
 const LEDGER_SCHEMA = 1;
 const LEDGER_APP_VERSION = '4';
@@ -3338,7 +3354,7 @@ async function withLedgerWriteLock(work) {
 }
 
 async function requestDurableStorage() {
-  if (persistenceRequested) return;
+  if (persistenceRequested || LEARN) return;
   persistenceRequested = true;
   if (navigator.storage && navigator.storage.persist) {
     try { await navigator.storage.persist(); } catch (_) { /* Export remains the durable backup. */ }
@@ -3631,6 +3647,7 @@ async function clearLedger() {
 
 async function initialiseLedger() {
   try {
+    if (LEARN) { await ledgerReplaceAll([]); for (const key of ['projects', 'activeProject', 'retention']) await ledgerSetPref(key, null); } // the example always starts empty
     ledgerEntries = await ledgerGetAll();
     await loadProjects();
     const savedProject = await ledgerGetPref('activeProject');
@@ -4106,10 +4123,20 @@ function renderSweep() {
   next.textContent = complete ? 'Sweep complete' : 'Open the next search';
 }
 
+// The sweep begins with the period of the query: "between" leaves both days out, the windows count theirs in. Dates
+// changed in the sweep stay until those of the query change. Without a start it is the last year before the end.
+let sweepPeriod = '|';
 function openSweep() {
+  const { after, before } = periodVal(), period = `${after}|${before}`;
+  const shift = (v, days) => v && isoDate(addWindowUnit(parseLocalDate(v), days, 'days'));
+  if (activeMode !== 'simple' && period !== sweepPeriod) {
+    sweepPeriod = period;
+    $('sweepStart').value = shift(after, 1);
+    $('sweepEnd').value = shift(before, -1);
+  }
   if (!$('sweepEnd').value) $('sweepEnd').value = isoDate(new Date());
   if (!$('sweepStart').value) {
-    const d = new Date(); d.setFullYear(d.getFullYear() - 1);
+    const d = parseLocalDate($('sweepEnd').value); d.setFullYear(d.getFullYear() - 1); d.setDate(d.getDate() + 1);
     $('sweepStart').value = isoDate(d);
   }
   renderSweep();
@@ -4154,12 +4181,12 @@ function sessionSnapshot() {
     operators: state.operators, extraSites: state.extraSites, groups: state.groups,
     country: state.country, regionIntent: state.regionIntent, batchIndex: state.batchIndex,
     sweep: { start: $('sweepStart').value, end: $('sweepEnd').value,
-             size: $('sweepSize').value, unit: $('sweepUnit').value, done: [...sweepDone] }
+             size: $('sweepSize').value, unit: $('sweepUnit').value, period: sweepPeriod, done: [...sweepDone] }
   };
 }
 
 function saveSession() {
-  if (!_sessionReady) return;
+  if (!_sessionReady || LEARN) return;
   clearTimeout(_sessionTimer);
   _sessionTimer = setTimeout(() => {
     try { localStorage.setItem(SESSION_KEY, JSON.stringify(sessionSnapshot())); }
@@ -4170,6 +4197,7 @@ function saveSession() {
 /* Restores the last session. Also reads a session left by the old v5 page
    (same shape), so nothing in progress is lost to the merge. */
 function restoreSession() {
+  if (LEARN) return false;
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(SESSION_KEY) || localStorage.getItem('qf-session-v5') || 'null'); }
   catch (e) { saved = null; }
@@ -4193,6 +4221,7 @@ function restoreSession() {
     nextId = maxId + 1;
     const sw = saved.sweep || {};
     if (sw.start) $('sweepStart').value = sw.start;
+    sweepPeriod = sw.period ?? (sw.start ? `${f.dateFrom || ''}|${f.dateUntil || ''}` : '|'); // a sweep begun before this was kept stays as it is
     if (sw.end)   $('sweepEnd').value   = sw.end;
     if (sw.size)  $('sweepSize').value  = sw.size;
     if (sw.unit)  $('sweepUnit').value  = sw.unit;
@@ -4361,6 +4390,7 @@ if (restored) {
 } else {
   chooseMode('start');
 }
+if (LEARN) window.kitLearn = { state, sweepDone, ready: ledgerReady, get entries() { return ledgerEntries; }, get project() { return activeProjectId; } };
   </script>
 </body>
 </html>

@@ -36,5 +36,21 @@ mkdir -p data
 cp "$SRC_DIR/mediacloud-news-outlets-by-country.csv" "$OUT_CSV"
 cp "$SRC_DIR/mediacloud-country-counts.json" "$OUT_COUNTS"
 
+# Three Libyan sites come filed under Liberia (LR). Put them right and count again.
+python3 - "$OUT_CSV" "$OUT_COUNTS" <<'PY'
+import collections, csv, json, sys
+
+out, counts = sys.argv[1:]
+RIGHT = {'libyaherald.com': 'LY', 'libyaobserver.ly': 'LY', 'libyatimes.net': 'LY'}
+with open(out, newline='', encoding='utf-8') as f:
+    rows = list(csv.reader(f))
+for r in rows[1:]:
+    r[1] = RIGHT.get(r[0], r[1])
+with open(out, 'w', newline='', encoding='utf-8') as f:
+    csv.writer(f).writerows(rows)
+with open(counts, 'w', encoding='utf-8') as f:
+    json.dump(dict(sorted(collections.Counter(r[1] for r in rows[1:]).items())), f, indent=0)
+PY
+
 echo "copied $(( $(wc -l < "$OUT_CSV") - 1 )) domains -> $OUT_CSV"
 echo "copied country totals -> $OUT_COUNTS"

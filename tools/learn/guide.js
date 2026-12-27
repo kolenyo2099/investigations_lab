@@ -63,7 +63,7 @@ async function lead(ex) {
     on(el('count'), !!n); el('count').textContent = n; swap(el('what'), say(t)); swap(el('why'), say(h)); on(el('why'), !!el('why').was);
     const l = free ? [] : way.quick ? ['pause'] : last ? ['again', 'back'] : old ? ['on', 'back'] : [s.look ? 'next' : s.wait ? null : 'own', late > 1 && 'anyway', playing ? 'pause' : 'play', view > 0 && 'back'].filter(Boolean), key = `${l}${ready}${last}`;
     if (acts.was !== key) {
-      acts.was = key; acts.replaceChildren(...(last && !free ? [make('a', { className: 'btn pri', href: `../${ex.id}/`, textContent: 'Use my own files' })] : []), ...l.map(x => make('button', { type: 'button', className: `btn ${DO[x][2] || ''}`, textContent: DO[x][0], disabled: !ready && ['own', 'next'].includes(x) }))); acts.querySelectorAll('button').forEach((b, i) => { b.dataset.act = l[i]; });
+      acts.was = key; acts.replaceChildren(...(last && !free ? [make('a', { className: 'btn pri', href: `../${ex.id}/`, textContent: 'Use it for my own work' })] : []), ...l.map(x => make('button', { type: 'button', className: `btn ${DO[x][2] || ''}`, textContent: DO[x][0], disabled: !ready && ['own', 'next'].includes(x) }))); acts.querySelectorAll('button').forEach((b, i) => { b.dataset.act = l[i]; });
       if (had && !acts.contains(document.activeElement)) (acts.querySelector('button:not(:disabled),a') || el('what')).focus({ preventScroll: true });
     }
   }
@@ -72,7 +72,7 @@ async function lead(ex) {
 
   // ---------------------------------------------------------------- the ring and the pointer. The frame starts at the top left, so its places are those of this page
   const cut = (r) => [r.left, r.top, r.right, r.bottom], meet = (a, b) => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])], room = () => [0, 0, frame.clientWidth, frame.clientHeight];
-  const clipping = (e) => { const l = []; for (let p = e?.parentElement; p && p !== p.ownerDocument.body; p = p.parentElement) if (/auto|scroll|hidden|clip/.test(win.getComputedStyle(p).overflow)) l.push(p); return l; }, shown = (e) => clips.reduce((a, c) => meet(a, cut(c.getBoundingClientRect())), meet(cut(e.getBoundingClientRect()), room())); // the part of it that can be seen
+  const clipping = (e) => { const l = []; for (let c = e, p = e?.parentElement; p && p !== p.ownerDocument.body && win.getComputedStyle(c).position !== 'fixed'; c = p, p = p.parentElement) if (/auto|scroll|hidden|clip/.test(win.getComputedStyle(p).overflow)) l.push(p); return l; }, shown = (e) => clips.reduce((a, c) => meet(a, cut(c.getBoundingClientRect())), meet(cut(e.getBoundingClientRect()), room())); // the part of it that can be seen
   const set = (e, l, t, w, h) => { const k = [l, t, w, h].map(v => Math.round(v * 2)).join(); if (e.key !== k) { e.key = k; e.style.left = `${l}px`; e.style.top = `${t}px`; if (w) { e.style.width = `${w}px`; e.style.height = `${h}px`; } } };
   function place() {
     requestAnimationFrame(place); const s = now(), live = s && ready && view === at && !free && !way.quick; if (!live) return [ring, aim, dot, path].forEach(e => on(e, false)); if (target && !seen(target)) target = null; if (!target && s.at) { target = safe(() => find(s.at)); clips = clipping(target); }
@@ -116,7 +116,7 @@ async function lead(ex) {
     s.look ? pass() : s.wait || show();
   }
   async function pass() { const me = turn; ready = false; try { await now().after?.(); } catch (x) { console.warn(`Step ${at}:`, x); } if (me === turn) step(at + 1); } // on from a step where there was only something to look at
-  frame.addEventListener('load', () => { for (const t of WATCH) win.addEventListener(t, guard, { capture: true, passive: false }); win.addEventListener('beforeunload', e => e.stopImmediatePropagation(), true); }); // nobody loses work by leaving an example, so nothing has to ask
+  frame.addEventListener('load', () => { win.document.documentElement.style.setProperty('--marker', 'color-mix(in srgb,var(--pri) 25%,transparent)'); /* the tools mark what has the focus in yellow, which would look like the ring */ for (const t of WATCH) win.addEventListener(t, guard, { capture: true, passive: false }); win.addEventListener('beforeunload', e => e.stopImmediatePropagation(), true); }); // nobody loses work by leaving an example, so nothing has to ask
   const load = (page) => new Promise(ok => { frame.addEventListener('load', ok, { once: true }); win.location.replace(new URL(page, location.href)); });
   async function jump(k) { // to the beginning of a part
     const p = parts[k], me = ++turn, was = playing; playing = free = false; rest(); hint(''); at = view = goal = p.i; way.quick = !p.enter && k > 0; ready = false; target = null; draw(); await load(p.enter && steps.slice(0, p.i + 1).findLast(s => s.page)?.page || url); if (me !== turn) return; if (k && !p.enter) return step(0);

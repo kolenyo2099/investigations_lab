@@ -17,12 +17,12 @@ const { chromium, devices } = require('playwright'), [, , tool, part = '1', kind
     const touch = (type, q) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: q ? [{ x: q[0], y: q[1] }] : [] }), go = (q) => phone ? touch('touchMove', q) : p.mouse.move(...q), way = (a, b, n) => Array.from({ length: n }, (_, i) => a.map((v, k) => v + (b[k] - v) * (i + 1) / n));
     if (phone) await touch('touchStart', a); else { await p.mouse.move(...a); await p.mouse.down(); } for (const q of way(a, b, 12)) await go(q); const g = (await state()).goal; if (g) for (const q of way(b, g, 4)) await go(q); await (phone ? touch('touchEnd') : p.mouse.up());
   }
-  async function still(w) { for (let k = 0; k < 60 && w.state === 'do' && !w.spot && !w.ring; k++) { await p.waitForTimeout(100); w = await state(); } for (let k = 0, o = ''; k < 25; k++) { const q = JSON.stringify([w.spot, w.ring]); if (q === o) break; o = q; await p.waitForTimeout(110); w = await state(); } return w; } // until the ring rests
+  async function still(w) { for (let k = 0; k < 60 && w.state === 'do' && !w.spot && !w.ring; k++) { await p.waitForTimeout(100); w = await state(); } for (let k = 0, o = ''; k < 25; k++) { const q = JSON.stringify([w.spot, w.ring]); if (q === o && (w.ring || w.spot || w.state !== 'do')) break; o = q; await p.waitForTimeout(110); w = await state(); } return w; } // until the ring rests
 
   await p.goto(`${BASE}/learn/?${tool}${how === 'odd' ? '' : `#${part}`}`); await p.waitForFunction(() => window.guide, null, { timeout: 20000 });
   if (how === 'odd') return odd().then(done);
-  for (let last = -1, first = true; ; first = false) {
-    const ok = await next(last, 45000); let w = await state(); if (!ok) { bad++; log('STUCK', JSON.stringify(w)); break; } last = w.at; if (w.at >= +until || process.env.ONE && !first && await p.evaluate((n) => guide.steps[n]?.part, w.at)) break;
+  for (let last = -1; ;) {
+    const ok = await next(last, 45000); let w = await state(); if (!ok) { bad++; log('STUCK', JSON.stringify(w)); break; } last = w.at; if (w.at >= +until || process.env.ONE && await p.evaluate((n) => guide.steps.slice(0, n + 1).filter(s => s.part).length, w.at) > +part) break;
     w = await still(w); log(`${w.at}/${w.n} [${w.state}] ${w.t}${w.hint ? ` (${w.hint})` : ''}`); if (process.env.SHOTS) { await p.waitForTimeout(500); await p.screenshot({ path: `${process.env.SHOTS}/${tool}-${kind}-${String(w.at).padStart(3, '0')}.png` }); } if (w.at >= w.n) break;
     if (w.state === 'look') { await p.click('[data-act=next]'); continue; } if (w.state !== 'do') continue; if (how === 'own') { await p.click('[data-act=own]'); continue; }
     if (w.spot && w.goal) await pull(w.spot, w.goal);
