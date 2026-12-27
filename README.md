@@ -25,6 +25,10 @@ Then open http://localhost:8765. Any static host works too, GitHub Pages include
 
 The Chrome extensions and desktop apps (Sidekick, Canary, Save to Sheets, HRC Archiver) live in their own repositories. The page links to them.
 
+## Learning a tool step by step
+
+`tools/learn/` leads through a tool with a real example, one step at a time, in the tool itself: a yellow ring shows what to press, a short text says why, and people do each step themselves, have it done for them, or watch. Every tool with an example has a link to it on the homepage, on the toolkit page and at its top. How to add one is in [`tools/learn/README.md`](tools/learn/README.md).
+
 ## The case file
 
 `tools/case/` and `tools/shared/` tie the tools together. A strip at the top of every tool has a *Save to case* button; what is saved goes into one record, encrypted with a passphrase and kept in the browser, and comes back as a list of findings, sources, a timeline, a map and a write-up. Every finding arrives as a lead and becomes *checked* only when a person writes down how. `tools/case/README.md` explains what the encryption does and does not protect against.

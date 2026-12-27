@@ -17,6 +17,7 @@
   };
   const me = document.currentScript;
   const entry = TOOLS[me && me.dataset.tool];
+  const learning = new URLSearchParams(location.search).has('learn'); // this is the tool in that example: ../learn says where one is, so there is no strip
   if (!entry || document.querySelector('.kit-context')) return;
   const [n, sheet] = entry;
 
@@ -55,6 +56,10 @@
   const kids = [stage];
   const all = () => link(new URL('../', me.src).href, 'All tools');
   if (sheet) { const m = part('Method: ', link(`${KIT}sheets/${sheet[0]}.html`, `${sheet[1]} worksheet`)); wide.push(m); kids.push(sep(), m); }
+  if (!learning && location.protocol !== 'file:') import(new URL('../learn/examples.js', me.src).href).then(({ EXAMPLES }) => { // an example that people do step by step, if there is one
+    const folder = location.pathname.replace(/[^/]*$/, '').split('/').at(-2); if (!EXAMPLES.some(e => e.id === folder)) return;
+    const l = link(new URL(`../learn/?${folder}`, me.src).href, 'Learn it step by step'), p = part(l); l.target = '_blank'; l.title = 'Opens an example in a new tab. What is open here stays as it is'; stage.after(sep(), p); wide.push(p); fit();
+  }).catch(() => {});
   const kit = part('Part of the ', link(KIT, 'Investigations Lab kit')), back = part(all()), backSmall = part(all());
   wide.push(back, kit); small.push(backSmall);
   kids.push(sep(), kit, sep(), back, backSmall);
@@ -77,7 +82,8 @@
       if (!strip.isConnected) (document.querySelector('.app') || document.body).prepend(strip);
     }, 3000);
   };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', place);
+  if (learning) document.documentElement.classList.add('learning');
+  else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', place);
   else place();
 
   // On phones the results come first and the settings wait behind a button (styles in toolkit.css).
@@ -98,5 +104,5 @@
     s.src = new URL(file, me.src).href; s.onload = res; s.onerror = rej;
     document.head.append(s);
   });
-  if (location.protocol !== 'file:' && window.top === window) load('case-core.js').then(() => load('case-bar.js')).catch(() => console.warn('The case controls did not load.'));
+  if (location.protocol !== 'file:' && (learning || window.top === window)) load('case-core.js').then(() => learning || load('case-bar.js')).catch(() => console.warn('The case controls did not load.'));
 })();

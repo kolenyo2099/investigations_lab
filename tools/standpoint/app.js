@@ -306,12 +306,13 @@ const hooks = { start: keep, moved: () => mode === 'scene' ? refresh() : live(),
 let begin = null; // what the map showed before the first mark
 const closer = (q) => { if (q.p) photo.show(q.p); if (q.m) map?.go(q.m, Math.max(map.map.getZoom(), Math.min(20, Math.max(18, Math.log2(78271.5 * Math.cos(q.m[1] / DEG) * 5 / (sat() && here?.fine || .3)))))); }; // a mark from close by, in both pictures: so close that a pixel of the satellite picture is five on the screen
 const ask = (q) => { if (!S.pins.some(o => o !== q && o.m)) begin = map.view(); asked = q.n; up = before = null; refresh(); closer(q); }; // on a phone the question changes the size of the panes, so that comes first
-const photo = photoPane($('#pp'), { ...hooks, draw: drawPhoto, waits: () => mode === 'scene' ? !!draft?.shut && !pulled(draft) : mode === 'measure' ? !!adding : !!held() || !!open() && !open().p, click(u, v, k) {
+const photo = photoPane($('#pp'), { ...hooks, draw: drawPhoto, waits: () => mode === 'scene' ? !!draft?.shut && !pulled(draft) : mode === 'measure' ? !!adding : !!held() || !!open() && !open().p, click: onPhoto });
+function onPhoto(u, v, k) {
   if (S.both) return; if (mode === 'scene') { if (draft?.shut && !pulled(draft)) { keep(); draft.spot = [u, v]; refresh(); } return; }
   if (mode === 'measure') { if (!adding || !A) return; if (!adding.a) { adding.a = [u, v]; return refresh(); } keep(); const n = next(S.things), like = adding.like, given = like?.known || null; S.things.push({ n, kind: adding.kind, name: like?.name || `${adding.kind === 'height' ? 'Height' : 'Distance'} ${S.things.filter(t => t.kind === adding.kind).length + 1}`, a: adding.a, b: [u, v], known: given }); adding = null; return given ? work() : refresh(); }
   const w = open(), q = held(); if (q) { if (up) return; keep(); q.p = [u, v]; q.z = k; return work(); }
   keep(); back.photo = photo.mine(); sel = lays = null; saving = false; if (w) { w.p = [u, v]; w.z = k; return w.m ? ask(w) : refresh(); } S.pins.push({ n: next(S.pins), p: [u, v], z: k, m: null, mz: null, exact: false, pic: false, hidden: false, level: null, top: null, sure: null }); refresh();
-} });
+}
 function onMap(m, exact) {
   if (mode === 'scene') return corner(m); if (S.both || mode !== 'match') return; const w = open(), q = held(); if (q) { if (up) return; keep(); Object.assign(q, spot(m, exact)); return work(); }
   keep(); back.map = map.mine(); sel = lays = null; saving = false; if (!S.origin) { S.origin = m; P = plane(m); }
@@ -467,3 +468,5 @@ $('#out').addEventListener('change', (e) => { const d = e.target.dataset, was = 
 addEventListener('keydown', (e) => { if ($('#scr-work').hidden || e.target.closest?.('input,textarea,select,dialog')) return; if (e.key === 'Escape') $('#found').hidden ? cancel() : $('#found').hidden = true; if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); } });
 let over = 0; const files = (e) => [...e.dataTransfer?.types || []].includes('Files'); addEventListener('dragenter', e => { if (files(e)) { over++; document.body.classList.add('dragging'); } }); addEventListener('dragleave', e => { if (files(e) && --over <= 0) { over = 0; document.body.classList.remove('dragging'); } }); addEventListener('dragover', e => { if (files(e)) e.preventDefault(); }); addEventListener('drop', e => { if (!files(e)) return; e.preventDefault(); over = 0; document.body.classList.remove('dragging'); take(e.dataTransfer.files[0]); });
 addEventListener('beforeunload', (e) => { if (S.pins.length && !saved) e.preventDefault(); });
+// For the example that is done step by step (../learn): what is going on here, where things are on the screen, and clicks that are exact
+if (new URLSearchParams(location.search).has('learn')) window.kitLearn = { photo, onPhoto, onMap, setBase, refresh, tall, numbers, open: openProject, get map() { return map; }, get three() { return three; }, get S() { return S; }, get A() { return A; }, get mode() { return mode; }, get draft() { return draft; }, get adding() { return adding; }, get asked() { return asked; }, get up() { return up; }, get round() { return round; }, get lays() { return lays; }, get busy() { return busy || calls.size > 0; } };

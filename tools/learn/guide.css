@@ -1,0 +1,80 @@
+/* The page that leads through an example. Type, colours and buttons come from shared/toolkit.css. */
+body:not(.all){display:grid;grid-template-rows:minmax(0,1fr) auto}
+#stage{min-width:0;min-height:0}
+iframe{display:block;width:100%;height:100%;border:0;background:#fff}
+h1,h2{margin:0}
+
+/* Beside the tool, or below it where the window is upright */
+#guide{display:flex;flex-direction:column;min-height:0;background:var(--surface);z-index:1}
+#guide header{flex:none}
+#guide header .eyebrow{font-size:13px}
+#name{font-size:22px;line-height:1.15;font-weight:800;letter-spacing:-.01em}
+#parts{list-style:none;margin:0;padding:0;counter-reset:part}
+#parts button{position:relative;display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;width:100%;min-height:30px;padding:4px 0;border:0;background:none;text-align:left;font-size:14px;align-items:center;cursor:pointer;color:var(--ink-2)}
+#parts button::before{counter-increment:part;content:counter(part);font:600 13px var(--mono);color:var(--lab);text-align:center}
+#parts button:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+#parts .now button{color:var(--ink);font-weight:700}
+#parts .now button::before{background:var(--marker);color:var(--ink);border-radius:3px;line-height:22px}
+#parts .now button::after{content:"";position:absolute;left:30px;right:0;bottom:0;height:2px;background:linear-gradient(90deg,var(--ink) var(--part,0%),var(--line) 0)}
+#parts .done button::before{content:"✓";color:var(--custody)}
+#say{overflow:auto;min-height:0}
+#count{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--ink-2)}
+#what{font-size:18px;line-height:1.3;font-weight:700;outline:0}
+#why{margin:6px 0 0;font-size:14.5px;line-height:1.5;color:var(--ink-2);text-wrap:pretty}
+#why b{color:var(--ink)}
+#hint{margin:8px 0 0;font-size:14px;font-weight:600;color:var(--ink)}#hint:empty{display:none}
+#acts{display:flex;flex-wrap:wrap;gap:8px}
+#acts .btn{height:36px;font-size:14px}
+[data-state=busy] #say{opacity:.55}
+#guide footer{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:13.5px}#guide footer a{display:inline-flex;align-items:center;min-height:24px}
+[data-state=free] #alone{display:none}
+
+@media (min-width:640px) and (min-aspect-ratio:6/5){
+  body:not(.all){grid-template:minmax(0,1fr)/minmax(0,1fr) clamp(280px,25vw,372px)}
+  #guide{border-left:2px solid var(--ink);padding:14px 18px 12px;overflow:auto}
+  #open{display:none}
+  #parts{flex:none;margin:12px 0 14px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+  #say{flex:none;min-height:182px;overflow:visible}
+  #acts{flex:none;margin-top:14px}
+  #guide footer{margin-top:auto;padding-top:24px}
+}
+@media (max-width:639px),(max-aspect-ratio:6/5){
+  #guide{position:relative;height:clamp(196px,35dvh,300px);border-top:2px solid var(--ink)}
+  #guide header{display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--line)}
+  #guide header .eyebrow,#name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #open{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;height:36px;padding:0;border:0;background:none;font-size:13.5px;font-weight:700;text-align:left;cursor:pointer}
+  #open::after{content:"All parts";flex:none;font-weight:400;color:var(--record);text-decoration:underline;text-underline-offset:2px}
+  .open #open::after{content:"Close"}
+  #parts,#guide footer{display:none}
+  .open{height:auto!important;max-height:80dvh}
+  .open #parts{display:block;padding:6px 12px;overflow:auto}.open #parts button{min-height:40px}
+  .open #say,.open #acts{display:none}.open footer{display:flex!important;padding:8px 12px 14px;border-top:1px solid var(--line)}.open footer>*{min-height:36px!important}
+  #say{flex:1;padding:8px 12px 4px}
+  #what{font-size:16px}#why{margin-top:3px;font-size:14px;line-height:1.42}#count{margin:0 0 1px}
+  #acts{flex:none;padding:6px 12px max(10px,env(safe-area-inset-bottom));flex-wrap:nowrap}#acts .btn{height:40px;padding:0 11px}#acts .btn:first-child{flex:1}
+}
+
+/* What to press: a yellow ring with a dark edge, which can be seen on any ground */
+#ring,#path,#goal,#spot,#hand{position:fixed;z-index:5;pointer-events:none}
+#ring{border-radius:5px;box-shadow:0 0 0 1px var(--ink),0 0 0 4px var(--marker),0 0 0 5px var(--ink)}
+#spot,#goal{width:38px;height:38px;margin:-19px 0 0 -19px;padding:0;border-radius:50%;background:none;border:0;box-shadow:inset 0 0 0 1.5px var(--ink),inset 0 0 0 5.5px var(--marker),inset 0 0 0 7px var(--ink)}
+#spot{pointer-events:auto;cursor:pointer}#spot::after,#goal::after{content:"";position:absolute;inset:17px;border-radius:50%;background:var(--marker);box-shadow:0 0 0 1.5px var(--ink)}
+#spot::before{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--marker)}
+#goal{width:30px;height:30px;margin:-15px 0 0 -15px;box-shadow:inset 0 0 0 1.5px var(--ink),inset 0 0 0 4px #fff,inset 0 0 0 5.5px var(--ink)}#goal::after{inset:13px}
+#path{transform-origin:0 0;background:linear-gradient(90deg,var(--marker) 60%,transparent 0) 0/12px 4px;filter:drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0 1px var(--ink))}
+#hand{left:0;top:0;width:30px;height:34px;filter:drop-shadow(0 2px 3px rgba(8,17,31,.45))}#hand svg{display:block;transform-origin:4px 2px}
+@media (prefers-reduced-motion:no-preference){
+  #ring{animation:tour-ring 1.8s ease-in-out infinite}#spot::before{animation:tour-spot 1.8s ease-out infinite}
+  .again{animation:tour-again .5s ease-in-out!important}
+}
+@keyframes tour-ring{50%{box-shadow:0 0 0 1px var(--ink),0 0 0 6px var(--marker),0 0 0 7px var(--ink)}}
+@keyframes tour-spot{to{transform:scale(1.9);opacity:0}}
+@keyframes tour-again{20%,60%{transform:scale(1.06)}40%,80%{transform:scale(.97)}}
+
+/* The list of all examples */
+body.all{overflow:auto;font-size:16px;line-height:1.5}
+.all .site{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 32px;max-width:1000px;margin:0 auto;padding:18px 16px 16px;border-bottom:2px solid var(--ink)}
+.all .lab{display:flex;align-items:flex-start;gap:10px;color:var(--ink);text-decoration:none}.all .lab b{display:block;font-weight:800;line-height:1.3}.all .lab span span{font-size:14px;color:var(--ink-2)}
+.page{max-width:1000px;margin:0 auto;padding:36px 16px 72px}.big{font-size:clamp(28px,3.6vw,42px);line-height:1.08;font-weight:800;letter-spacing:-.01em;margin-bottom:14px}.page .lede{font-size:17px;color:var(--ink);max-width:66ch}
+#examples{list-style:none;margin:28px 0 0;padding:0;border-top:2px solid var(--ink)}#examples a{display:grid;grid-template-columns:200px minmax(0,1fr);gap:4px 24px;padding:14px 0;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none}#examples b{color:var(--record);text-decoration:underline;text-underline-offset:2px;font-size:16.5px}#examples span{font-size:15px;color:var(--ink-2)}#examples a:hover b{text-decoration-thickness:2px}
+@media (max-width:640px){#examples a{grid-template-columns:minmax(0,1fr)}}

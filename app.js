@@ -1,7 +1,7 @@
 // Renders the kit from content.json as a set of records: the kit's own record, the starting path, the six stages
 // (a chain of custody from the first question to protected evidence) with each worksheet and tool, the readings,
 // and the investigations log.
-const content = await fetch("content.json").then((r) => r.json());
+const [content, learn] = await Promise.all([fetch("content.json").then((r) => r.json()), import("./tools/learn/examples.js").then((m) => m.EXAMPLES, () => [])]); // learn: the tools with an example that people do step by step
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const $ = (id) => document.getElementById(id);
@@ -63,12 +63,12 @@ const worksheet = (w) => `
   </li>`;
 
 const tool = (t) => {
-  const taught = sheetsFor(t);
+  const taught = sheetsFor(t), guided = learn.find((e) => `${e.id}/` === t.launch);
   return `
   <li class="tl" id="tool-${t.id}">
     <b class="name">${esc(t.name)}</b>
     <div><p>${esc(t.summary)}</p>
-      ${taught.length ? `<p class="rel"><b>Read first:</b> ${taught.map((w) => `<a href="sheets/${w.id}.html">${esc(w.title)}</a>`).join(", ")}</p>` : ""}</div>
+      ${taught.length ? `<p class="rel"><b>Read first:</b> ${taught.map((w) => `<a href="sheets/${w.id}.html">${esc(w.title)}</a>`).join(", ")}</p>` : ""}${guided ? `<p class="rel"><b>Learn it:</b> <a href="${TOOLS_DIR}learn/?${guided.id}" ${ext} title="${esc(guided.what)}">step by step, with an example</a></p>` : ""}</div>
     <span class="meta"><b>${KIND[t.kind]}</b>${t.needs ? `<br>${esc(t.needs)}` : ""}</span>
     <span class="acts">${toolActions(t)}</span>
   </li>`;

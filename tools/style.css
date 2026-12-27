@@ -43,7 +43,7 @@ body { overflow: auto; font-size: 16px; line-height: 1.5; }
 .tfiles { font-size: 14px; color: var(--ink-2); }
 .tread { font-size: 14px; }
 .tcontacts { width: 28%; font-size: 14px; color: var(--ink-2); }
-.tdl { font-size: 14px; white-space: nowrap; }
+.tdl { width: 14%; min-width: 150px; font-size: 14px; }
 .topen { text-align: right; }
 
 .foot { max-width: 1240px; margin: 0 auto; padding: 16px 16px 40px; border-top: 2px solid var(--ink); font-size: 14px; color: var(--ink-2); }
@@ -67,7 +67,6 @@ body { overflow: auto; font-size: 16px; line-height: 1.5; }
     .tstage { text-align: right; }
     .twhat, .tcontacts, .tdl, .topen { grid-column: 1 / -1; }
     .tcontacts::before, .tdl::before { content: attr(data-h) ": "; font-family: var(--sans); font-weight: 600; color: var(--ink); }
-    .tdl { white-space: normal; }
     .topen { margin-top: 6px; }
     .topen .btn { width: 100%; }
 }

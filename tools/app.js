@@ -186,6 +186,7 @@ function row(tool) {
     if (tool.custody) files.insertAdjacentHTML('afterbegin', SHIELD);
     files.append(el('span', null, tool.files));
     what.append(files);
+    what.dataset.tool = tool.url.split('/')[1];
     if (tool.read) {
         const read = el('p', 'tread', 'Read first: ');
         tool.read.forEach(([id, title], i) => {
@@ -209,6 +210,12 @@ function row(tool) {
 }
 
 rows.replaceChildren(...TOOLS.map(row));
+
+// The tools with an example that people do step by step (learn/examples.js) get a line for it.
+if (location.protocol !== 'file:') import('./learn/examples.js').then(({ EXAMPLES }) => EXAMPLES.forEach(e => {
+    const what = rows.querySelector(`[data-tool="${e.id}"]`), p = el('p', 'tread', 'Learn it: '), a = el('a', null, 'step by step, with an example');
+    a.href = `./learn/?${e.id}`; a.title = e.what; p.append(a); what?.append(p);
+})).catch(() => {});
 
 // Two ways in: what you have, and the stage of the method. Both narrow the same table.
 const pick = { have: '', stage: '' };
