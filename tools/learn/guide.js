@@ -16,11 +16,15 @@
 //   spot     () => [x, y] in the frame: a ring to be pressed there. Pressing it calls run
 //   to       () => [x, y]: something in `at` has to be dragged from spot to here
 //   text     what has to be typed into `at`. pick: the value that has to be chosen there
+//   any      with text: other words are fine too, so it is done once something was typed and the person has stopped for a
+//            moment. It can also be a function that says whether what is there is enough
 //   run      what "Do it for me" does. Without it: `at` is pressed, gets the text, or the value
 //   done     () => true once the step is done. Without it: when `at` was pressed, or holds the text or the value
 //   look     there is nothing to do but look. "Next" goes on. free: `at` can be used meanwhile
 //   wait     nothing to do either: it goes on by itself once done() is true
 //   before   async () => runs first. after: async () => runs when the step is done. skip: () => true leaves the step out
+//   page     the page that has to be in the frame from here on, such as '../standpoint/?learn', for an example that leads through
+//            several tools
 //   many     it takes several presses. t is then written anew after each
 //   slow     what to say when it takes longer than a few seconds. most: after how many ms to offer to go on anyway
 // It can also export end = { t, h }, the last words, and url, if the tool has to be opened with another address.
@@ -38,7 +42,7 @@ else { el('stage').remove(); el('list').hidden = false; document.body.classList.
 async function lead(ex) {
   document.title = `${ex.name}, step by step · Investigations Lab`; el('name').textContent = ex.name; el('own').href = `../${ex.id}/`; frame.title = `${ex.name} with the example`; el('guide').hidden = false;
   const { default: steps, end = {}, url = `../${ex.id}/?learn` } = await import(`./steps/${ex.id}.js`);
-  const parts = steps.flatMap((s, i) => s.part ? [{ name: s.part, i, enter: s.enter }] : []), partOf = (i) => parts.findLastIndex(p => p.i <= i), read = new Set();
+  const parts = steps.flatMap((s, i) => s.part ? [{ name: s.part, i, enter: s.enter }] : []), partOf = (i) => parts.findLastIndex(p => p.i <= i), read = new Set(); let edited = 0; // when something was typed last
   // at: the step that is due, view: the one that is shown, turn: goes up with every change, so that what still runs for an earlier one stops
   let at = -1, view = -1, turn = 0, ready = false, pressed = false, typed = false, playing = false, showing = false, free = false, down = false, goal = -1, target = null, clips = [], late = 0, lost = 0;
   const say = (v) => words(typeof v === 'function' ? safe(v) : v), now = () => steps[at], ring = el('ring'), dot = el('spot'), aim = el('goal'), path = el('path'), hand = el('hand'), acts = el('acts'), open = el('open');
@@ -53,9 +57,9 @@ async function lead(ex) {
   acts.onclick = (e) => { const b = e.target.closest('[data-act]'); if (b) DO[b.dataset.act][1](); };
   function draw() {
     const s = steps[view], old = view < at, last = !s && !old, k = way.quick ? partOf(goal) : partOf(Math.min(view, steps.length - 1)), had = acts.contains(document.activeElement);
-    items.forEach((li, i) => { li.className = i === k && !last ? 'now' : i < partOf(at) || last ? 'done' : ''; i === k && !last ? li.firstChild.setAttribute('aria-current', 'step') : li.firstChild.removeAttribute('aria-current'); }); open.textContent = last ? 'All parts' : `${k + 1} ${parts[k].name}`;
+    items.forEach((li, i) => { li.className = i === k && !last ? 'now' : i < partOf(at) || last ? 'done' : ''; i === k && !last ? li.firstChild.setAttribute('aria-current', 'step') : li.firstChild.removeAttribute('aria-current'); }); open.textContent = last ? 'Finished' : `${k + 1} ${parts[k].name}`;
     const a = parts[k].i, z = parts[k + 1]?.i ?? steps.length; items[k].style.setProperty('--part', `${last ? 100 : Math.round(100 * (view - a) / (z - a))}%`); el('guide').dataset.state = free ? 'free' : last ? 'end' : way.quick || !ready ? 'busy' : old ? 'old' : s.look ? 'look' : s.wait ? 'wait' : 'do'; el('guide').dataset.step = way.quick ? 'quick' : at;
-    const [n, t, h] = free ? ['', 'Everything can be used now.', 'To go on with the example, choose a part above. It then starts afresh.'] : way.quick ? ['', 'One moment', 'The steps before this part are being done for you.'] : last ? ['', end.t || 'That was the whole example.', end.h || 'Look around here, or do the same with your own files.'] : [old ? 'Done already' : s.count || '', s.t, s.h];
+    const more = s?.any && !old ? ' Your own words are fine.' : '', [n, t, h] = free ? ['', 'Everything can be used now.', 'To go on with the example, choose a part above. It then starts afresh.'] : way.quick ? ['', 'One moment', 'The steps before this part are being done for you.'] : last ? ['', end.t || 'That was the whole example.', end.h || 'Look around here, or do the same with your own files.'] : [old ? 'Done already' : s.count || '', s.t, more ? `${say(s.h)}${more}` : s.h];
     on(el('count'), !!n); el('count').textContent = n; swap(el('what'), say(t)); swap(el('why'), say(h)); on(el('why'), !!el('why').was);
     const l = free ? [] : way.quick ? ['pause'] : last ? ['again', 'back'] : old ? ['on', 'back'] : [s.look ? 'next' : s.wait ? null : 'own', late > 1 && 'anyway', playing ? 'pause' : 'play', view > 0 && 'back'].filter(Boolean), key = `${l}${ready}${last}`;
     if (acts.was !== key) {
@@ -76,8 +80,9 @@ async function lead(ex) {
     const p = s.spot && safe(s.spot), q = s.to && safe(s.to), b = r || room(), inside = (p) => !!p && p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3]; if (p) { set(dot, ...p); dot.style.pointerEvents = q || showing ? 'none' : ''; } on(dot, inside(p)); if (q) set(aim, ...q); on(aim, inside(q)); if (p && q) { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); set(path, ...p, Math.max(1, d - 34), 4); path.style.transform = `rotate(${Math.atan2(q[1] - p[1], q[0] - p[0])}rad) translate(19px,-2px)`; } on(path, inside(p) && inside(q) && !showing);
     if (p && !inside(p) && !showing) { if (!lost) lost = performance.now(); else if (performance.now() - lost > 1500 && lost > 0) { lost = -1; hint('The spot is out of sight. Zoom out to find it, or press “Do it for me”.', 1e6); } } else if (lost) { if (lost < 0) hint(''); lost = 0; }
   }
+  const under = (e, [a, b, c, d]) => [b + 4, (b + d) / 2, d - 4].some(y => { let p = e.getRootNode().elementFromPoint((a + c) / 2, y); if (e.contains(p)) return false; for (; p && !p.contains(e); p = p.parentElement) if (/sticky|fixed/.test(win.getComputedStyle(p).position)) return true; return false; }); // a bar that stays in place covers it
   function bring(e) { // into view, if it is not
-    if (!e) return; const r = e.getBoundingClientRect(), v = shown(e), fits = v[2] - v[0] >= .98 * Math.min(r.width, room()[2]) && v[3] - v[1] >= .98 * Math.min(r.height, room()[3]); if (!fits) e.scrollIntoView({ block: r.height > .8 * room()[3] ? 'start' : 'center', inline: 'nearest', behavior: way.still || way.quick ? 'auto' : 'smooth' });
+    if (!e) return; const r = e.getBoundingClientRect(), v = shown(e), fits = !under(e, v) && v[2] - v[0] >= .98 * Math.min(r.width, room()[2]) && v[3] - v[1] >= .98 * Math.min(r.height, room()[3]); if (!fits) e.scrollIntoView({ block: r.height > .8 * room()[3] ? 'start' : 'center', inline: 'nearest', behavior: way.still || way.quick ? 'auto' : 'smooth' });
   }
   let last = null; const lies = (x, y) => { hand.style.transform = `translate(${x - 4}px,${y - 2}px)`; last = [x, y]; }; way.move = (x, y) => { if (!hand.hidden) lies(x, y); }; way.point = point;
   async function point([x, y]) { // the pointer goes there and presses
@@ -90,12 +95,12 @@ async function lead(ex) {
   async function step(n) {
     const me = ++turn; if (way.quick && n >= goal) way.quick = false; at = view = Math.min(n, steps.length); const s = now(); ready = pressed = typed = false; late = 0; target = null; if (!way.quick) hint('');
     if (!s) { playing = false; rest(); ready = true; draw(); el('what').focus({ preventScroll: true }); return; } if (!way.quick) history.replaceState(null, '', partOf(at) ? `#${partOf(at) + 1}` : location.pathname + location.search);
-    if (safe(s.skip)) return step(n + 1); draw(); try { await s.before?.(); } catch (e) { console.warn(`Step ${n}:`, e); } if (me !== turn) return; if (safe(s.skip)) return step(n + 1);
+    if (safe(s.skip)) return step(n + 1); draw(); if (s.page && win.location.href.split('#')[0] !== new URL(s.page, location.href).href) { await load(s.page); if (me !== turn) return; } try { await s.before?.(); } catch (e) { console.warn(`Step ${n}:`, e); } if (me !== turn) return; if (safe(s.skip)) return step(n + 1);
     if (s.at && !await until(() => me !== turn || find(s.at), 20000)) { ready = true; late = 2; way.quick = playing = false; draw(); return hint('This is not where the example expected it.', 1e6); } if (me !== turn) return;
     target = find(s.at); clips = clipping(target); bring(target); ready = true; draw(); if (!s.look) finishes(s, n, me); if (playing || way.quick) go();
   }
   async function finishes(s, n, me) { // goes on once the step is done
-    const e = () => find(s.at), same = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase(), ok = s.done || (s.text !== undefined ? () => same(e()?.value) === same(s.text) : s.pick !== undefined ? () => e()?.value === String(s.pick) : () => pressed), t = performance.now();
+    const e = () => find(s.at), same = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase(), ok = s.done || (s.any ? () => (typed || performance.now() - edited > 1800) && (typeof s.any === 'function' ? s.any() : same(e()?.value).length > 2 && e().value !== was) : s.text !== undefined ? () => same(e()?.value) === same(s.text) : s.pick !== undefined ? () => e()?.value === String(s.pick) : () => pressed), t = performance.now(), was = s.any && e()?.value;
     while (me === turn) { if (!down && !showing && safe(ok)) break; if (s.many && view === at) swap(el('what'), say(s.t)); const w = performance.now() - t; if (s.wait || pressed && !s.many) { if (w > 4000 && !late) { late = 1; hint(say(s.slow || 'One moment.'), 1e6); } if (w > (s.most || 40000) && late < 2) { late = 2; draw(); } } await sleep(50); }
     if (me !== turn) return; ready = false; if (s.text !== undefined && !typed) e()?.dispatchEvent(new win.Event('change', { bubbles: true })); /* typed by hand: tools often take a text only when its field is left */ try { await s.after?.(); } catch (x) { console.warn(`Step ${n}:`, x); } if (me === turn) { if (!way.quick && !s.wait) await sleep(250); if (me === turn) step(n + 1); }
   }
@@ -111,17 +116,18 @@ async function lead(ex) {
     s.look ? pass() : s.wait || show();
   }
   async function pass() { const me = turn; ready = false; try { await now().after?.(); } catch (x) { console.warn(`Step ${at}:`, x); } if (me === turn) step(at + 1); } // on from a step where there was only something to look at
-  const load = () => new Promise(ok => { frame.onload = () => { frame.onload = null; for (const t of WATCH) win.addEventListener(t, guard, { capture: true, passive: false }); win.addEventListener('beforeunload', e => e.stopImmediatePropagation(), true); ok(); }; win.location.replace(new URL(url, location.href)); }); // nobody loses work by leaving an example, so nothing has to ask
+  frame.addEventListener('load', () => { for (const t of WATCH) win.addEventListener(t, guard, { capture: true, passive: false }); win.addEventListener('beforeunload', e => e.stopImmediatePropagation(), true); }); // nobody loses work by leaving an example, so nothing has to ask
+  const load = (page) => new Promise(ok => { frame.addEventListener('load', ok, { once: true }); win.location.replace(new URL(page, location.href)); });
   async function jump(k) { // to the beginning of a part
-    const p = parts[k], me = ++turn, was = playing; playing = free = false; rest(); hint(''); at = view = goal = p.i; way.quick = !p.enter && k > 0; ready = false; target = null; draw(); await load(); if (me !== turn) return; if (k && !p.enter) return step(0);
+    const p = parts[k], me = ++turn, was = playing; playing = free = false; rest(); hint(''); at = view = goal = p.i; way.quick = !p.enter && k > 0; ready = false; target = null; draw(); await load(p.enter && steps.slice(0, p.i + 1).findLast(s => s.page)?.page || url); if (me !== turn) return; if (k && !p.enter) return step(0);
     try { await p.enter?.(); } catch (e) { console.warn(e); } if (me === turn) { playing = was; step(p.i); }
   }
   el('alone').onclick = () => { turn++; free = true; playing = way.quick = false; ready = true; rest(); hint(''); menu(false); draw(); };
 
   // ---------------------------------------------------------------- only what the step is about reacts
-  const WATCH = ['pointerdown', 'mousedown', 'touchstart', 'click', 'dblclick', 'auxclick', 'contextmenu', 'keydown', 'dragenter', 'dragover', 'drop', 'pointerup', 'pointercancel'];
+  const WATCH = ['pointerdown', 'mousedown', 'touchstart', 'click', 'dblclick', 'auxclick', 'contextmenu', 'keydown', 'dragenter', 'dragover', 'drop', 'pointerup', 'pointercancel', 'input'];
   function guard(e) {
-    if (e.type === 'pointerup' || e.type === 'pointercancel') { down = false; return; } const p = e.composedPath(), s = now(); if (free) return;
+    if (e.type === 'input') { edited = performance.now(); return; } if (e.type === 'pointerup' || e.type === 'pointercancel') { down = false; return; } const p = e.composedPath(), s = now(); if (free) return;
     const use = s && view === at && ready && !showing && !way.quick && !s.wait && !(s.look && !s.free) ? [!s.spot || s.to ? target : null, ...(s.also || []).map(a => safe(() => find(a)))].filter(Boolean) : [], mine = use.some(a => p.includes(a) || a.control && a.control === p[0]);
     if (!e.isTrusted) { if (s && target && p.includes(target) && e.type === 'click') setTimeout(() => { pressed = true; }); return; } // the guide itself, or the tool
     if (mine && s.instead && target && p.includes(target)) { if (e.type === 'click' || e.type === 'keydown' && /^(Enter| )$/.test(e.key)) { e.stopImmediatePropagation(); e.preventDefault(); show(true); } else if (e.type !== 'keydown') e.stopImmediatePropagation(); return; }

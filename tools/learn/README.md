@@ -12,6 +12,10 @@ Nothing is rehearsed or filmed: the steps use the tool as a person would, so wha
 | `tool.js` | Helpers for the steps: find a button by its text, fill in a field, give the tool a file, click and drag. |
 | `tests/learn.e2e.cjs` | Goes through an example in Chrome, on a computer and on a phone, with real clicks, taps and typing. |
 
+An example that leads through several tools changes the page in the frame with `page` in a step, as `steps/case.js` does. The example of HRC Share needs two people, so it puts a second frame beside the first and uses that one in the colleague's place.
+
+What the examples save goes to a practice case. `?learn` gives the tools a case storage of its own, apart from people's own cases, and `?learn=2` one more. `toCase()` in `tool.js` returns the steps with which most examples end.
+
 ## Adding an example
 
 1. Write `steps/<tool>.js` and add a line to `examples.js`. `<tool>` is the folder of the tool.

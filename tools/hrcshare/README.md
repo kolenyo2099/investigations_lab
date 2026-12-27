@@ -9,6 +9,10 @@ Sends one file directly from one browser to another over WebRTC. The two people 
 
 The sender's choice of network mode and verification travels inside the invite code, so the receiver follows it automatically. The invite code also carries the file's name and size, so the receiver can check them before accepting.
 
+## Example
+
+[Learn it step by step](../learn/README.md) sends the photo of the hospital in Chernihiv from [Standpoint](../standpoint/README.md) to a second copy of this page in the same browser window, which plays the colleague, and receives a finished Standpoint project back. Both transfers are real. The codes, the digits and the fingerprint that it shows are the ones of that transfer.
+
 ## Threat model in brief
 
 - File contents are encrypted in transit by WebRTC (DTLS) and are never stored on a server.

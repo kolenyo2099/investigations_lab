@@ -10,7 +10,7 @@ const plural = (n, a, b = a + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? 
 const say = (t) => { const m = $('#msg'); m.textContent = t; m.hidden = !t; clearTimeout(say.t); say.t = setTimeout(() => { m.hidden = true; }, 7000); };
 const run = async (fn) => { try { return await fn(); } catch (e) { console.error(e); say(e.message || 'That did not work.'); } };
 const D = () => ({ label: K.current.label, meta: K.meta(), findings: K.all('finding'), sources: K.all('source'), subjects: K.all('subject') });
-const who = { get: () => localStorage.getItem('kit-who') || '', set: (v) => v ? localStorage.setItem('kit-who', v) : localStorage.removeItem('kit-who') };
+const WHO = new URLSearchParams(location.search).has('learn') ? 'kit-learn-who' : 'kit-who', who = { get: () => localStorage.getItem(WHO) || '', set: (v) => v ? localStorage.setItem(WHO, v) : localStorage.removeItem(WHO) };
 const download = (data, name, type) => { const a = document.createElement('a'); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); };
 const base = () => K.current.label.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'case';
 const opt = (v, t, sel) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(t)}</option>`;
@@ -61,7 +61,7 @@ const pages = {
   },
   subjects(d) {
     return `<form class="filters" data-form="subject">${fld('Name', '<input type="text" name="name" maxlength="80" required>')}${fld('Kind', `<select name="kind">${KINDS.map(k => opt(k, k)).join('')}</select>`)}<button class="btn pri">Add</button></form>
-    <p class="hint" style="max-width:80ch">A subject gathers what every tool found about one person, vehicle, place or thing. Putting findings together is your judgement; no tool confirms that two pictures show the same person.</p>
+    <p class="hint" style="max-width:80ch">A subject gathers what every tool found about one person, vehicle, place or thing. Putting findings together is your judgment; no tool confirms that two pictures show the same person.</p>
     ${d.subjects.map(s => { const fs = d.findings.filter(f => f.subjects?.includes(s.id)), src = new Set(fs.map(f => f.source).filter(Boolean)), also = d.subjects.filter(o => o.id !== s.id && d.findings.some(f => f.subjects?.includes(o.id) && (src.has(f.source) || f.subjects.includes(s.id))));
       return `<section class="card"><header class="card-h"><div><h3>${esc(s.name)}</h3><p class="sub">${esc(s.kind)}. ${plural(fs.length, 'finding')} in ${plural(src.size, 'source')}${also.length ? `; in the same source as ${esc(also.map(o => o.name).join(', '))}` : ''}.</p></div><button class="btn sm" type="button" data-subj="${esc(s.id)}">Edit</button></header>${s.about ? `<p class="pad" style="margin:0">${esc(s.about)}</p>` : ''}${fs.map(f => row(f, d)).join('')}</section>`; }).join('') || '<section class="card"><p class="empty">No subjects yet.</p></section>'}`;
   },
@@ -112,6 +112,7 @@ async function gate() {
   const cases = await K.list(); if (K.current) return;
   $('#view').innerHTML = `<div class="page"><div class="gate"><h1>One record of everything you find</h1><p class="lede">A case brings the tools together. Whatever you find in a video, a transcript, a map or a set of documents can be saved here with its source, checked, put on a timeline and written up, so that each claim can be traced back to where it came from.</p>
   <div class="acts" style="margin:22px 0"><button class="btn pri lg" type="button" data-act="gate">${cases.length ? 'Open your case' : 'Start a case'}</button><button class="btn lg" type="button" data-act="merge">Open a case file</button></div>
+  <a class="sample" href="../learn/?case" target="_top" style="margin-bottom:22px"><span class="badge">1 case · Example</span><strong>The hospital in Chernihiv</strong><span class="muted">Follow a small case from the question to the write-up. It is kept apart from your own cases.</span><span class="go">Learn it step by step</span></a>
   <p class="note">The case is encrypted with your passphrase and stays in this browser; no server receives it. While it is open, anyone using this computer can read it. It locks when you close the kit’s tabs or after ${K.IDLE_MIN} minutes without use. If you forget the passphrase, nobody can open the case.</p></div></div>`;
 }
 

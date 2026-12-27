@@ -4,6 +4,10 @@ One record of what every tool in the kit finds. A **source** is a file (known by
 
 The page shows what is still open, a timeline, a map, candidate places side by side, and a write-up that is compared with the findings it cites. The report it saves links each claim to a finding and each finding to its source.
 
+## Example
+
+[Learn it step by step](../learn/README.md) leads through a small case about the regional hospital in Chernihiv, Ukraine, which was hit on 3 March 2022: the question, two sources (a photo of 11 April 2022 and a published report of the attack), two findings from [Standpoint](../standpoint/README.md), one checked and one written by hand, timeline, map, write-up, a colleague’s copy that is merged, and locking. It is a real, encrypted case, in a storage of its own (`?learn=2`), so people's own cases are not touched. It is deleted when the example starts again. `samples/hospital-findings.json` holds the two findings as Standpoint hands them over, for people who jump to a later part.
+
 ## Files
 
 - `../shared/case-core.js` stores and encrypts. `../shared/case-bar.js` draws the controls every tool shows and passes files between tools. `../shared/kit-context.js` loads both.

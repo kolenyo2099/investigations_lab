@@ -11,6 +11,18 @@ export const $ = (s, r = win.document) => r.querySelector(s);
 export const find = (s) => typeof s === 'function' ? s() : typeof s === 'string' ? all(s).find(seen) || null : s || null; // the first one that can be seen
 export const named = (text, s = 'button,a,summary,label') => () => all(s).find(b => seen(b) && (text instanceof RegExp ? text.test(b.textContent.trim()) : b.textContent.trim() === text)) || null; // a button by what is written on it
 
+// Saving what the tool found to a case. The practice case is kept apart from people's own (shared/case-core.js)
+export const strip = () => $('.kit-context'); export const box = () => all('body>div').map(d => d.shadowRoot?.querySelector('dialog')).find(Boolean); // its dialog
+export async function practice() { // opens the practice case
+  await until(() => win.KitBar, 10000); const K = win.KitCase, word = 'this is only for practice'; await K.ready; if (!K.current) { const l = (await K.list()).find(c => c.label === 'Practice case'); await (l ? K.unlock(l.id, word) : K.create('Practice case', word)); }
+  strip().dataset.shown = 1; strip().style.display = 'flex';
+}
+export const toCase = (h = '', more = {}) => [ // the steps for it, for the end of an example. h: what is offered there
+  { t: 'Click <b>Save to case</b>.', h: 'A case keeps what every tool found in one place, encrypted, in this browser. A practice case is open here. Your own cases are not touched.', at: () => all('.kit-context button').find(b => b.textContent === 'Save to case'), before: practice, done: () => box()?.open, ...more },
+  { t: 'Choose what to keep, then click <b>Save</b>.', h: `${h} Below you can add who or what it concerns, and a note.`.trim(), at: () => box()?.querySelector('footer .pri'), also: [() => box()?.querySelector('.b')], slow: 'Working out the fingerprint of the file.', done: () => !box()?.open },
+  { t: 'It is in the case now, as a <b>lead</b>.', h: 'In the Case file you mark a lead as checked once you have checked it, and say how. The Case file has an example of its own.', at: strip, look: true }
+];
+
 // Using it. What the page hears is what it would hear from a person.
 export function put(e, v) {
   e = find(e); const own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value'); own?.set ? own.set.call(e, v) : e.value = v;

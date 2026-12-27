@@ -25,6 +25,7 @@
   .vcode{font:600 28px var(--mono);letter-spacing:.08em}
   .xfer{max-width:720px;margin:0 auto;padding-block:48px 72px}
   .xfer h2{margin:10px 0 8px;font-size:clamp(24px,3.4vw,34px);line-height:1.05;font-weight:760;font-stretch:72%;overflow-wrap:anywhere}
+  #downloadLink{max-width:100%;height:auto;min-height:44px;padding-block:9px;white-space:normal;overflow-wrap:anywhere;text-align:left} /* names of files can be long */
   progress{width:100%;height:14px;margin-top:18px;accent-color:var(--pri)}
   dialog{max-width:780px;width:calc(100% - 32px);border:1px solid var(--line);border-radius:12px;padding:0;background:var(--surface);color:var(--ink)}
   dialog::backdrop{background:rgba(0,18,40,.55)}
@@ -82,6 +83,7 @@
           <p class="hint">The receiver's page follows whatever you choose here, because the choice travels inside the invite code.</p>
         </details>
         <details class="fmt-d"><summary>What gets contacted</summary><p>The file is encrypted on its way and never uploaded or stored anywhere else. On the same network, the page contacts no server once it has loaded. The across-networks option under More options asks a public Google server to help the two browsers find each other.</p></details>
+        <a class="sample" href="../learn/?hrcshare" target="_top" style="margin-top:22px"><span class="badge">2 transfers · Example</span><strong>A photo to a colleague, and a file back</strong><span class="muted">The example plays the other person, so you can try sending and receiving on your own.</span><span class="go">Learn it step by step</span></a>
       </div>
 
       <aside class="imp-side">

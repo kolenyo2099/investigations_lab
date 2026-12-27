@@ -1,6 +1,6 @@
 // The hospital in Chernihiv: from the photo to the camera's spot, and on to the four buildings in 3D. Every mark and every
 // corner is one of the finished example (standpoint/samples/hospital.standpoint.json), so it ends with the same numbers.
-import { win, $, until, sleep, named, drag, way } from '../tool.js';
+import { win, $, until, sleep, named, drag, way, toCase } from '../tool.js';
 
 const J = await (await fetch('../standpoint/samples/hospital.standpoint.json')).json(), K = () => win.kitLearn, PIC = { id: '16062', date: '2018-08-23', fine: .31, within: 10.3, by: 'Maxar' };
 const open = async (change) => { await until(() => K()?.open, 15000); await K().open(new win.File([JSON.stringify({ ...J, ...change })], 'hospital.standpoint.json')); await until(() => !K().busy && K().map, 15000); };
@@ -113,6 +113,7 @@ export default [
   ...measure('height', 'Lamp post', POST, ['the foot of the lamp post', 'its top, where the arm with the lamp begins'], ['That is how <b>high the lamp post</b> is.', 'Now something that stands upright.']),
 
   { part: 'Save it', enter: () => open({}), t: 'Click <b>Save</b>.', h: 'Nothing has left your device so far, and nothing is kept unless you save it.', at: button('save'), async before() { if (K().mode !== 'match') button('marks')()?.click(); await idle(); }, done: () => /want to save/.test($('#say').textContent) },
-  { t: 'Choose what you need. Each one is a file.', h: '<b>Picture sheet</b>: everything on one page, for a report. <b>Table</b>: every number with its range. <b>3D model</b>: opens in Blender. <b>Project</b>: photo and marks, to go on later or to hand over. In the tool itself, “Save to case” puts the findings into your case file.', at: '#does', look: true, free: true }
+  { t: 'Choose what you need. Each one is a file.', h: '<b>Picture sheet</b>: everything on one page, for a report. <b>Table</b>: every number with its range. <b>3D model</b>: opens in Blender. <b>Project</b>: photo and marks, to go on later or to hand over.', at: '#does', look: true, free: true },
+  ...toCase('The camera’s spot comes first, then what was measured, each with its range.')
 ];
 export const end = { t: 'That is how the hospital was done.', h: 'Now take a photo of your own. Look for eight spots that you can see in both pictures, on the ground if possible, near and far, left and right. The tool tells you the next step each time.' };

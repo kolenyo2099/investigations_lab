@@ -10,7 +10,8 @@
 // What this does not protect against is written down in ../case/README.md.
 (() => {
   if (globalThis.KitCase) return;
-  const DB = 'kit-case', ITER = 600000, IDLE_MIN = 30, PART = 4 * 1024 * 1024, MAGIC = 'KITCASE1', MIN_PASS = 12;
+  const learn = new URLSearchParams(globalThis.location?.search).get('learn'), DB = learn == null ? 'kit-case' : `kit-learn${learn}`; // the examples in ../learn have practice cases of their own
+  const ITER = 600000, IDLE_MIN = 30, PART = 4 * 1024 * 1024, MAGIC = 'KITCASE1', MIN_PASS = 12;
   const te = new TextEncoder(), td = new TextDecoder();
   const now = () => new Date().toISOString(), uid = () => crypto.randomUUID();
   const b64 = (buf) => { let s = ''; for (const b of new Uint8Array(buf)) s += String.fromCharCode(b); return btoa(s); };
@@ -108,9 +109,9 @@
   const emit = () => listeners.forEach(f => { try { f(); } catch (e) { console.error(e); } });
   const chan = globalThis.document && globalThis.BroadcastChannel ? new BroadcastChannel(DB) : null;
   const S = { get: () => { try { return JSON.parse(sessionStorage.getItem(DB)); } catch { return null; } }, set: (v) => { try { v ? sessionStorage.setItem(DB, JSON.stringify(v)) : sessionStorage.removeItem(DB); } catch {} } };
-  const seen = () => { try { return +localStorage.getItem('kit-case-used') || 0; } catch { return Date.now(); } };
+  const seen = () => { try { return +localStorage.getItem(`${DB}-used`) || 0; } catch { return Date.now(); } };
   let touched = 0;
-  const touch = () => { const t = Date.now(); if (cur && t - touched > 10000) { touched = t; try { localStorage.setItem('kit-case-used', t); } catch {} } };
+  const touch = () => { const t = Date.now(); if (cur && t - touched > 10000) { touched = t; try { localStorage.setItem(`${DB}-used`, t); } catch {} } };
   const idle = () => Date.now() - seen() > IDLE_MIN * 60000;
 
   let syncing = Promise.resolve();

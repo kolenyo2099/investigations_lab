@@ -17,7 +17,7 @@
   };
   const me = document.currentScript;
   const entry = TOOLS[me && me.dataset.tool];
-  const learning = new URLSearchParams(location.search).has('learn'); // this is the tool in that example: ../learn says where one is, so there is no strip
+  const learning = new URLSearchParams(location.search).has('learn'); // this is the tool in that example
   if (!entry || document.querySelector('.kit-context')) return;
   const [n, sheet] = entry;
 
@@ -32,7 +32,7 @@
   const part = (...kids) => { const s = document.createElement('span'); s.append(...kids); return s; };
   const link = (href, text) => {
     const a = document.createElement('a');
-    a.href = href; a.textContent = text;
+    a.href = href; a.textContent = text; if (learning) a.target = '_top';
     a.style.cssText = 'color:#1747a6;text-decoration:underline;text-underline-offset:2px';
     return a;
   };
@@ -45,6 +45,7 @@
     [...seps, ...wide].forEach(s => { s.style.display = narrow.matches ? 'none' : ''; });
     small.forEach(s => { s.style.display = narrow.matches ? '' : 'none'; });
     strip.classList.toggle('narrow', narrow.matches);
+    strip.style.display = learning && narrow.matches && !strip.dataset.shown ? 'none' : 'flex'; // on a phone the example needs the room, and shows the strip when it is about it
   };
 
   const num = document.createElement('b');
@@ -60,6 +61,7 @@
     const folder = location.pathname.replace(/[^/]*$/, '').split('/').at(-2); if (!EXAMPLES.some(e => e.id === folder)) return;
     const l = link(new URL(`../learn/?${folder}`, me.src).href, 'Learn it step by step'), p = part(l); l.target = '_blank'; l.title = 'Opens an example in a new tab. What is open here stays as it is'; stage.after(sep(), p); wide.push(p); fit();
   }).catch(() => {});
+  if (learning) strip.addEventListener('click', (e) => { const a = e.target.closest('a[href$="/case/"]'); if (a) { e.preventDefault(); e.stopImmediatePropagation(); window.open(`${a.href}?learn`, '_blank'); } }, true); // the practice case, not one's own
   const kit = part('Part of the ', link(KIT, 'Investigations Lab kit')), back = part(all()), backSmall = part(all());
   wide.push(back, kit); small.push(backSmall);
   kids.push(sep(), kit, sep(), back, backSmall);
@@ -83,7 +85,7 @@
     }, 3000);
   };
   if (learning) document.documentElement.classList.add('learning');
-  else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', place);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', place);
   else place();
 
   // On phones the results come first and the settings wait behind a button (styles in toolkit.css).
@@ -104,5 +106,5 @@
     s.src = new URL(file, me.src).href; s.onload = res; s.onerror = rej;
     document.head.append(s);
   });
-  if (location.protocol !== 'file:' && (learning || window.top === window)) load('case-core.js').then(() => learning || load('case-bar.js')).catch(() => console.warn('The case controls did not load.'));
+  if (location.protocol !== 'file:' && (learning || window.top === window)) load('case-core.js').then(() => load('case-bar.js')).catch(() => console.warn('The case controls did not load.'));
 })();
