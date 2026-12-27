@@ -96,7 +96,7 @@ button.lnk{border:0;background:none;padding:0;height:24px;color:#1747a6;text-dec
         field('Passphrase', h('input', { name: 'p', type: 'password', required: true, minLength: K.MIN_PASS, autocomplete: 'new-password' })), field('The same passphrase again', h('input', { name: 'q', type: 'password', required: true, autocomplete: 'new-password' })),
         h('p', { className: 'hint', textContent: `At least ${K.MIN_PASS} characters; four or five random words work well. Nobody can recover it, and without it the case cannot be read.` }),
         h('div', {}, h('button', { className: 'pri', textContent: 'Start the case' }))));
-    const unlock = cases.length && h('form', { onsubmit: go((f) => K.unlock(f.c.value, f.p.value)) },
+    const unlock = !!cases.length && h('form', { onsubmit: go((f) => K.unlock(f.c.value, f.p.value)) },
       h('div', { className: 'b', style: 'padding:0' }, field('Case', h('select', { name: 'c' }, cases.map(c => h('option', { value: c.id, textContent: `${c.label}, started ${c.created.slice(0, 10)}` })))),
         field('Passphrase', h('input', { name: 'p', type: 'password', required: true, autocomplete: 'current-password' })), h('div', {}, h('button', { className: 'pri', textContent: 'Open' }))));
     dialog(cases.length ? 'Open your case' : 'Start a case', [
@@ -217,7 +217,7 @@ button.lnk{border:0;background:none;padding:0;height:24px;color:#1747a6;text-dec
       }, empty: 'Open one of the results first. The two pictures you are comparing are what gets saved.'
     },
     kiln: {
-      offer: () => (exported?.features || []).filter(f => !f.properties.is_reference).sort((a, b) => (a.properties.rank ?? 1e9) - (b.properties.rank ?? 1e9)).slice(0, 200).map((f, i) => { const p = f.properties; return { key: `kiln:${p.chips_id}`, title: `Similar place ${p.rank ?? i + 1}`, text: `${p.similarity_score != null ? `Similarity ${p.similarity_score} to the reference. ` : ''}Satellite scene ${p.stac_item_id}. Similar to the model is not the same as the same kind of site.`, kind: 'place', place: { lat: p.center_lat, lng: p.center_lon }, when: p.datetime?.slice(0, 10), made: { by: 'Kiln' }, data: { bbox: [p.bbox_xmin, p.bbox_ymin, p.bbox_xmax, p.bbox_ymax] }, pick: i < 10 }; }),
+      offer: () => (exported?.features || []).filter(f => !f.properties.is_reference).sort((a, b) => (a.properties.rank ?? 1e9) - (b.properties.rank ?? 1e9)).slice(0, 200).map((f, i) => { const p = f.properties; const n = p.rank ?? i + 1, [title, text] = p.change_score != null ? [`Possible change ${n}`, `Change score ${p.change_score} between ${p.before} and ${p.after}. Clouds, haze and seasons can look like a change.`] : p.concept_score != null ? [`Place that fits the labels ${n}`, `Score ${p.concept_score} after learning from labelled squares. A good score is not the same as the same kind of site.`] : [`Similar place ${n}`, `${p.similarity_score != null ? `Similarity ${p.similarity_score} to the reference. ` : ''}Similar to the model is not the same as the same kind of site.`]; return { key: `kiln:${p.chips_id}${p.after || ''}`, title, text: `${text} Satellite scene ${p.stac_item_id}.`, kind: 'place', place: { lat: p.center_lat, lng: p.center_lon }, when: p.datetime?.slice(0, 10), made: { by: 'Kiln' }, data: { bbox: [p.bbox_xmin, p.bbox_ymin, p.bbox_xmax, p.bbox_ymax] }, pick: i < 10 }; }),
       empty: 'Save your results in Kiln as a map file (GeoJSON) first. They then appear here to choose from.'
     }
   };
