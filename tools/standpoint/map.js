@@ -1,13 +1,14 @@
 // The map: streets or satellite, the outlines of buildings, snapping to their corners, the photo laid on the ground, and the 3D view.
 import { handles } from './handles.js';
 import { open } from './model.js';
+import { tiles } from './pictures.js';
 const VENDOR = '../geolocator/assets/vendor/maplibre-gl/', empty = { type: 'FeatureCollection', features: [] };
 const poly = (rings, properties = {}) => ({ type: 'Feature', properties, geometry: { type: 'Polygon', coordinates: rings.map(r => [...open(r), r[0]]) } });
-const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer', OSM = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'; // the map shows a credit once when a longer one holds it
+const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'; // the map shows a credit once when a longer one holds it
 const STYLE = () => ({ version: 8,
   sources: {
     map: { type: 'raster', tileSize: 256, maxzoom: 19, tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], attribution: OSM },
-    satellite: { type: 'raster', tileSize: 256, maxzoom: 19, tiles: [`${ESRI}/tile/{z}/{y}/{x}?blankTile=false`], attribution: 'Imagery &copy; Esri' },
+    satellite: { type: 'raster', tileSize: 256, maxzoom: 19, tiles: [tiles('now')], attribution: 'Imagery &copy; Esri' },
     houses: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: OSM + ', <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">&copy; OpenMapTiles</a>' },
     own: { type: 'geojson', data: empty }, blocks: { type: 'geojson', data: empty }
   },
@@ -20,13 +21,6 @@ const STYLE = () => ({ version: 8,
     { id: 'blocks', type: 'fill-extrusion', source: 'blocks', layout: { visibility: 'none' }, paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-opacity': .95 } }
   ] });
 
-const known = new Map(); export async function facts([x, y], zoom) { // when the satellite picture that is shown here at this zoom was taken, how fine it is and how exactly it is placed, as Esri states it. Asked once per 100 m
-  [x, y] = [+x.toFixed(3), +y.toFixed(3)]; const k = `${x},${y}`, d = .0005, more = (v) => +v > 0 && +v < 9999 ? +v : null; // 99999 stands for not known
-  if (!known.has(k)) known.set(k, fetch(`${ESRI}/identify?f=json&geometry=${k}&geometryType=esriGeometryPoint&sr=4326&layers=all:9,10,11,12,13&tolerance=0&mapExtent=${x - d},${y - d},${x + d},${y + d}&imageDisplay=800,800,96&returnGeometry=false`).then(r => r.json()).then(j => (j.results || []).sort((a, b) => a.layerId - b.layerId)).catch(() => { known.delete(k); return []; }));
-  // every level of the pictures has a record of its own, in layer 28 - level: 9 for the finest. There is none where there is no picture, and the map then shows the next coarser one
-  const q = (await known.get(k)).find(q => q.layerId >= 28 - Math.min(19, Math.round(zoom + 1))), a = q?.attributes, t = /^(\d{4})(\d\d)(\d\d)$/.exec(a?.SRC_DATE);
-  return t ? { date: t.slice(1).join('-'), fine: Math.max(more(a.SRC_RES), 156543 * Math.cos(y * Math.PI / 180) / 2 ** (28 - q.layerId)), within: more(a.SRC_ACC), by: String(a.NICE_DESC || '').slice(0, 60) } : null;
-}
 export async function mapPane(box, on, view, plain) { // on: { click(lnglat, exact), start(), moved(h), done(h, went), draw(), rest(), found(), waits(), trouble(text) }; plain: a drawn street without a background map
   const gl = await import(new URL(VENDOR + 'maplibre-gl.mjs', import.meta.url).href); if (!document.getElementById('gl-css')) { const l = document.createElement('link'); l.id = 'gl-css'; l.rel = 'stylesheet'; l.href = new URL(VENDOR + 'maplibre-gl.css', import.meta.url).href; document.head.append(l); }
   const style = STYLE(); if (plain) { for (const s of ['map', 'satellite', 'houses']) delete style.sources[s]; style.layers = style.layers.filter(l => !['map', 'satellite', 'houses'].includes(l.id)); }
@@ -57,12 +51,12 @@ export async function mapPane(box, on, view, plain) { // on: { click(lnglat, exa
   let told = false; map.on('error', (e) => { if (e.sourceId === 'satellite') map.setPaintProperty('satellite', 'raster-opacity', 1); /* no picture this fine: drawing again makes the map ask for the next coarser one */ if (e.sourceId === 'houses' && !told) { told = true; on.trouble('The outlines of buildings could not be loaded. You can still mark spots by hand, on the map or on the satellite picture.'); } });
   await new Promise(ok => map.once('styledata', ok));
   const go = (c, z, still) => map[still || Math.abs(z - map.getZoom()) > 3 || !map.getBounds().contains(c) ? 'jumpTo' : 'easeTo']({ center: c, zoom: z, duration: 600 }); // over a longer way the map jumps: gliding would ask the servers for hundreds of pictures nobody looks at
-  let laid = null; const lay = (url, [w, s, e, n] = []) => { if (laid) { map.removeLayer('laid'); map.removeSource('laid'); URL.revokeObjectURL(laid); } laid = url; if (url) { map.addSource('laid', { type: 'image', url, coordinates: [[w, n], [e, n], [e, s], [w, s]] }); map.addLayer({ id: 'laid', type: 'raster', source: 'laid', paint: { 'raster-opacity': .85, 'raster-fade-duration': 0 } }, 'own-line'); } }; // the photo as seen from above
+  let laid = null, sky = 'now'; const lay = (url, [w, s, e, n] = []) => { if (laid) { map.removeLayer('laid'); map.removeSource('laid'); URL.revokeObjectURL(laid); } laid = url; if (url) { map.addSource('laid', { type: 'image', url, coordinates: [[w, n], [e, n], [e, s], [w, s]] }); map.addLayer({ id: 'laid', type: 'raster', source: 'laid', paint: { 'raster-opacity': .85, 'raster-fade-duration': 0 } }, 'own-line'); } }; // the photo as seen from above
   const line = ([a, b], w) => { const [x, y] = [b[0] - a[0], b[1] - a[1]], c = Math.cos(a[1] * Math.PI / 180), l = Math.hypot(x * c, y) || 1, d = w / 111320 / l; return [[a[0] - y * d / c, a[1] + x * c * d], [b[0] - y * d / c, b[1] + x * c * d], [b[0] + y * d / c, b[1] - x * c * d], [a[0] + y * d / c, a[1] - x * c * d]]; };
   return {
     map, svg, at, to, snap, lay, sync: H.sync, focus: H.focus, get blocks() { return blocks; }, view: () => ({ c: map.getCenter().toArray(), z: map.getZoom() }), bare: () => { if (plain || map.getZoom() < 16 || !map.isSourceLoaded('houses')) return false; const b = map.getBounds(); return !spots.some(q => b.contains(q)); }, // close enough to see buildings, and none is drawn
     own(l, extra = []) { map.getSource('own').setData({ type: 'FeatureCollection', features: [...extra.map(b => poly(b.rings, { color: b.color, flat: true })), ...l.map(b => poly(b.rings, { color: b.color }))] }); for (const b of l) add(b.rings, b); keep(); }, // outlines that come with a sample or a saved project
-    base(id) { if (plain) return; for (const k of ['map', 'satellite']) map.setLayoutProperty(k, 'visibility', k === id ? 'visible' : 'none'); map.setPaintProperty('houses', 'line-color', id === 'satellite' ? '#ffe26a' : '#1747a6'); },
+    base(id, pic) { if (plain) return; if (pic !== sky) map.getSource('satellite').setTiles([tiles(sky = pic)]); for (const k of ['map', 'satellite']) map.setLayoutProperty(k, 'visibility', k === id ? 'visible' : 'none'); map.setPaintProperty('houses', 'line-color', id === 'satellite' ? '#ffe26a' : '#1747a6'); },
     go, fit(l, still) { const b = new gl.LngLatBounds(), r = box.getBoundingClientRect(), side = (s) => box.querySelector(s).getBoundingClientRect(); l.forEach(q => b.extend(q)); // all of it in view, and no mark under a button
       const v = map.cameraForBounds(b, { padding: { top: side('.tl').bottom - r.top + 36, bottom: r.bottom - side('.br').top + 36, left: 45, right: 45 }, maxZoom: 20, bearing: map.getBearing(), pitch: map.getPitch() }); if (v) go(v.center, v.zoom, still); },
     tilt(on3, bearing) { for (const l of plain ? ['own-line'] : ['own-line', 'houses']) map.setPaintProperty(l, 'line-opacity', on3 ? .35 : 1); map.setLayoutProperty('blocks', 'visibility', on3 ? 'visible' : 'none'); on3 ? (map.dragRotate.enable(), map.touchZoomRotate.enableRotation()) : (map.dragRotate.disable(), map.touchZoomRotate.disableRotation()); map.easeTo({ pitch: on3 ? 62 : 0, bearing: on3 ? bearing : 0, duration: 700 }); },
