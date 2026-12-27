@@ -45,6 +45,21 @@ For change, 60 squares were swapped for other squares in 2024, and 10% of square
 
 Not tested: Safari, Firefox, a physical phone, or other regions for the scoring. The quick reader was compared number for number with full reads on seven files from seven tiles.
 
+## The example
+
+“Learn it step by step” on the start page (`../learn/?kiln`) asks where the people settled who fled from Myanmar to Bangladesh in 2017. The steps are in `../learn/steps/kiln.js`. With `?learn` in its address Kiln reads ten months from `samples/` instead of the network: the squares of two small areas in the district of Cox’s Bazar, taken from the public files unchanged.
+
+What comes out:
+
+- **See what changed**, January 2017 to January 2018, 191 squares: the five that changed most are camps, with 7.2 to 11.2 times the usual change. Number 8 (5.9 times) is forest that has turned partly brown. Number 9 (5.9 times) is open sea, where nothing happened.
+- **Find the same kind of change** puts five squares with camps first. The brown forest falls to place 19 and the sea to place 118.
+- **Find similar places** with one square of a camp: the first six are camps, and from number 7 on a camp fills only a part of the square, or there is none. Number 14, with 86%, is a village with fields.
+- **Teach Kiln with labels**, 5 squares of camps and 6 others: in an area farther south, from which it had not learned, 6 of 200 squares reach 50%. The first five touch the camps at Nayapara and Leda. The sixth is the town of Teknaf.
+
+This is one case and not a measurement. What a square shows was judged by eye on the Sentinel-2 scenes behind it. Camps were also looked up on OpenStreetMap. Who cut the forest, and why, cannot be seen from space: the example quotes [Mongabay](https://news.mongabay.com/2018/01/bangladeshi-forests-stripped-bare-as-rohingya-refugees-battle-to-survive/) for it, and [UNHCR](https://www.unhcr.org/asia/emergencies/rohingya-emergency) for the number of people.
+
+The embeddings in `samples/` are by LGND AI, CC BY 4.0. The pictures there contain modified Copernicus Sentinel data 2017 and 2018.
+
 ## Limits
 
 - A building, a small camp or a narrow burn scar is usually too small to stand out in a 1.28 km square.
