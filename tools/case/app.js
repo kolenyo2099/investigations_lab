@@ -262,7 +262,7 @@ else {
     else if (x = t('[data-f]')) openFinding(x.dataset.f);
     else if (x = t('[data-s]')) openSource(x.dataset.s);
     else if (x = t('[data-subj]')) openSubject(x.dataset.subj);
-    else if (x = t('[data-cite]')) { const w = $('#wtext'); w.setRangeText(`[F${x.dataset.cite}]`, w.selectionStart, w.selectionEnd, 'end'); w.focus(); w.dispatchEvent(new Event('input', { bubbles: true })); }
+    else if (x = t('[data-cite]')) { const w = $('#wtext'); w.setRangeText(`${/\S$/.test(w.value.slice(0, w.selectionStart)) ? ' ' : ''}[F${x.dataset.cite}]`, w.selectionStart, w.selectionEnd, 'end'); w.focus(); w.dispatchEvent(new Event('input', { bubbles: true })); }
     else if (x = t('[data-older]')) run(async () => { const i = +x.dataset.older; await flush(); await K.edit('meta', m => { const o = m.older.splice(i, 1)[0]; if (m.writeup) m.older.push({ at: new Date().toISOString(), text: m.writeup }); m.writeup = o.text; }); draw(); });
     else if (x = t('[data-send]')) B.send(x.dataset.send, { source: opened.type === 'source' ? opened.id : K.get(opened.id).source });
     else if (x = t('[data-sendf]')) B.send(x.dataset.sendf, { finding: opened.id });

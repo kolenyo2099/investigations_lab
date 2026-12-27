@@ -35,7 +35,7 @@ async function colleague() { // the other person: a second browser store in a hi
   } finally { e.remove(); }
 }
 const close = { t: 'Click <b>Close</b>.', at: '#dlg [data-act=close]', done: () => !dlg().open }, save = (h) => ({ t: 'Click <b>Save changes</b>.', h, at: '#dlg form:not([data-form=status]) .btn.pri' });
-const cite = (n, h) => ({ t: `Click <b>F${n}</b> on the right to cite it.`, h, at: `[data-cite="${n}"]`, done: () => $('#wtext').value.includes(`[F${n}]`) });
+const cite = (n, h) => ({ t: `Click <b>F${n}</b> under “Cite a finding”.`, h, at: `[data-cite="${n}"]`, done: () => $('#wtext').value.includes(`[F${n}]`) });
 
 export const url = HERE;
 export default [
