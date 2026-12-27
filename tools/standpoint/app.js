@@ -25,9 +25,9 @@ const marks = (w = S) => { const I = im(); return { im: I, pics: used(w), pins: 
 // hint: the parts of the photo where one more mark would help, best first; gone: those where nothing was found; kept: doubtful marks that someone wants to keep; wires: whether someone wants the lines of the map in the photo, or null; lays: the photo is laid on the map to compare the two (true), taken off for a moment (false), or neither (null)
 // turned: the direction that the satellite picture was turned to, to lie like the photo, and how many marks there were the first time; due: a mark is finished, so both pictures show everything again; saving: someone is asked what to save; stored: the file that was saved last
 const GOAL = 8; let seen = false, asked = null, up = null, round = null, went = 0, turned = { by: null, at: 0 }, hint = { of: null, l: [] }, gone = new Set(), kept = new Set(), wires = null, lays = null, due = false, changed = false, saving = false, stored = '';
-const keep = () => { past.push(JSON.stringify([S.pins, S.things, asked])); if (past.length > 60) past.shift(); saved = false; };
+const keep = () => { past.push(JSON.stringify([S.pins, S.things, asked, round, went])); if (past.length > 60) past.shift(); saved = false; };
 function undo() { // one step back. A question that comes back with it is asked from close by again
-  if (!past.length || S.both) return; const was = asked; [S.pins, S.things, asked] = JSON.parse(past.pop()); adding = lays = up = round = null; saving = false; due = !!was && !asked; work(); const q = held(); if (q) closer(q);
+  if (!past.length || S.both) return; const was = held(); [S.pins, S.things, asked, round, went] = JSON.parse(past.pop()); adding = lays = up = null; saving = false; const q = held(); sel = round || (was ? null : sel); due = !!was && !q; work(); if (q) closer(q);
 }
 const held = () => S.pins.find(q => q.n === (asked || round)); // the mark that a question is about. It is seen from close by, and a click puts it right
 
