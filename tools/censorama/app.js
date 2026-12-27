@@ -554,10 +554,11 @@ function decodeRfDetrSegmentation(outputs, s) {
   };
 }
 
-function drawYoloMasks(decoded, keepIndices) {
+function drawYoloMasks(decoded, keepIndices, inputSize) {
   if (!maskOverlayCtx) return;
 
-  const { maskCoeffs, proto, protoChannels, protoHeight, protoWidth } = decoded;
+  const { boxes, maskCoeffs, proto, protoChannels, protoHeight, protoWidth } = decoded;
+  const kx = protoWidth / inputSize.width, ky = protoHeight / inputSize.height;
 
   if (!tinyMaskCanvas || tinyMaskCanvas.width !== protoWidth || tinyMaskCanvas.height !== protoHeight) {
     tinyMaskCanvas = document.createElement("canvas");
@@ -574,22 +575,21 @@ function drawYoloMasks(decoded, keepIndices) {
   maskOverlayCtx.fillStyle = "black";
 
   for (const idx of keepIndices) {
-    const coeff = maskCoeffs[idx];
+    // A shape is only valid around the place where its person was found. Farther away it puts blotches on smoke, walls and
+    // edges, where nobody is. The margin is wide, half the person's height on every side: a shape often reaches over to
+    // somebody close by whom the model has not found, and they should stay covered.
+    const coeff = maskCoeffs[idx], [x, y, w, h] = boxes[idx], m = Math.max(w, h) / 2;
+    const x0 = Math.max(0, Math.floor((x - m) * kx) - 4), x1 = Math.min(protoWidth, Math.ceil((x + w + m) * kx) + 4);
+    const y0 = Math.max(0, Math.floor((y - m) * ky) - 4), y1 = Math.min(protoHeight, Math.ceil((y + h + m) * ky) + 4);
+    pixels.fill(0);
 
-    for (let i = 0; i < hw; i += 1) {
-      let sum = 0;
-      for (let c = 0; c < protoChannels; c += 1) {
-        sum += proto[c * hw + i] * coeff[c];
-      }
-
-      if (sigmoid(sum) > maskThreshold) {
-        const p = i * 4;
-        pixels[p] = 0;
-        pixels[p + 1] = 0;
-        pixels[p + 2] = 0;
-        pixels[p + 3] = 255;
-      } else {
-        pixels[i * 4 + 3] = 0;
+    for (let row = y0; row < y1; row += 1) {
+      for (let i = row * protoWidth + x0; i < row * protoWidth + x1; i += 1) {
+        let sum = 0;
+        for (let c = 0; c < protoChannels; c += 1) {
+          sum += proto[c * hw + i] * coeff[c];
+        }
+        if (sigmoid(sum) > maskThreshold) pixels[i * 4 + 3] = 255; // black
       }
     }
 
@@ -734,7 +734,7 @@ async function maskPicture(s) {
     let keep = [];
     if (s.family === "yolo-seg") {
       const decoded = decodeYoloSegmentation(outputs, s);
-      if (decoded.boxes.length) { keep = nms(decoded.boxes, decoded.scores); drawYoloMasks(decoded, keep); }
+      if (decoded.boxes.length) { keep = nms(decoded.boxes, decoded.scores); drawYoloMasks(decoded, keep, s.inputSize); }
     } else {
       const decoded = decodeRfDetrSegmentation(outputs, s);
       if (decoded.boxes.length) { keep = nms(decoded.boxes, decoded.scores); drawRfDetrMasks(decoded, keep); }
@@ -968,9 +968,9 @@ function renderHeadline() {
     el.textContent = session ? "Masking the picture; the screen stays dark until the mask is ready." : "The screen stays dark until a model is loaded.";
     return;
   }
-  const rate = msPerPicture ? Math.max(1, Math.round(1000 / msPerPicture)) : 0;
+  const rate = msPerPicture ? 1000 / msPerPicture : 0, every = Math.round(1 / rate);
   el.innerHTML = `<b>${people}</b> ${people === 1 ? "person" : "people"} covered in this picture. ` +
-    (rate ? `Masked pictures are shown about ${rate} times a second.` : "");
+    (!rate ? "" : rate >= 1.5 ? `Masked pictures are shown about ${Math.round(rate)} times a second.` : `A masked picture is shown about every ${every > 1 ? `${every} seconds` : "second"}.`);
 }
 
 $("#play").addEventListener("click", () => { if (video.paused || video.ended) video.play(); else video.pause(); });
@@ -1002,3 +1002,4 @@ for (const [id, set] of [
 
 renderModels();
 loadModel(modelKey);
+if (new URLSearchParams(location.search).has("learn")) window.kitLearn = { ready: () => shown && !dirty && !busy }; // for the example: the picture on the screen was masked with the settings of now
