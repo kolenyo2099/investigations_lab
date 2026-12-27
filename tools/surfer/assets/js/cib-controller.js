@@ -1,12 +1,12 @@
 /**
  * Coordination check: starts the worker, keeps the result, and shows it.
  */
-import { filteredData, graphData, cibDetection, nodes, vizManager, setCibDetection } from './state.js';
+import { filteredData, cibDetection, nodes, vizManager, setCibDetection } from './state.js';
 import { saveCheckpoint, clearCheckpoint } from './data-loader.js';
-import { renderLegend } from './ui-controller.js';
+import { openAccount, renderLegend } from './ui-controller.js';
 import { createWorkerManager } from './worker-utils.js';
 import { toast } from './notifications.js';
-import { escapeHtml } from './utils.js';
+import { escapeAttr, escapeHtml } from './utils.js';
 import { normalizeUserIdentifier } from './post-utils.js';
 import { SIGNALS } from './co-action.js';
 import { SIGNAL_INFO, accountIndex, contextLines, fmt, fmtWindow, plural, rowsFromPosts, signalLine, unpackDetection } from './evidence.js';
@@ -18,7 +18,7 @@ const $ = (id) => document.getElementById(id);
 
 /** Resolves when the result is on screen, or with 'cancelled'. A second call joins the running check. */
 export function detectCIB() {
-  if (!graphData?.nodes.length) return Promise.resolve();
+  if (!filteredData?.length) return Promise.resolve();
   return (running ||= run().finally(() => { running = null; }));
 }
 
@@ -102,11 +102,11 @@ function displayCIBResults(det) {
 
   if (det.groups.length) {
     const group = (g, i) => {
-      const names = g.users.map(u => `@${det.names.get(u) || u}`), more = names.length - 12;
+      const names = g.users.map(u => det.names.get(u) || u).map(n => `<button type="button" class="lnk" data-account="${escapeAttr(n)}">@${escapeHtml(n)}</button>`), more = names.length - 12;
       const facts = [`${plural(g.posts, 'post')} in all`, ...contextLines(g)];
       const shared = [g.links && plural(g.links, 'shared link'), g.reposts && plural(g.reposts, 'shared repost')].filter(Boolean);
       return `<li><details${i === 0 ? ' open' : ''}><summary><b>Group ${i + 1}</b>: ${plural(g.users.length, 'account')}, together ${[plural(g.times, 'time'), ...shared].join(', ')}</summary>
-        <p>${names.slice(0, 12).map(escapeHtml).join(', ')}${more > 0 ? ` and ${fmt(more)} more` : ''}</p>
+        <p class="names">${names.slice(0, 12).join(' ')}${more > 0 ? ` <span hidden>${names.slice(12).join(' ')}</span> <button type="button" class="lnk more">and ${fmt(more)} more</button>` : ''}</p>
         <p class="hint">${facts.join('. ')}.</p></details></li>`;
     };
     html += `<h4 class="eyebrow">Groups</h4><ul class="sig-groups">${det.groups.slice(0, GROUPS_SHOWN).map(group).join('')}</ul>`;
@@ -118,6 +118,7 @@ function displayCIBResults(det) {
 
   $('cib-results').innerHTML = html;
   $('cib-panel').style.display = 'block';
+  $('cib-results').onclick = ({ target: b }) => { if (b.dataset?.account) openAccount(b.dataset.account); else if (b.classList.contains('more')) { b.previousElementSibling.hidden = false; b.remove(); } };
   $('view-coord-network-btn')?.addEventListener('click', () => {
     const sel = $('network-type');
     sel.value = 'coordinationNetwork';

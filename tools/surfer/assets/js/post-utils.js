@@ -101,6 +101,8 @@ export function postMatchesNode(post, node) {
     });
   }
 
+  if (type === 'link') return (post?.data?.urls || []).some(u => `url_${u?.url}` === node.id);
+
   if (type === 'location') {
     const location = post?.data?._instagram?.location || post?.data?.location || {};
     if (!location) return false;

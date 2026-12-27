@@ -57,21 +57,16 @@ export async function convertCSVToUnified(csvData, mapping, dateFormat, onProgre
       timestamp = parseTimestamp(timestampStr, dateFormat);
     }
 
-    const hashtagsStr = getCell('hashtags');
-    const hashtags = hashtagsStr
-      ? hashtagsStr.split(/[,\s]+/).filter(t => t.trim())
-          .map(t => t.replace(/^#/, '').trim())
-          .filter(t => t.length > 0)
-          .map(t => ({ id: t, title: t }))
-      : [];
+    // Without a column of their own, hashtags and @names are read from the text.
+    const text = getCell('text') || '';
+    const listed = (field, sign, inText) => (mapping[field] ? (getCell(field) || '').split(/[,\s]+/) : text.match(inText) || [])
+      .map(t => t.trim().replace(sign, '')).filter(Boolean);
+    const hashtags = listed('hashtags', /^#/, /#[\p{L}\p{N}_]+/gu).map(t => ({ id: t, title: t }));
+    const mentions = listed('mentions', /^[^@]*@/, /(?:^|[^\w@])@\w+/g).map(m => ({ type: 0, userId: m, userUniqueId: m }));
 
-    const mentionsStr = getCell('mentions');
-    const mentions = mentionsStr
-      ? mentionsStr.split(/[,\s]+/).filter(m => m.trim())
-          .map(m => m.replace(/^@/, '').trim())
-          .filter(m => m.length > 0)
-          .map(m => ({ type: 0, userId: m, userUniqueId: m }))
-      : [];
+    // Links from their own column, where a t.co link in the text only stands for one of them, or else from the text.
+    const inText = extractUrlsFromText(text), given = extractUrlsFromText((getCell('links') || '').replace(/[\s,;|]+(?=https?:)/gi, ' '));
+    const urls = given.length ? [...given, ...inText.filter(u => u.domain !== 't.co' && !given.some(g => g.url === u.url))] : inText;
 
     const verifiedStr = getCell('verified');
     const verified = verifiedStr
@@ -89,8 +84,8 @@ export async function convertCSVToUnified(csvData, mapping, dateFormat, onProgre
           verified: verified
         },
         createTime: timestamp,
-        desc: getCell('text') || '',
-        urls: extractUrlsFromText(getCell('text') || ''), // links in the text, for the shared-link check
+        desc: text,
+        urls,
         challenges: hashtags,
         textExtra: mentions,
         stats: {
@@ -256,6 +251,8 @@ export function sanitizeGraphData(gd) {
 // Checkpoint System (IndexedDB)
 // =========================
 
+// The step-by-step example (?learn) starts afresh every time, so it keeps nothing and finds nothing of the person's own.
+const LEARN = new URLSearchParams(globalThis.location?.search || '').has('learn');
 const CHECKPOINT_DB_NAME = 'schuimsurfer_checkpoints';
 const CHECKPOINT_DB_VERSION = 1;
 const CHECKPOINT_STORE_NAME = 'checkpoints';
@@ -279,6 +276,7 @@ function openCheckpointDB() {
 }
 
 export async function saveCheckpoint(operation, progress, partialResults = null, options = {}) {
+  if (LEARN) return;
   try {
     const db = await openCheckpointDB();
     const includeData = options.includeData === true;
@@ -353,6 +351,7 @@ export async function saveCheckpoint(operation, progress, partialResults = null,
 }
 
 export async function clearCheckpoint() {
+  if (LEARN) return;
   try {
     const db = await openCheckpointDB();
     const transaction = db.transaction([CHECKPOINT_STORE_NAME], 'readwrite');
@@ -375,6 +374,7 @@ export async function clearCheckpoint() {
 }
 
 export async function getCheckpoint() {
+  if (LEARN) return null;
   try {
     const db = await openCheckpointDB();
     const transaction = db.transaction([CHECKPOINT_STORE_NAME], 'readonly');

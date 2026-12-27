@@ -6,9 +6,9 @@ Surfer reads any CSV file with one post per row, so you can use data from tools 
 
 The first row must hold the column names. Commas separate the columns, and a value that contains a comma or a line break must be wrapped in double quotes, as spreadsheet programs do when they save a CSV.
 
-Five fields are required: the author's ID, the author's username, the post ID, the time of the post, and the text. If your data has no separate author ID, map the username column to both.
+Four fields are required: the author's username, the post ID, the time of the post, and the text. A number for each account, the author ID, is better than the username if your data has one, because people change their names. Without it Surfer uses the username.
 
-These fields are optional and add to what Surfer can show: likes, comments, shares or retweets, views, hashtags, mentions, follower count, verified status, location and a link to the original post. Hashtags and mentions can be listed in one column separated by commas or spaces, with or without the # and @. Verified status accepts yes/no, true/false or 1/0.
+These fields are optional and add to what Surfer can show: the links in the post, likes, comments, shares or retweets, views, hashtags, mentions, follower count, verified status, location and a link to the original post. Hashtags and mentions can be listed in one column separated by commas or spaces, with or without the # and @. Without such a column Surfer reads them from the text. Verified status accepts yes/no, true/false or 1/0.
 
 **Keep the full time.** Surfer compares posts by the minute or second, so a column with only the date cannot be used for that. Spreadsheet programs also shorten long numbers: if post IDs, author IDs or Unix times show as `1.77E+09`, format those columns as text and export again. Surfer ignores such times, and falls back to the username for such author IDs.
 
@@ -21,7 +21,7 @@ These fields are optional and add to what Surfer can show: likes, comments, shar
 
 ## What a CSV can and cannot show
 
-Links are taken from the post text, so the shared-link check works when the text contains the URLs. The "Post URL" column is only used to link back to the original post. A CSV has no field for retweets or quotes, so the check for accounts reposting the same posts runs only where the text starts with "RT @name:"; for the rest, use a Zeeschuimer X/Twitter export for that. Account creation dates are not imported from CSV either.
+For the shared-link check Surfer needs the full addresses. If the file has a column with them, choose it under "Links in the post"; several links in one cell are separated by a space, a comma or a semicolon. Without such a column the links are taken from the text. Shortened links do not help here: X/Twitter gives every account a t.co link of its own, even for the same page. The "Post URL" column is only used to link back to the original post. A CSV has no field for retweets or quotes, so the check for accounts reposting the same posts runs only where the text starts with "RT @name:"; for the rest, use a Zeeschuimer X/Twitter export for that. Account creation dates are not imported from CSV either.
 
 Rows that cannot be converted are skipped and counted in the browser console. Repeated rows are left out and counted on the check screen. Rows whose time cannot be read stay in the data, but they are left out of the timeline and the timing checks, and the check screen says how many there are.
 

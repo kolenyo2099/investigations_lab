@@ -9,7 +9,7 @@
 export const TABLE_COLUMNS = [
   { key: 'label', label: 'Account', type: 'text' },
   { key: 'type', label: 'Type', type: 'text' },
-  { key: 'degree', label: 'Degree', type: 'number' },
+  { key: 'degree', label: 'Connections', type: 'number' },
   { key: 'community', label: 'Community', type: 'text' },
   { key: 'followers', label: 'Followers', type: 'number' },
   { key: 'posts', label: 'Posts', type: 'number' },
@@ -17,16 +17,16 @@ export const TABLE_COLUMNS = [
   { key: 'shared', label: 'Links and reposts shared', type: 'number' },
 ];
 
-export function buildTableRow(node, communityName) {
-  const followers = typeof node.followers === 'number' ? node.followers : null;
-  const posts = typeof node.count === 'number' ? node.count : null;
+export function buildTableRow(node, communityName, own) {
+  const followers = own?.followers ?? (typeof node.followers === 'number' ? node.followers : null);
+  const posts = own?.posts ?? (typeof node.count === 'number' ? node.count : null);
   const flagged = !!node.together;
   return {
     id: node.id,
     label: String(node.label ?? node.id ?? ''),
     type: node.type === 'user'
-      ? (node.verified ? 'user (verified)' : 'user')
-      : String(node.type ?? 'node'),
+      ? (node.verified ? 'account (verified)' : 'account')
+      : node.type === 'location' ? 'place' : String(node.type ?? 'dot'),
     degree: Number.isFinite(node.degree) ? node.degree : 0,
     community: communityName ?? '—',
     followers,
@@ -37,8 +37,8 @@ export function buildTableRow(node, communityName) {
   };
 }
 
-export function buildTableRows(nodes, communityNameFor) {
-  return nodes.map(n => buildTableRow(n, communityNameFor ? communityNameFor(n) : '—'));
+export function buildTableRows(nodes, communityNameFor, own) { // own: account -> { posts, followers }, from the posts in view
+  return nodes.map(n => buildTableRow(n, communityNameFor ? communityNameFor(n) : '—', n.type === 'user' ? own?.get(n.label) : undefined));
 }
 
 export function filterTableRows(rows, { text = '', flaggedOnly = false } = {}) {

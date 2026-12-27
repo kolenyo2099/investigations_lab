@@ -4,6 +4,7 @@
 import { Graph } from './vendor/cosmos-graph-2.5.0.js';
 import { safeMax, safeMin, escapeHtml } from './utils.js';
 import { SIGNAL_INFO } from './evidence.js';
+import { mulberry32 } from './graph-algorithms.js';
 
 export const TOGETHER_COLOR = '#c8102e', OTHERS_COLOR = '#d1d5db';
 
@@ -12,6 +13,7 @@ export const NODE_TYPE_COLORS = {
     userVerified: '#2563eb',
     userUnverified: '#8b5cf6',
     hashtag: '#10b981',
+    link: '#10b981',
     location: '#f59e0b',
     sound: '#6366f1',
     music: '#6366f1',
@@ -201,7 +203,9 @@ export class VisualizationManager {
         const graph = this.ensureGraph();
         this.lastNodeCount = this.nodes.length;
 
-        graph.setPointPositions(geometry.pointPositions);
+        // Start in the middle of the space. From its corner, which is 0, 0, the dots drift across it and out of view.
+        const mid = graph.store.adjustedSpaceSize / 2;
+        graph.setPointPositions(geometry.pointPositions.map(v => v + mid));
         graph.setPointSizes(geometry.pointSizes);
         graph.setPointColors(geometry.pointColors);
         graph.setPointClusters(geometry.pointClusters);
@@ -268,13 +272,15 @@ export class VisualizationManager {
         const pointColors = new Float32Array(this.nodes.length * 4);
         const pointSizes = new Float32Array(this.nodes.length);
         const pointClusters = new Float32Array(this.nodes.length);
+        const random = mulberry32(2);
 
         this.nodes.forEach((node, index) => {
-            // Initialize random positions if not provided (Cosmos simulation handles layout)
-            const angle = Math.random() * Math.PI * 2;
+            // Random positions to begin with (Cosmos simulation handles layout), but the same ones
+            // every time, so that the same data gives the same picture.
+            const angle = random() * Math.PI * 2;
             // Moderate initial radius — close enough that the camera doesn't need to
             // zoom out dramatically, but spread enough that repulsion doesn't explode.
-            const radius = 100 + Math.random() * 300;
+            const radius = 100 + random() * 300;
             pointPositions[index * 2] = Math.cos(angle) * radius;
             pointPositions[index * 2 + 1] = Math.sin(angle) * radius;
 
@@ -634,7 +640,7 @@ export class VisualizationManager {
             : `${node.count || 0} posts`;
 
         this.tooltipEl.innerHTML = `<div style="font-weight:600">${prefix}${label}</div>` +
-            `<div style="opacity:.85">${escapeHtml(node.type)} · degree ${escapeHtml(deg)}${meta ? ' · ' + escapeHtml(meta) : ''}</div>`;
+            `<div style="opacity:.85">${node.type === 'user' ? 'account' : escapeHtml(node.type)} · ${deg} connection${deg === 1 ? '' : 's'}${meta ? ' · ' + escapeHtml(meta) : ''}</div>`;
         this.tooltipEl.style.display = 'block';
         this.moveTooltip(event);
     }

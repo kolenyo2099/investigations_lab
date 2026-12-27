@@ -63,4 +63,4 @@ window.kitCase = {
     });
   }
 };
-addEventListener('beforeunload', (e) => { if (unsaved && verdicts.size) e.preventDefault(); });
+if (!new URLSearchParams(globalThis.location?.search || '').has('learn')) addEventListener('beforeunload', (e) => { if (unsaved && verdicts.size) e.preventDefault(); }); // the example can be left at any time

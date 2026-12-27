@@ -54,7 +54,7 @@ import {
   showDetection,
   applyCibFlags
 } from './cib-controller.js';
-import { updateStatCards, updateCoach, renderLegend, gatherPostsForNode, samplePostsForNode, getAllPostsForNode, renderPostHTML, openNodeModal, showNodeInfo, initModalListeners, displayMetrics } from './ui-controller.js';
+import { updateStatCards, updateCoach, renderLegend, openAccount, openNodeModal, showNodeInfo, initModalListeners, displayMetrics } from './ui-controller.js';
 import { TableView } from './table-view.js';
 import { TimelineView } from './timeline-view.js';
 import { generateCoordinatedCluster, buildDetectionReportCard } from './synthetic-injection.js';
@@ -176,7 +176,16 @@ function communityNameFor(node) {
 
 function refreshTableView() {
   if (!vizManager) return;
-  tableView.setNodes(vizManager.getNodes(), communityNameFor);
+  const own = new Map(); // account -> its posts, and the followers it had at the latest of them
+  for (const p of filteredData) {
+    const d = p?.data, name = d?.author?.uniqueId, f = d?.authorStats?.followerCount;
+    if (!name) continue;
+    if (!own.has(name)) own.set(name, { posts: 0, at: 0 });
+    const x = own.get(name);
+    x.posts++;
+    if (f && d.createTime >= x.at) { x.at = d.createTime; x.followers = f; }
+  }
+  tableView.setNodes(vizManager.getNodes(), communityNameFor, own);
 }
 
 // Only rebuild the (potentially large) table when it is actually on screen.
@@ -361,6 +370,7 @@ function syntheticDataPresent() {
     await detectCIB().catch(() => {});
     refreshTimeline();
     renderReport();
+    await showNewResult();
     loading.classList.remove('active');
   });
 
@@ -772,17 +782,18 @@ function showCSVMapper(data) {
 
   // Generate mapping controls
   const fieldDefinitions = [
-    { key: 'authorId', label: 'Author ID *', desc: 'Unique user identifier' },
+    { key: 'authorId', label: 'Author ID', desc: 'A number for the account. Without one, the username is used' },
     { key: 'authorUsername', label: 'Author Username *', desc: 'Display name or handle' },
     { key: 'postId', label: 'Post ID *', desc: 'Unique post identifier' },
     { key: 'timestamp', label: 'Timestamp *', desc: 'Post creation time' },
     { key: 'text', label: 'Post Text/Caption *', desc: 'Main content' },
+    { key: 'links', label: 'Links in the post', desc: 'Full addresses. Without a column, they are read from the text' },
     { key: 'likes', label: 'Likes Count', desc: 'Number of likes' },
     { key: 'comments', label: 'Comments Count', desc: 'Number of comments' },
     { key: 'shares', label: 'Shares/Retweets', desc: 'Number of shares' },
     { key: 'views', label: 'Views/Plays', desc: 'Number of views' },
-    { key: 'hashtags', label: 'Hashtags', desc: 'Comma-separated hashtags' },
-    { key: 'mentions', label: 'Mentions', desc: 'Comma-separated @mentions' },
+    { key: 'hashtags', label: 'Hashtags', desc: 'Separated by commas. Without a column, they are read from the text' },
+    { key: 'mentions', label: 'Mentions', desc: 'Separated by commas. Without a column, they are read from the text' },
     { key: 'followers', label: 'Follower Count', desc: 'Author follower count' },
     { key: 'verified', label: 'Verified Status', desc: 'Is account verified (yes/no, true/false, 1/0)' },
     { key: 'location', label: 'Location', desc: 'Geographic location' },
@@ -816,6 +827,7 @@ function autoDetectMappings(headers) {
     postId: ['post_id', 'postid', 'tweet_id', 'tweetid', 'id', 'status_id', 'message_id'],
     timestamp: ['timestamp', 'created_at', 'date', 'time', 'createtime', 'posted_at', 'created'],
     text: ['text', 'content', 'caption', 'description', 'desc', 'message', 'body', 'full_text'],
+    links: ['links', 'urls', 'expanded_url', 'expanded_urls', 'outlinks'],
     likes: ['likes', 'like_count', 'likecount', 'favorites', 'favorite_count', 'digg_count'],
     comments: ['comments', 'comment_count', 'commentcount', 'replies', 'reply_count'],
     shares: ['shares', 'share_count', 'sharecount', 'retweets', 'retweet_count'],
@@ -864,10 +876,10 @@ document.getElementById('csv-import')?.addEventListener('click', async () => {
   setCsvMapping(collectedMapping);
 
   // Validate required fields
-  const required = ['authorId', 'authorUsername', 'postId', 'timestamp', 'text'];
-  const missing = required.filter(f => !csvMapping[f]);
+  const required = { authorUsername: 'Author Username', postId: 'Post ID', timestamp: 'Timestamp', text: 'Post Text/Caption' };
+  const missing = Object.keys(required).filter(f => !csvMapping[f]);
   if (missing.length > 0) {
-    toast('Please map these required fields: ' + missing.join(', '), { type: 'error' });
+    toast('Choose a column for: ' + missing.map(f => required[f]).join(', '), { type: 'error' });
     return;
   }
 
@@ -1445,7 +1457,7 @@ async function loadProject(file) {
       networkTypeSelect.value = projectData.uiState.networkType;
       nodeSizeBySelect.value = projectData.uiState.nodeSizeBy;
       engagementFilter.value = projectData.uiState.engagementFilter;
-      engagementValue.value = projectData.uiState.engagementValue;
+      showEngagement();
       timeWindowInput.value = cibDetection?.window || projectData.uiState.timeWindow;
       // Projects saved with the older five-minute default start from the new one.
       if (!timeWindowInput.value || projectData.uiState.cibThreshold !== undefined) timeWindowInput.value = '60';
@@ -1545,6 +1557,7 @@ async function loadProject(file) {
 // =========================
 // =========================
 let lastFilterKey = null;
+const showNewResult = () => (networkTypeSelect.value === 'coordinationNetwork' ? updateNetwork() : null); // this network is the result
 function updateNetwork() {
   return new Promise((resolve) => {
     loading.classList.add('active');
@@ -1592,6 +1605,15 @@ function updateNetwork() {
       console.log(`Filtered: ${filteredData.length} posts out of ${rawData.length} (${rawData.length - filteredData.length} filtered out). MinEngagement: ${minEngagement}, DateRange: ${dateStart.value || 'none'} - ${dateEnd.value || 'none'}`);
       const networkType = networkTypeSelect.value;
 
+      // Coordination results belong to the posts in view, not to the network
+      // type: keep them when only the network type changes.
+      const filterKey = [minEngagement, startDateValue, endDateValue, rawData.length].join('|');
+      if (lastFilterKey !== null && filterKey !== lastFilterKey) {
+        setCibDetection(null);
+        showDetection();
+      }
+      lastFilterKey = filterKey;
+
       const progressCallback = (message) => {
         loadingText.textContent = message;
       };
@@ -1617,14 +1639,6 @@ function updateNetwork() {
       setGraphData(network);
 
       setCommunities(null);
-      // Coordination results belong to the posts in view, not to the network
-      // type: keep them when only the network type changes.
-      const filterKey = [minEngagement, startDateValue, endDateValue, rawData.length].join('|');
-      if (lastFilterKey !== null && filterKey !== lastFilterKey) {
-        setCibDetection(null);
-        showDetection();
-      }
-      lastFilterKey = filterKey;
 
       // Calculate metrics on full network
       setNetworkMetrics(await calculateNetworkMetrics(fullNetwork, progressCallback));
@@ -1638,12 +1652,12 @@ function updateNetwork() {
       if (statElements.suspicious) statElements.suspicious.textContent = cibDetection ? fmtN(cibDetection.suspiciousUsers.size) : '0';
 
       // Check if network is empty
-      if (fullNetwork.nodes.length === 0 || fullNetwork.links.length === 0) {
+      if (fullNetwork.nodes.length === 0 || (fullNetwork.links.length === 0 && networkType !== 'hashtag')) { // hashtags on their own have no lines
         loading.classList.remove('active');
         const what = { mention: 'mentions', coHashtag: 'hashtags used together', hashtag: 'hashtags', userHashtag: 'hashtags',
           photoTag: 'photo tags', location: 'locations', urlCoshare: 'links shared by more than one account',
-          repost: 'retweets or quotes (these come only from X/Twitter)', coordinationNetwork: 'accounts acting together (run the coordination check first)' }[networkType] || 'connections';
-        document.getElementById('net-sub').textContent = `There are no ${what} in the posts in view. Choose another way to connect accounts.`;
+          repost: 'retweets or quotes (these come only from X/Twitter)', coordinationNetwork: 'accounts that act together' }[networkType] || 'connections';
+        document.getElementById('net-sub').textContent = networkType === 'coordinationNetwork' && !cibDetection ? 'This network shows the result of the check. Choose “Look for coordination” first.' : `There are no ${what} in the posts in view. Choose another way to connect accounts.`;
         vizManager.updateData({ nodes: [], links: [] }, null);
         renderLegend();
         renderHeadline();
@@ -1652,7 +1666,7 @@ function updateNetwork() {
         return;
       }
 
-      document.getElementById('net-sub').textContent = 'Point at a dot for a summary; click it to read its posts.';
+      document.getElementById('net-sub').textContent = networkType === 'hashtag' ? 'Hashtags have no lines between them here. Choose “Table” to see how often each was used.' : 'Point at a dot for a summary; click it to read its posts.';
       // Build adjacency using rendered network (graphData)
       buildAdjacency(graphData);
       setIdToNode(new Map(graphData.nodes.map(n => [n.id, n])));
@@ -1694,7 +1708,7 @@ function postMatchesNodeWrapper(post, node) {
 // =========================
 // Communities button
 // =========================
-cibBtn.addEventListener('click', () => detectCIB().then(() => { refreshTimeline(); renderSyntheticReport(); }).catch(() => {}));
+cibBtn.addEventListener('click', () => detectCIB().then(() => { refreshTimeline(); renderSyntheticReport(); return showNewResult(); }).catch(() => {}));
 
 detectBtn.addEventListener('click', async () => {
   if (!graphData || graphData.nodes.length === 0) return;
@@ -1752,9 +1766,8 @@ nodeSizeBySelect.addEventListener('change', () => {
 });
 // 'input' only updates the label while dragging; the expensive network rebuild
 // happens once on release ('change') instead of dozens of times per drag.
-engagementFilter.addEventListener('input', (e) => {
-  engagementValue.textContent = `${e.target.value}+ interactions`;
-});
+const showEngagement = () => { engagementValue.textContent = `${fmtN(engagementFilter.value)} or more`; };
+engagementFilter.addEventListener('input', showEngagement);
 engagementFilter.addEventListener('change', () => {
   updateNetwork();
 });
@@ -2006,9 +2019,7 @@ if (!window.__helpModalInitialized && helpBtn && helpModal && helpClose && helpB
 
   helpBtn.addEventListener('click', () => {
     helpModal.classList.add('active');
-    if (helpBody.innerHTML.includes('Loading guide')) {
-      loadReadme();
-    }
+    if (!helpBody.dataset.loaded) { helpBody.dataset.loaded = '1'; loadReadme(); }
   });
 
   // Close modal
@@ -2053,3 +2064,6 @@ if (vizModeSelect) {
     renderLegend();
   });
 }
+
+// For the step by step example (../learn/steps/surfer.js): where a dot and a date are on the screen, and what was found.
+if (new URLSearchParams(location.search).has('learn')) window.kitLearn = { viz: vizManager, time: timelineView, account: openAccount, get found() { return cibDetection; }, get posts() { return filteredData; } };

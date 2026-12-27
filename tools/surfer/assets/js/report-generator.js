@@ -46,7 +46,7 @@ function postList(rows, posts, names) {
 }
 
 function groupSection(g, i, rows, posts, det, authors) {
-  const e = groupEvidence(rows, det.window), index = accountIndex(det), names = det.names;
+  const e = groupEvidence(rows, det.window, det.precision.dateOnly), index = accountIndex(det), names = det.names;
   const by = new Map(g.users.map(u => [u, []]));
   rows.forEach(r => by.get(r.user).push(r));
   const users = [...g.users].sort((a, b) => index.get(b).sync - index.get(a).sync || index.get(b).links - index.get(a).links || by.get(b).length - by.get(a).length);

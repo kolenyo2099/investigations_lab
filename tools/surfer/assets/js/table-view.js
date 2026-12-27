@@ -21,6 +21,7 @@ export class TableView {
     this.nodeById = new Map();
     this.sortKey = 'together';
     this.sortDir = 'desc';
+    this.sorted = false; // true once a person has chosen a column
     this.filterText = '';
     this.flaggedOnly = false;
     this.activeIndex = -1;
@@ -39,7 +40,7 @@ export class TableView {
     if (this._built) return;
     this.container.innerHTML = '';
     this.container.setAttribute('role', 'table');
-    this.container.setAttribute('aria-label', 'Network nodes table');
+    this.container.setAttribute('aria-label', 'The network as a table');
 
     // Toolbar: filter + flagged-only + live row count
     const toolbar = document.createElement('div');
@@ -92,7 +93,7 @@ export class TableView {
     this.scrollEl.className = 'table-scroll';
     this.scrollEl.setAttribute('role', 'rowgroup');
     this.scrollEl.tabIndex = 0;
-    this.scrollEl.setAttribute('aria-label', 'Table rows. Use arrow keys to move, Enter to open a node.');
+    this.scrollEl.setAttribute('aria-label', 'Table rows. Use arrow keys to move, Enter to open an account.');
     this.spacerEl = document.createElement('div');
     this.spacerEl.className = 'table-spacer';
     this.rowsEl = document.createElement('div');
@@ -108,17 +109,18 @@ export class TableView {
 
     this.emptyEl = document.createElement('div');
     this.emptyEl.className = 'table-empty';
-    this.emptyEl.textContent = 'No nodes to show. Load data to populate the table.';
+    this.emptyEl.textContent = 'There is nothing to show. Choose another way to connect accounts.';
 
     this.container.append(toolbar, this.headerEl, this.scrollEl, this.emptyEl);
     this._built = true;
   }
 
-  setNodes(nodes, communityNameFor) {
+  setNodes(nodes, communityNameFor, own) {
     this.build();
     const list = Array.isArray(nodes) ? nodes : [];
     this.nodeById = new Map(list.map(n => [n.id, n]));
-    this.allRows = buildTableRows(list, communityNameFor);
+    this.allRows = buildTableRows(list, communityNameFor, own);
+    if (!this.sorted) this.sortKey = this.allRows.some(r => r.flagged) ? 'together' : 'posts';
     this.activeIndex = -1;
     this.applyFilterSort();
   }
@@ -129,7 +131,7 @@ export class TableView {
 
     const n = this.viewRows.length;
     this.spacerEl.style.height = (n * ROW_HEIGHT) + 'px';
-    this.countEl.textContent = `${n.toLocaleString()} of ${this.allRows.length.toLocaleString()} node${this.allRows.length === 1 ? '' : 's'}`;
+    this.countEl.textContent = `${n.toLocaleString()} of ${this.allRows.length.toLocaleString()} row${this.allRows.length === 1 ? '' : 's'}`;
     this.emptyEl.style.display = this.allRows.length === 0 ? 'block' : 'none';
 
     if (this.activeIndex >= n) this.activeIndex = n - 1;
@@ -139,6 +141,7 @@ export class TableView {
   }
 
   toggleSort(key) {
+    this.sorted = true;
     if (this.sortKey === key) {
       this.sortDir = this.sortDir === 'asc' ? 'desc' : 'asc';
     } else {

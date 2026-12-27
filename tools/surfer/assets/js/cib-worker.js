@@ -62,7 +62,7 @@ async function detect(rows, window, meaning) {
   for (let i = 0; i < groups.length; i++) {
     const g = groups[i], mine = parts[i], label = `Group ${i + 1} of ${groups.length}`;
     progress(`${label}: comparing names and text`);
-    const e = groupEvidence(mine, window), created = new Map(), times = new Map();
+    const e = groupEvidence(mine, window, r.precision.dateOnly), created = new Map(), times = new Map();
     for (const x of mine) { names.set(x.user, x.name); if (x.created) created.set(x.user, x.created); if (!times.has(x.user)) times.set(x.user, []); times.get(x.user).push(x.t); }
     Object.assign(g, { posts: mine.length, times: e.moments.length, links: e.links.length, reposts: e.reposts.length });
     const alike = await groupSimilarUsernames(g.users.map(u => [u, names.get(u)]), LIKE_NAME, yieldNow);

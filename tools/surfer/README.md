@@ -12,11 +12,26 @@ Exported reports are single HTML files with everything inside and no scripts, so
 
 ## Getting started
 
-1. Open the tool and drop a file on the first screen, or choose "Open the sample" to try an invented dataset.
+1. Open the tool and drop a file on the first screen. "Learn it step by step" goes through a real case instead, and "Open the sample" opens an invented dataset.
 2. The second screen says what Surfer understood: how many posts and accounts, the date range, and what the file can support. A file without links cannot show shared links, and only X/Twitter exports contain retweets.
 3. Choose "Open the explorer". The network appears, with a timeline of posts above it.
 4. Choose "Look for coordination". The headline says how many accounts act together and how many would by chance, and the card below lists the groups.
-5. Switch "Connect accounts by" to "Accounts that act together" to see only those accounts and what links them. Click any dot to see with whom it acts, how often, and its posts.
+5. Click a name in a group, a dot in the network or a row in the table to open the account: with whom it acts and how often, all its posts in the order of time, and which other accounts posted the same words. Choose one of the accounts it acts with to see the two side by side, with every time and every link they had in common.
+6. Switch "Connect accounts by" to "Accounts that act together" to see only those accounts and what links them.
+
+## The example
+
+"Learn it step by step" on the first screen goes through a real file: 6,463 posts on Twitter from the week of Thanksgiving 2015, 23 to 29 November, by 150 accounts that Twitter linked to the Internet Research Agency in Russia. On the evening of 26 November dozens of these accounts said that turkeys from "Koch Farms", sold by Walmart, had poisoned people in New York. The US agriculture department and New York health officials found no such cases, as [Food Processing](https://www.foodprocessing.com/home/news/11313975/before-meddling-in-us-elections-the-russians-picked-on-food) wrote in 2018 after reporting by the Wall Street Journal.
+
+**Where the posts come from.** [FiveThirtyEight published](https://github.com/fivethirtyeight/russian-troll-tweets) close to 3 million posts of 2,848 such accounts in 2018. Darren Linvill and Patrick Warren of Clemson University collected them. The accounts are on the lists that Twitter gave to the US Congress in November 2017 and June 2018. That repository has no licence file. FiveThirtyEight's [data repository](https://github.com/fivethirtyeight/data) lists the data set and says that its data sets are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) unless noted otherwise.
+
+**What is in the file.** All posts in English that the accounts wrote themselves in that week. Left out were reposts, because the source does not say whose post was repeated; the accounts that the researchers class as right or left trolls (1,364 posts by 60 accounts), because many of their posts insult people; 283 posts with swear words; and 47 posts about religion, skin color, origin or sexuality by accounts that are not news accounts.
+
+**What was changed.** The names of other people were replaced by "@…". Short t.co links were taken out of the texts, and the addresses behind them are in the column `links`. Characters that the source had broken were removed.
+
+**What comes out.** Within one minute, 62 accounts in two groups act together, and chance would give about 12. Two are news accounts that posted within a minute of each other 334 times, mostly the same headlines. Each of the other 60 posted at least four different links within a minute of one of the others. All 60 are among the 107 accounts that the researchers had put in one class, "Fearmonger"; the other 47 of that class are in no group. With five minutes it is 59 accounts, 57 of them the same, and about 13 by chance. With 30 minutes it is 75, and about 39 by chance. In the three days before the story only the two news accounts act together.
+
+**What is not known.** How Twitter recognised the accounts cannot be checked from the file. And every account in it is on Twitter's list, so it cannot show how often Surfer names an ordinary account.
 
 ## How it counts
 
@@ -77,11 +92,12 @@ Reading, parsing and indexing a file run in a background worker, and so do the c
 - A group that takes turns, for example posting at a steady ten-minute offset, is missed by a shorter window.
 - Small or loose groups can be missed. In invented crowds of 1,000 accounts over two weeks, with a one-minute window, a group of 8 that posted together 6 times was found in 40 of 40 runs, and a group of 5 that did so 3 times in 29 of 40. During an invented news surge the group of 8 was found in 25 of 40 runs, and in 34 of 40 with a 30-second window.
 - A few unrelated accounts can be listed. With nobody coordinating, 4 of 40 runs listed any account, and 7 of 40 during a surge, usually a single pair. When a real group is present, one to four unrelated accounts were listed beside it on average, as small groups of their own.
-- These tests used invented data. The check has not yet been measured on a real, documented campaign.
+- The numbers in the last two points come from invented data. On the real posts of the example the check found 60 of the 107 accounts of one class. A group of 6 planted into the same file, which posted together 8 times, was not found, nor was a group of 12 that did so 20 times: on such a busy evening chance brings many accounts together, so the check asks for more repeats from everybody. If you look for a small group, choose the days on which it was active and the rest was quiet.
+- On accounts that are not known to act together, the posts of 100 US senators ([FiveThirtyEight](https://github.com/fivethirtyeight/data/tree/master/twitter-ratio), CC BY 4.0) in 42 weeks of 2017, each week checked on its own within one minute, three weeks listed one pair and none a larger group. Their links could not be compared, because that file only holds shortened ones.
 
 ## For developers
 
-There is no build step: serve the folder with any static server and open `index.html`. `node --test tests/surfer.test.mjs` runs the tests, including the check on the bundled sample.
+There is no build step: serve the folder with any static server and open `index.html`. `node --test tests/surfer.test.mjs` runs the tests, including the check on the invented sample and on the posts of the example. The steps of the example are in `../learn/steps/surfer.js`. With `?learn` in the address Surfer keeps no recovery copy, and hands its parts to the example as `window.kitLearn`.
 
 Main files in `assets/js/`: `app.js` wires the page; `import-worker.js` reads files; `co-action.js` holds the whole method, counting and chance check, and `cib-worker.js` runs it off the page; `evidence.js` turns a result into the numbers that the screen, report, CSV and case file show; `cib-algorithms.js` normalizes links and compares names and texts; `graph-worker.js` runs community detection and network measures from `graph-algorithms.js`; `visualization.js` draws the network with cosmos.gl 2.5.0, vendored in `vendor/`; `report-generator.js` writes the HTML and CSV reports. `transformers.min.js` is a vendored copy of `@xenova/transformers` 2.17.2. The page uses the toolkit's shared stylesheet, `../shared/toolkit.css`.
 

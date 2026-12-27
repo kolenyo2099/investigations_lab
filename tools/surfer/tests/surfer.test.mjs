@@ -6,12 +6,15 @@ import { readFileSync } from 'node:fs';
 globalThis.window = globalThis; globalThis.HTMLElement = globalThis.Node = class {}; globalThis.addEventListener ||= () => {};
 const at = (f) => new URL(`../assets/js/${f}.js`, import.meta.url);
 const { findCoAction, timePrecision, momentsOf, createdTogether, METHOD } = await import(at('co-action'));
-const { rowsFromPosts, groupEvidence, accountIndex, networkOf, packDetection, unpackDetection } = await import(at('evidence'));
+const { rowsFromPosts, groupEvidence, pairEvidence, sameWords, accountIndex, networkOf, packDetection, unpackDetection } = await import(at('evidence'));
 const { normalizeRawData, dropRepeats } = await import(at('normalization'));
 const { parseTimestamp, convertCSVToUnified } = await import(at('data-loader'));
 const { generateInvestigationReport, generateCSVReport } = await import(at('report-generator'));
 const { generateCoordinatedCluster, buildDetectionReportCard } = await import(at('synthetic-injection'));
 const { mulberry32 } = await import(at('graph-algorithms'));
+const { ProgressiveFileLoader } = await import(at('performance-utils'));
+const { extractUrlCoshareNetwork } = await import(at('network-extraction'));
+const { postMatchesNode } = await import(at('post-utils'));
 const { setVerdicts } = await import(at('verdicts'));
 
 const T0 = 1772323200 + 37; // 1 March 2026
@@ -102,6 +105,43 @@ test('CSV times and IDs', async () => {
   const map = { authorId: 'i', authorUsername: 'n', postId: 'p', timestamp: 't', text: 'x' }, rows = [['1.2E+18', 'ann', '1', '2026-03-01 10:00', 'a'], ['1.2E+18', 'bob', '2', '2026-03-01 10:00', 'b'], ['1.2E+18', 'bob', '2', '2026-03-01 10:00', 'b']];
   const out = await convertCSVToUnified({ headers: ['i', 'n', 'p', 't', 'x'], rows }, map, 'iso');
   assert.deepEqual(out.map(p => p.data.author.id), ['ann', 'bob'], 'rounded IDs do not merge accounts, repeated rows are dropped');
+});
+
+const said = (name, desc, more = {}) => ({ data: { desc, author: { id: name, uniqueId: name }, createTime: T0, ...more } });
+
+test('CSV: links from their column, hashtags and names from the text, no author ID needed', async () => {
+  const map = { authorUsername: 'n', postId: 'p', timestamp: 't', text: 'x', links: 'l' }, day = '2026-03-01 10:00';
+  const rows = [['ann', '1', day, 'Look @bob, #a_b and mail@c.org https://t.co/xyz', 'https://www.a.org/1?utm_source=t https://b.org/2'], ['bob', '2', day, 'see https://c.org/3', '']];
+  const [a, b] = (await convertCSVToUnified({ headers: ['n', 'p', 't', 'x', 'l'], rows }, map, 'iso')).map(p => p.data);
+  assert.equal(a.author.id, 'ann'); assert.deepEqual(a.urls.map(u => u.url), ['a.org/1', 'b.org/2'], 'the short link in the text stands for one of them'); assert.deepEqual(b.urls.map(u => u.url), ['c.org/3']);
+  assert.deepEqual(a.challenges.map(h => h.title), ['a_b']); assert.deepEqual(a.textExtra.map(m => m.userUniqueId), ['bob']);
+});
+
+test('two accounts: every number says the same', async () => {
+  const link = (k) => ({ links: [`x.org/${k}`] }), rows = [row('a', 0, link(1)), row('b', 30, link(1)), row('a', 50), row('b', 100), row('a', 125, link(2)), row('b', 170, link(2)), ...[1, 2, 3].flatMap(k => [row('a', k * 9000, link(k + 2)), row('b', k * 9000 + 9, link(k + 2))])];
+  const [pair] = (await check([...rows, ...crowd(30, 2, 20)])).pairs, e = pairEvidence(rows, 'a', 'b', { window: 60, precision: { dateOnly: 0 } });
+  assert.deepEqual([pair.sync, pair.links], [e.moments.length, e.links.length]); assert.equal(groupEvidence(rows, 60).moments.length, pair.sync);
+  assert.equal(groupEvidence([row('a', -37 - 86400), row('b', -37 - 86400)], 60, 1).moments.length, 0, 'a date without a time is not a time together');
+});
+
+test('the same words, whatever stands around them', () => {
+  const posts = [said('ann', 'This tradegy is on #FSIS https://a.org/1'), said('bob', '@ann this tradegy is on! #KochFarms'), said('cat', 'RT @ann: This tradegy is on'), said('ann', 'This tradegy is on'), said('dan', 'so sad'), said('eve', 'So sad!')];
+  assert.deepEqual(sameWords(posts, posts[0]), ['bob']); assert.deepEqual(sameWords(posts, posts[4]), [], 'a few words are too common to say anything');
+});
+
+test('a link in the network leads to its posts', async () => {
+  const posts = [said('ann', '', { urls: [{ url: 'a.org/1' }] }), said('bob', '', { urls: [{ url: 'a.org/1' }, { url: 'b.org' }] })], net = await extractUrlCoshareNetwork(posts), dot = net.nodes.find(n => n.id === 'url_a.org/1');
+  assert.deepEqual([dot.type, dot.count], ['link', 2]); assert.equal(posts.filter(p => postMatchesNode(p, dot)).length, 2);
+});
+
+test('the example: what its steps and the README say', async () => {
+  const table = await new ProgressiveFileLoader(() => {}, () => {}).loadCSV(new Blob([readFileSync(new URL('../samples/thanksgiving-2015.csv', import.meta.url))]));
+  const posts = await convertCSVToUnified(table, { authorUsername: 'author', postId: 'tweet_id', timestamp: 'publish_date', text: 'content', links: 'links', followers: 'followers' }, 'us'), kind = new Map(table.rows.map(r => [r[0], r[6]]));
+  assert.deepEqual([posts.length, new Set(posts.map(p => p.data.author.id)).size], [6463, 150]);
+  const one = await detect(posts), five = await detect(posts, 300), size = (d) => [d.suspiciousUsers.size, Math.round(d.chanceAccounts)];
+  assert.deepEqual([size(one), size(five), size(await detect(posts, 1800))], [[62, 12], [59, 13], [75, 39]]); assert.equal([...five.suspiciousUsers].filter(u => one.suspiciousUsers.has(u)).length, 57);
+  assert.deepEqual(one.groups.map(g => [g.users.length, g.times]), [[2, 334], [60, 65]]); assert.ok(one.groups[1].users.every(u => kind.get(u) === 'Fearmonger')); assert.equal([...kind.values()].filter(k => k === 'Fearmonger').length, 107);
+  const before = await detect(posts.filter(p => p.data.createTime < Date.UTC(2015, 10, 26) / 1000)); assert.deepEqual([...before.names.values()].sort(), ['SCREAMYMONKEY', 'SPECIALAFFAIR']);
 });
 
 test('the sample: its twelve planted accounts and nobody else', async () => {

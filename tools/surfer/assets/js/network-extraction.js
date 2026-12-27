@@ -344,7 +344,7 @@ export async function extractUrlCoshareNetwork(posts, onProgress) {
                 seen.add(u.url);
                 const urlId = `url_${u.url}`;
                 if (!nodeMap.has(urlId)) {
-                    nodeMap.set(urlId, { id: urlId, label: u.domain || u.url, type: 'hashtag', count: 0 });
+                    nodeMap.set(urlId, { id: urlId, label: u.url, type: 'link', count: 0 });
                 }
                 nodeMap.get(urlId).count++;
                 links.push({ source: authorId, target: urlId, postId: post.item_id });

@@ -22,6 +22,9 @@ export class TimelineView {
     this.canvas.className = 'timeline-canvas';
     this.container.appendChild(this.canvas);
     this.ctx = this.canvas.getContext('2d');
+    this.dates = document.createElement('div'); // the first and last day, and when most was posted
+    this.dates.className = 'timeline-dates hint';
+    this.container.after(this.dates);
 
     this.model = null;        // last built bins {min,max,binSize,...}
     this.brushSec = null;     // [startSec, endSec] | null
@@ -47,7 +50,15 @@ export class TimelineView {
       return;
     }
     this.model = buildTimelineBins(timestamps, { numBins, indices, flaggedMask });
+    this.writeDates();
     this.render();
+  }
+
+  writeDates() {
+    const { bins, min, max, binSize, count } = this.model, most = bins.indexOf(Math.max(...bins)), day = { day: 'numeric', month: 'short', year: 'numeric' };
+    const at = (t, how = {}) => new Date(t * 1000).toLocaleString('en-GB', { ...day, ...how, timeZone: 'UTC' }), clock = { hour: '2-digit', minute: '2-digit' }, from = min + most * binSize, to = from + binSize;
+    const until = at(from) === at(to) ? new Date(to * 1000).toLocaleTimeString('en-GB', { ...clock, timeZone: 'UTC' }) : at(to, clock);
+    this.dates.replaceChildren(...(count ? [at(min), `Most posts: ${bins[most].toLocaleString('en-US')}, ${at(from, clock)} to ${until} UTC`, at(max)] : []).map(t => Object.assign(document.createElement('span'), { textContent: t })));
   }
 
   // Reflect the date inputs onto the brush without firing onBrush.

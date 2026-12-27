@@ -44,8 +44,20 @@ export function rowsByGroup(rows, groups) {
   return out;
 }
 
+/** When two accounts acted together, counted as in co-action.js: after each time, a full window has to pass. */
+function occasions(rows, window) {
+  const s = rows.filter(r => r.t > 0).sort((x, y) => x.t - y.t), out = [];
+  let free = -Infinity, lo = 0;
+  s.forEach((r, i) => {
+    while (lo < i && s[lo].t < Math.max(free, r.t - window)) lo++;
+    for (let j = lo; j < i; j++) if (s[j].user !== r.user) { const start = s[j].t; out.push({ start, seconds: r.t - start, accounts: 2, posts: s.filter(o => o.t >= start && o.t <= r.t) }); free = r.t + window; break; }
+  });
+  return out;
+}
+
 /** When a group acted together, and which links and posts its accounts shared within the window. */
-export function groupEvidence(rows, window) {
+export function groupEvidence(all, window, dateOnly = 0) { // dateOnly: posts at midnight have a date and no time, so they are not compared
+  const rows = dateOnly ? all.filter(r => r.t % 86400 !== 0) : all;
   const shared = (itemsOf) => {
     const by = new Map();
     for (const r of rows) for (const it of new Set(itemsOf(r))) { if (!by.has(it)) by.set(it, []); by.get(it).push(r); }
@@ -58,7 +70,7 @@ export function groupEvidence(rows, window) {
     });
     return out.sort((a, b) => b.accounts - a.accounts || a.start - b.start);
   };
-  return { moments: momentsOf(rows, window), links: shared(r => r.links), reposts: shared(r => (r.repost ? [r.repost] : [])) };
+  return { moments: new Set(rows.map(r => r.user)).size === 2 ? occasions(rows, window) : momentsOf(rows, window), links: shared(r => r.links), reposts: shared(r => (r.repost ? [r.repost] : [])) };
 }
 
 /** account -> { group, partners, sync, links, reposts }: its highest count with any one other account. */
@@ -76,6 +88,22 @@ export function accountIndex(det) {
   out.forEach(x => x.partners.sort((a, b) => b.sync - a.sync || b.links - a.links || b.reposts - a.reposts));
   cache.set(det, out);
   return out;
+}
+
+/** What two accounts did together: every time that was counted, and each link and repost both posted. */
+export const pairEvidence = (rows, a, b, det) => groupEvidence(rows.filter(r => r.user === a || r.user === b), det.window, det.precision.dateOnly);
+
+/** The other accounts that posted the same words, leaving out names, hashtags, links and punctuation. Retweets are the same by nature. */
+const words = (t) => t.toLowerCase().replace(/https?:\/\/\S+|[@#][\p{L}\p{M}\p{N}_…]+/gu, ' ').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+const told = new WeakMap(), SHORT = 15;
+export function sameWords(posts, post) {
+  const own = (p) => (p?.data?.desc && p.data.repost?.kind !== 'retweet' && !/^RT @\w+:/.test(p.data.desc) ? words(p.data.desc) : ''), name = (p) => String(p?.data?.author?.uniqueId || '');
+  if (!told.has(posts)) {
+    const by = new Map();
+    for (const p of posts) { const w = own(p); if (w.length < SHORT) continue; if (!by.has(w)) by.set(w, new Set()); by.get(w).add(name(p)); }
+    told.set(posts, by);
+  }
+  return [...told.get(posts).get(own(post)) || []].filter(n => n && n !== name(post));
 }
 
 /** "together 6 times, 2 shared links" */
