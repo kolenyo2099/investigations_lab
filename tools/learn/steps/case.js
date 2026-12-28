@@ -13,6 +13,7 @@ const ONE = 'The hospital was hit by artillery fire on 3 March 2022', TWO = 'The
 
 const K = () => win.KitCase, f = (n) => K().all('finding').find(x => x.n === n), s = (n) => K().all('source').find(x => x.n === n), dlg = () => $('#dlg'), here = (q) => () => box()?.querySelector(q), view = (v) => `#nav [data-go="${v}"]`;
 const photo = async (w = win) => { const b = await (await fetch(J.photo.data)).blob(); return new w.File([b], J.photo.name, { type: J.photo.type }); };
+const again = async () => { const e = $('#one'); e.click = () => {}; try { $('#dlg [data-act=verify]').click(); } finally { delete e.click; } give(e, await photo()); }; // the same photo, without the window that asks for a file
 const ready = () => until(() => win.KitCase && win.KitBar, 15000).then(() => K().ready);
 async function empty() { await ready(); for (const c of await K().list()) await K().destroy(c.id); win.localStorage.removeItem('kit-learn-who'); }
 async function upTo(n) { // the case as it is at the beginning of a part, for people who jump there
@@ -55,13 +56,15 @@ export default [
   { t: `Type <b>when</b> you collected it: <b>${today}</b>.`, h: 'Things on the internet change and disappear.', at: '#dlg [name=collected]', text: today },
   { t: 'Type <b>how</b> you got it.', h: 'So that someone else could do the same and compare.', at: '#dlg [name=how]', text: HOW, any: true },
   { ...save('From now on everybody can see where the photo comes from.'), done: () => !!s(1).how },
+  { t: 'Click <b>Compare with a file</b>.', h: 'Weeks later somebody gives you “the same” photo. Is it really the same? The example gives the file once more.', at: '#dlg [data-act=verify]', instead: true, run: again, done: () => !!s(1).verified },
+  { t: '<b>Identical</b>: not one byte has changed.', h: 'The time of the comparison is noted here. The buttons below show, save or remove the copy in the case, or open the photo in other tools of the kit.', at: '#dlg .kv', look: true },
   { ...close },
   { t: 'Click <b>Add a link</b>.', h: 'The page asks for an address. The example gives the report of the attack by the news agency AP and Frontline.', at: '#view [data-act=add-link]', instead: true, run() { win.prompt = () => REPORT; $('#view [data-act=add-link]').click(); }, done: () => dlg().open && !!s(2) },
   { t: 'Give it a <b>name</b> that says what it is.', at: '#dlg [name=name]', text: PAPER, any: true },
   { t: 'A link can break. <b>Archive</b> the page.', h: 'These buttons ask an archive to keep a public copy. The archive then knows that someone is interested in the page. Safer: save the page yourself and add it here as a file.', at: () => $('#dlg a[href*="web.archive.org/save"]')?.closest('.acts'), look: true },
   { ...save(), done: () => s(2).name !== REPORT },
   { ...close },
-  { t: 'Two sources: a <b>file</b> and a <b>link</b>.', h: 'Of the photo there is a fingerprint and a copy. Of the link there is only the address, until someone saves the page.', at: '#view .card', look: true },
+  { t: 'Two sources: a <b>file</b> and a <b>link</b>.', h: 'Of the photo there is a fingerprint and a copy. Of the link there is only the address, until someone saves the page. <b>Save the list of sources (.csv)</b> makes a table of them.', at: '#view .card', look: true },
 
   { part: 'Save from a tool', page: THERE, async enter() { await upTo(3); await finished(); }, async before() { if (!win.kitLearn?.A) await finished(); strip().dataset.shown = 1; strip().style.display = 'flex'; }, t: 'Now <b>Standpoint</b>, with the hospital finished.', h: 'Every tool of the kit has this line at the top. It shows which case is open.', at: strip, look: true },
   { t: 'Click <b>Save to case</b>.', at: () => all('.kit-context button').find(b => b.textContent === 'Save to case'), done: () => box()?.open },
@@ -88,14 +91,15 @@ export default [
   { t: 'Tick <b>Regional hospital</b>.', at: () => $('#dlg [name=subj]')?.closest('label'), done: () => $('#dlg [name=subj]').checked },
   { ...save('It stays a lead for now. A report by others is a lead too, until you have checked it.'), done: () => f(3).source === s(2).id },
   { ...close },
+  { t: 'A long list can be <b>searched</b> and filtered.', h: 'By status, tool, source, or whom it concerns. <b>Save as a spreadsheet (.csv)</b>, below, writes all findings into a table.', at: '#view .filters', look: true, free: true },
 
   { part: 'See it together', enter: () => upTo(5), t: 'Click <b>Subjects</b>.', at: view('subjects') },
   { t: 'Everything about the <b>hospital</b>, from two sources.', h: 'Useful for a person or a vehicle that turns up in several videos. That it is the same one is your judgment. No tool decides it.', at: '#view .card', look: true },
   { t: 'Click <b>Timeline</b>.', at: view('time') },
-  { t: 'The attack, and <b>39 days later</b> the photo.', h: 'Only findings with a date appear here. So the photo shows the building as it was on 11 April, not on the day of the attack.', at: '#view .card', look: true },
+  { t: 'The attack, and <b>39 days later</b> the photo.', h: 'Only findings with a date appear here. The photo shows the building on 11 April, not on the day of the attack. <b>Open in the Event Data Explorer</b> puts those that also have a place on a map timeline.', at: '#view .card', look: true },
   { t: 'Click <b>Map</b>.', at: view('map') },
   { t: 'Tick <b>Street map background</b>.', h: 'Without it nobody is contacted. With it, OpenStreetMap’s server sees which area you look at. For some cases that is already too much.', at: () => $('#tiles')?.closest('label'), done: () => $('#tiles').checked },
-  { t: 'Green: this place is <b>checked</b>.', h: 'Orange is a lead, grey was ruled out. If several places are possible for one photo, a table below lists what speaks for and against each.', at: '#map', look: true, free: true },
+  { t: 'Green: this place is <b>checked</b>.', h: 'Orange is a lead, grey was ruled out. If several places are possible for one photo, a table below lists what speaks for and against each. <b>Save places (.geojson)</b> is for map programs.', at: '#map', look: true, free: true },
 
   { part: 'Write it up', enter: () => upTo(6), t: 'Click <b>Write-up</b>.', at: view('write') },
   { t: 'Type a <b>title</b>.', at: '#wtitle', text: TITLE, any: true },

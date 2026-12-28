@@ -77,7 +77,7 @@ export default [
   ...search(LETTERS, 'Article 12 protects letters. Will it come first?'),
   { t: () => `No. <b>Article 12</b> comes only as number ${lines('#results').findIndex(l => /^Article 12,/.test(l.name)) + 1}.`, h: 'The word “police” brings texts about arrest and about being a person before the law. Again there is no step. Read down the list, and try other words.', at: '#results', look: true },
   ...search(PRIVACY),
-  { t: 'Now <b>Article 12</b> is first in all six languages.', h: 'Ask for the same thing in several ways, as you would ask a person. What no search brings can still be there.', at: '#results', look: true },
+  { t: 'Now <b>Article 12</b> is first in all six languages.', h: 'Ask for the same thing in several ways, as you would ask a person. What no search brings can still be there. With <b>Show the closest</b> above the list you see up to 50 items.', at: '#results', look: true },
 
   { part: 'Tag and save', enter: began(), ...choose(MARRIAGE)[0] },
   ...choose(MARRIAGE, 'It holds Article 16 and the part of the recording where it is read. Give them a name of your own.').slice(1),

@@ -72,6 +72,7 @@ export default [
   { t: 'Choose <b>90°</b>.', h: 'The hour is not known. In the morning the same shadows mean south, in the evening north. So allow this whole half, shown in yellow on the map. Too narrow a direction can rule out the true place.', at: '#tol', pick: '90' },
   { t: 'There are more ways to find the direction.', h: 'This list names them: a road or a summit that you know, the photo’s own data, the person who took it. If nothing helps, choose <b>I don’t know</b>. The search then takes longer.', at: 'details.how', look: true, free: true },
   { t: 'Leave the focal length empty.', h: 'This file does not say which lens was used. The tool then works it out together with the place.', at: '#focal', look: true },
+  { t: 'If nothing fits, look under <b>More options</b>.', h: 'There you can try up to 441 places in the square instead of 121. Or only places of one kind that OpenStreetMap knows, such as viewpoints or ruins.', at: () => $('#gridN').closest('details'), look: true, free: true },
 
   // ---------------------------------------------------------------- 4
   { part: 'Search and read', enter: () => begin(4), t: 'Click <b>Find matching places</b>.', h: 'The tool loads the heights of the ground, works out the skyline for every place, and compares it with yours.', at: '#run', done: over, slow: 'The heights are being loaded and compared. That can take half a minute.', most: 120000, after: take },

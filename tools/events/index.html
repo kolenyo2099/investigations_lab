@@ -365,7 +365,7 @@ td.nowrap{white-space:nowrap}
   .btn{min-height:38px}.btn.sm{min-height:34px}
   select,input[type=search],input[type=text],input[type=number],input[type=date],input[type=url]{font-size:16px;min-height:38px}
   .legend div:has(>.lg-size){display:none}
-  #drawer{top:max(20%,var(--strip,0px));width:100%;border-left:0;border-top:1px solid var(--line-2);border-radius:14px 14px 0 0}
+  #drawer{top:max(20%,calc(100px + env(safe-area-inset-top,0px)),var(--strip,0px));width:100%;border-left:0;border-top:1px solid var(--line-2);border-radius:14px 14px 0 0}
   .stat .v{font-size:22px}
   .bd-row{grid-template-columns:minmax(0,1fr)}
 }

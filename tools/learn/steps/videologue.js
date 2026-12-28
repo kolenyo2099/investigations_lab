@@ -31,6 +31,7 @@ const found = (h) => ({ t: 'Click <b>See what was found</b>.', h, at: '#rev-go',
 export default [
   { part: 'Try one film', enter: fresh, t: 'Click <b>Change what it looks for</b>.', h: 'Three short films show the same car park within five minutes. Which cars leave? The tool makes a list of what is in a film. First choose what should be in the list.', at: '#look-go' },
   { t: 'Untick <b>Faces</b>.', h: 'The question is about cars, and about people near them. What you do not need makes the list longer. You can search again for something else later.', at: () => $('#look [name=faces]').closest('label'), done: () => !$('#look [name=faces]').checked },
+  { t: 'Your own words work too: <b>Something you describe</b>.', h: 'For what is not in these lists, you can type up to five short descriptions in English, such as “watchtower” or “yellow bus”. That needs one more model, and every description makes the search slower.', at: () => $('#look [name=described]').closest('label'), look: true },
   { t: 'Leave <b>weapons and victims</b> off, unless you need them.', h: 'These two are often wrong, and nobody has tested them on footage from investigations. What they find stays marked as a lead until a person has looked at it.', at: '.leads', look: true },
   { t: 'Click <b>Choose videos</b> and open the first film.', h: () => `Begin with one film, in which you can count the cars yourself. The tool would now download its models, about ${megabytes()} MB, once. The example brings along what the larger one said about these films, so nothing is downloaded.`, at: '#pick', instead: true, run: () => read([F1]), slow: 'Reading the film.', done: () => shown('#scr-review') },
   { t: () => `<b>${$('#rev h2').textContent}.</b>`, h: 'The tool looked at one picture every half second. What is shorter than that can be missed. Read the note below as well: if something is not in the list, it can still be in the film.', at: '#rev', look: true },
@@ -64,7 +65,7 @@ export default [
   { t: 'Click the picture of the <b>blue car</b>.', h: 'It has left its place and is at the right edge now.', at: pic(BLUE2), done: open() },
   { t: 'Click <b>Watch this moment in the video</b>.', at: '[data-d=play]', done: () => $('#d-view video')?.readyState >= 2 },
   { t: 'The blue car <b>drives out</b> of the picture.', h: 'A list says that something is there. What happens you see only in the film. Times count from the start of a file, so always write down which file.', at: '#d-view', look: true, free: true },
-  { t: 'Click <b>The label is right</b>.', h: 'It is a car. From now on the entry says that a person has checked it, also in everything that you export.', at: '[data-d=confirmed]', done: () => $('[data-d=confirmed]').ariaPressed === 'true' },
+  { t: 'Click <b>The label is right</b>.', h: 'It is a car. From now on the entry says that a person has checked it, also in everything that you export. For several at once, tick them in the list and click <b>Mark as right</b>.', at: '[data-d=confirmed]', done: () => $('[data-d=confirmed]').ariaPressed === 'true' },
   { t: `Type <b>${LEAVING}</b>.`, h: 'Your own label takes the place of the tool’s word. Use it when that word is wrong or says too little.', at: '#d-own', text: LEAVING, any: true },
   { t: 'Click <b>Close</b>.', at: '#dlg [data-close]', done: () => !$('#dlg').open },
 
@@ -78,7 +79,7 @@ export default [
   { t: 'Click <b>Same subject</b>.', h: `A subject is one person or one thing that you follow through your films. Your browser asks for a name. The example writes “${SILVER}”.`, at: '#picked [data-act=subject]', instead: true, run: () => answer('prompt', SILVER, '#picked [data-act=subject]'), done: () => /Now part of/.test($('#picked').textContent) },
   view('Subjects', 'subjects', 'Here is everything that you know about it.'),
   { t: 'Write down <b>why</b> it is the same car.', h: 'Others have to be able to follow you. You could also write what speaks against it: no license plate can be read here.', at: '#s-about', text: WHY, any: true },
-  { t: 'The bars show <b>where it appears</b>.', h: 'Three films, three bars. A click on a bar opens that moment. A gap would only mean that nobody has found it there. It would not prove that the car was gone.', at: () => $('.lane')?.closest('.card'), look: true, free: true },
+  { t: 'The bars show <b>where it appears</b>.', h: 'Three films, three bars. A click on a bar opens that moment. A gap would only mean that nobody has found it there, not that the car was gone. <b>Find more that look like it</b> goes on searching.', at: () => $('.lane')?.closest('.card'), look: true, free: true },
 
   { part: 'Show what is gone', enter: checked, ...view('Found things', 'things', 'Next, the dark red car.'), before: () => { if ($('#dlg').open) $('#dlg [data-close]').click(); }, skip: () => $('#views [data-view=things]').ariaPressed === 'true' },
   { t: 'Click the picture of the <b>dark red car</b>.', h: 'In film 2 it still stands in front of the orange lift. For film 3 the list has no entry.', at: pic(RED2), done: open() },

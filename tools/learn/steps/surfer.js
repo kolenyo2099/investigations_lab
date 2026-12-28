@@ -69,7 +69,7 @@ export default [
   { t: 'Write down <b>why</b>.', h: 'Say what you read, so that somebody else can check it.', at: '.verdict textarea', text: WHY, any: true },
   close,
   { t: 'Click <b>Show these accounts as a network</b>.', at: '#view-coord-network-btn', done: () => $('#network-type').value === 'coordinationNetwork' && !busy() },
-  { t: 'Each <b>dot</b> is an account, each line two that acted together.', h: 'The colors of the lines are in the key. The pair with the headlines lies apart from the sixty. Click a dot to read the posts of an account.', at: '.graph-area', look: true, before: () => sleep(way.quick ? 0 : 2200) },
+  { t: 'Each <b>dot</b> is an account, each line two that acted together.', h: 'The colors of the lines are in the key. The pair with the headlines lies apart from the sixty. Click a dot to read the posts of an account. In the settings you choose what the color and the size of a dot mean.', at: '.graph-area', look: true, before: () => sleep(way.quick ? 0 : 2200) },
   { t: 'Click <b>Table</b>.', at: '#view-table-btn', before: () => $('#view-table-btn').scrollIntoView({ block: 'center' }), done: () => seen($('#table-view')) },
   { t: 'The same accounts as a <b>list</b>.', h: 'Those that acted together most often are at the top. The head of a column sorts by it, a row opens the account. So you can go through all of them and write down a verdict for each.', at: '#table-view', look: true },
 
