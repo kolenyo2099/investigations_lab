@@ -135,18 +135,35 @@ var StitchCore = (() => {
     return out;
   }
 
+  // One camera took all the photos, so all pairs share one field of view: the one with the smallest error over all points
+  // together. Few or blurred points fix it badly, so its uncertainty comes with it, as a share of every angle in the
+  // panorama. It is larger the flatter the error is around the best value, and the more the pairs contradict each other.
+  function sharedScale(sizes, pairs, idx, free) {
+    const count = (i) => pairs[i].pa.length / 2, sum = (fit) => idx.reduce((t, i) => t + fit(i).rmse ** 2 * count(i), 0);
+    const at = (x) => sum((i) => fitPair(pairs[i], sizes[i], sizes[i + 1], Math.exp(x))), own = sum((i) => free[i]);
+    const guess = idx.map((i) => free[i].s).sort((a, b) => a - b);
+    let x = Math.log(Math.min(12, Math.max(0.2, guess[Math.floor(guess.length / 2)]))), h = 0.1, mid = at(x), bend = 0;
+    for (let k = 0; k < 40 && h > 1e-3; k++) { // a parabola through three values, closer each time
+      const left = at(x - h), right = at(x + h); bend = (left + right - 2 * mid) / (h * h);
+      if (left < mid || right < mid) { x += left < right ? -h : h; mid = Math.min(left, right); if (x < -2 || x > 3) break; continue; }
+      const nx = x + (bend > 0 ? (left - right) / (2 * h * bend) : 0), next = at(nx); if (next < mid) { x = nx; mid = next; } h /= 4;
+    }
+    const h2 = 0.05, spare = 2 * idx.reduce((t, i) => t + count(i), 0) - 3 * idx.length - 1; bend = (at(x + h2) + at(x - h2) - 2 * mid) / (h2 * h2);
+    const spareOwn = spare - (idx.length - 1), strain = idx.length > 1 && spareOwn > 0 && own > 0 ? (mid - own) / (idx.length - 1) / (own / spareOwn) : 1;
+    return { s: Math.exp(x), share: bend > 0 && spare > 0 ? Math.sqrt(2 * mid / spare / bend * Math.max(1, strain)) : Infinity };
+  }
+
   // sizes: [{w,h}] per photo; pairs: [{pa,pb}] per neighbouring pair, each with at least 4 points.
   // The shared field of view comes from the pairs with plenty of points when there are any
   // (a few hand-placed points pin the turn well but the focal length poorly).
   const MANY = 12;
   function solve(sizes, pairs) {
-    const free = pairs.map((p, i) => fitPair(p, sizes[i], sizes[i + 1]));
-    const strong = free.filter((f, i) => pairs[i].pa.length / 2 >= MANY);
-    const src = (strong.length ? strong : free).map((f) => f.s).sort((x, y) => x - y);
-    const s = src[Math.floor(src.length / 2)];
+    const free = pairs.map((p, i) => fitPair(p, sizes[i], sizes[i + 1])), all = pairs.map((p, i) => i);
+    const strong = all.filter((i) => pairs[i].pa.length / 2 >= MANY);
+    const { s, share } = sharedScale(sizes, pairs, strong.length ? strong : all, free);
     const fits = pairs.map((p, i) => fitPair(p, sizes[i], sizes[i + 1], s));
     const ref = Math.floor((sizes.length - 1) / 2);
-    return { s, fovFromFewPoints: !strong.length, free, fits, ref, R: chain(fits.map((f) => f.R), ref) };
+    return { s, share, fovFromFewPoints: !strong.length, free, fits, ref, R: chain(fits.map((f) => f.R), ref) };
   }
 
   return { mul, tr, apply, rot, pairH, fitPair, hfovDeg, chain, layout, render, pointErrors, solve, MANY };

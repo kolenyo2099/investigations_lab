@@ -24,7 +24,7 @@
   <script src="assets/vendor/suncalc/suncalc.js"></script>
 
   <link rel="stylesheet" href="../shared/toolkit.css"/>
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261227.1"/>
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261228.1"/>
 
   <script src="assets/js/icons.js?v=20261130.1"></script>
 </head>
@@ -84,6 +84,10 @@
           <div class="results" id="summaryPanel" hidden>
             <p class="headline"><b id="totalPlaces">0</b> places in <b id="totalCategories">0</b> kinds</p>
             <button class="btn sm" type="button" onclick="addExhibit('map')" title="Adds the map with the pins that are shown, and these counts, to the report, as a figure">Add this search to the report</button>
+            <label class="fld" for="placesFind"><span>Find a kind or a name</span>
+              <input id="placesFind" type="search" placeholder="for example monument" autocomplete="off" spellcheck="false"/>
+            </label>
+            <p class="hint" id="placesFound" aria-live="polite"></p>
             <p class="hint">Untick a kind to hide its pins. Open a kind to list its places and click one to zoom to it.</p>
             <div id="categoryList"></div>
           </div>
@@ -105,6 +109,7 @@
             <button class="btn pri" type="button" id="streetViewOpen" onclick="showStreetView()">Show Street View here</button>
             <a class="lnk" id="googleMapsLink" href="#" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>
           </div>
+          <div id="groundResults" class="ground-results"></div>
           <details class="fsec" id="streetViewKeyBox">
             <summary class="fsec-h">Google Street View key</summary>
             <p class="hint">Google shows Street View inside other pages only with a Maps Embed API key. Create one in a Google Cloud project, enable the Maps Embed API (Google does not charge for it), and paste it here. It is kept only in this browser. Without a key, use Open in Google Maps.</p>
@@ -112,7 +117,6 @@
               <input type="password" id="googleStreetViewApiKey" placeholder="AIza..." autocomplete="off" spellcheck="false"/>
             </label>
           </details>
-          <div id="groundResults" class="ground-results"></div>
           <details class="fsec">
             <summary class="fsec-h">More options: also search Mapillary</summary>
             <p class="hint">Mapillary needs a free client token from your Mapillary developer account. The token is kept only in this browser, and searches are then sent to Mapillary as well.</p>
@@ -217,7 +221,7 @@
 
         <section class="mode-panel" id="anglesControls" hidden>
           <h2>Find road junctions by angle</h2>
-          <p class="hint">If a photo shows two roads meeting at a distinctive angle, this finds every junction with that angle inside an area. Draw the area with the polygon button at the top right of the map, then search.</p>
+          <p class="hint">If a photo shows two roads meeting at a distinctive angle, this finds every junction with that angle inside an area. Draw the area with the box or the polygon button at the top right of the map, then search.</p>
           <div class="grid2">
             <label class="fld" for="minAngle"><span>From (degrees)</span><input id="minAngle" type="number" value="80" step="1" min="0"/></label>
             <label class="fld" for="maxAngle"><span>To (degrees)</span><input id="maxAngle" type="number" value="90" step="1" min="0"/></label>
@@ -321,8 +325,8 @@
               <strong>Add the photo you want to locate</strong>
               <p class="hint">Drop one or more images here. They are read in this browser and never uploaded.</p>
               <button class="btn pri" type="button" onclick="document.getElementById('imageUpload').click()">Choose photos</button>
-              <a class="sample" href="../learn/?geolocator" target="_top"><span class="badge">1 photo · Example</span><strong>Above the Plaza de Mayo</strong><span class="muted">Find the spot in Buenos Aires where the photo was taken, then check its hour by a shadow.</span><span class="go">Learn it step by step</span></a>
-              <span class="hint">Photo: <a href="https://commons.wikimedia.org/wiki/File:Plaza_de_Mayo,_Buenos_Aires_20181103_154644.jpg" target="_blank" rel="noopener">Josefito123, Wikimedia Commons</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>, made smaller</span>
+              <a class="sample" href="../learn/?geolocator" target="_top"><span class="badge">1 photo, 4 film frames · Example</span><strong>Above the Plaza de Mayo</strong><span class="muted">Find the spot in Buenos Aires where the photo was taken, then check its hour by a shadow. Then try the other ways to search, and join frames of an old film.</span><span class="go">Learn it step by step</span></a>
+              <span class="hint">Photo: <a href="https://commons.wikimedia.org/wiki/File:Plaza_de_Mayo,_Buenos_Aires_20181103_154644.jpg" target="_blank" rel="noopener">Josefito123, Wikimedia Commons</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>, made smaller. Film: <a href="https://commons.wikimedia.org/wiki/File:1956-05-21_France_Digs_in_For_Total_War_in_Algeria.ogv" target="_blank" rel="noopener">Universal Newsreel, 1956, Wikimedia Commons</a>, public domain</span>
             </div>
             <div class="image-canvas-container">
               <canvas id="imageCanvas"></canvas>
@@ -379,7 +383,7 @@
                 </label>
                 <span class="inline">Line width</span>
                 <div class="seg">
-                  <button class="style-toggle on" type="button" data-width="1" onclick="selectLineWidth(1)">1</button>
+                  <button class="style-toggle" type="button" data-width="1" onclick="selectLineWidth(1)">1</button>
                   <button class="style-toggle" type="button" data-width="2" onclick="selectLineWidth(2)">2</button>
                   <button class="style-toggle" type="button" data-width="3" onclick="selectLineWidth(3)">3</button>
                   <button class="style-toggle" type="button" data-width="5" onclick="selectLineWidth(5)">5</button>
@@ -437,15 +441,15 @@
     <p>The Sun mode, the drawing tools and project files work without any server.</p>
 
     <h3>The modes</h3>
-    <p><b>Places</b> lists every feature OpenStreetMap has tagged around a point. It is only as complete as the local mapping, which is thin in many places investigators care about.</p>
+    <p><b>Places</b> lists every feature OpenStreetMap has tagged around a point, the most frequent kinds first. Type a word, such as monument, to see only the kinds and names that contain it. The list is only as complete as the local mapping, which is thin in many places investigators care about.</p>
     <p><b>Street level</b> opens Google Street View at the point you click, inside the map panel, once you add a Maps Embed API key, and lists open Panoramax photos taken nearby. Without a key, it links to the same point in Google Maps.</p>
     <p><b>Draw</b> turns the map into a canvas for the drawing tools under the photo, so you can mark sight lines, areas, text and notes over the terrain. Each tool draws wherever you use it, on the map or on the photo. An arrow on the map shows its length and its compass bearing. Everything on the map is pinned to its place on the ground and stays visible in the other modes.</p>
     <p><b>Sun</b> computes where the sun was for a place, date and time, and works backwards from a shadow bearing to the times that fit. The time zone offset is a guess from longitude until you correct it.</p>
     <p><b>Line of sight</b> gives the distance and bearing between two points, draws the terrain profile between them, says whether the bare terrain blocks the view at the eye height you set, and opens a 3D view with terrain and buildings. See it from the observer shows the hills as they look from the first point, to compare with your photo. There, dragging turns the view, and + and − work like the lens of a camera. The elevation model is coarse, so treat the verdict as a first check.</p>
-    <p><b>Road angles</b> finds junctions where roads meet at a chosen angle inside an area you draw. Bends inside one road can show up as false matches.</p>
+    <p><b>Road angles</b> finds junctions where roads meet at a chosen angle inside an area you draw. A bend inside one road does not count as a junction.</p>
 
     <h3>Working with the photo</h3>
-    <p>Add photos with the button or by dropping them on the right-hand panel. Each new photo is scaled to fit the panel. Scroll or use + and − to zoom, hold Shift and scroll or drag an empty spot with the Select tool to move, and double-click or press Whole photo to see all of it again. Select a photo in the Layers list, or click it on the canvas, to set its opacity, scale and rotation, which is useful for laying a protractor or one photo over another. Drag the round handle above a selected photo to turn it, and lock a photo in the Layers list so it cannot be moved by accident. You can also paste an image from the clipboard. Stitch photos, next to Add photos, joins photos taken from one spot while turning the camera into one panorama whose width is bearing, shows how well each pair lined up before you add it, lets you mark matching points by hand where the photos have too little detail to match on their own (sky, haze), and can download a record of how it was made; it is a derived image, so keep the originals. Clear drawings and removing a photo both ask first, because neither can be undone.</p>
+    <p>Add photos with the button or by dropping them on the right-hand panel. Each new photo is scaled to fit the panel. Scroll or use + and − to zoom, hold Shift and scroll or drag an empty spot with the Select tool to move, and double-click or press Whole photo to see all of it again. Select a photo in the Layers list, or click it on the canvas, to set its opacity, scale and rotation, which is useful for laying a protractor or one photo over another. Drag the round handle above a selected photo to turn it, and lock a photo in the Layers list so it cannot be moved by accident. You can also paste an image from the clipboard. Stitch photos, next to Add photos, joins photos taken from one spot while turning the camera into one panorama whose width is bearing, shows how well each pair lined up and how exact the angles are before you add it, lets you mark matching points by hand where the photos have too little detail to match on their own (sky, haze), and can download a record of how it was made; it is a derived image, so keep the originals. Clear drawings and removing a photo both ask first, because neither can be undone.</p>
 
     <h3>Drawing and writing</h3>
     <p>The tools under the photo draw shapes, lines, arrows, freehand strokes, text and sticky notes. With the Select tool, click an item to select it, drag it to move it, and use its handles to resize or turn it; Shift-click selects several. While something is selected, the colour, line and fill controls change it, and Duplicate, To front, To back and Delete act on it. Double-click a text to edit it. Keyboard: Delete removes the selection, Ctrl or Cmd+Z undoes, Ctrl or Cmd+D duplicates, Ctrl or Cmd+C and V copy and paste, the arrow keys nudge, Escape goes back to Select, and each tool has a letter shown when you hover over it.</p>
@@ -466,7 +470,7 @@
       <h2 id="stitchTitle">Stitch a panorama</h2>
       <button class="btn sm" type="button" onclick="closeStitch()">Close</button>
     </div>
-    <p>Tick two to six photos taken from one spot while turning the camera, in order from left to right. Neighbouring photos should overlap by about a third. The tool finds matching points between neighbours, and where it cannot, for example across sky or haze, you can mark them by hand. Everything runs in this browser; the first stitch loads a 10 MB image library from this site.</p>
+    <p>Tick two to six photos taken from one spot while turning the camera, or frames of a video in which it turns, in order from left to right. Neighbouring photos should overlap by about a third, small frames by half. The tool finds matching points between neighbours, and where it cannot, for example across sky or haze, you can mark them by hand. Everything runs in this browser; the first stitch loads a 10 MB image library from this site.</p>
     <ol class="stitch-list" id="stitchList"></ol>
     <p class="hint stitch-status" id="stitchStatus" aria-live="polite"></p>
     <div id="stitchPairs" hidden></div>
@@ -489,23 +493,23 @@
     </div>
   </dialog>
 
-  <script src="assets/js/ui-feedback.js?v=20261227.1"></script>
+  <script src="assets/js/ui-feedback.js?v=20261228.1"></script>
   <script src="assets/js/asset-loader.js?v=20261130.1"></script>
   <script src="assets/js/map-setup.js?v=20261227.1"></script>
   <script src="assets/js/grid-overlay.js?v=20261130.1"></script>
-  <script src="assets/js/angles-mode.js?v=20261130.1"></script>
-  <script src="assets/js/places-mode.js?v=20261227.1"></script>
+  <script src="assets/js/angles-mode.js?v=20261228.1"></script>
+  <script src="assets/js/places-mode.js?v=20261228.1"></script>
   <script src="assets/js/resizer.js?v=20261227.1"></script>
   <script src="assets/js/image-layers.js?v=20261227.1"></script>
   <script src="assets/js/sticky-notes.js?v=20261130.1"></script>
   <script src="assets/js/drawing-tools.js?v=20261227.1"></script>
   <script src="assets/js/image-zoom-pan.js?v=20261227.1"></script>
   <script src="assets/js/line-of-sight.js?v=20261227.1"></script>
-  <script src="assets/js/street-view.js?v=20261227.1"></script>
+  <script src="assets/js/street-view.js?v=20261228.1"></script>
   <script src="assets/js/sun-position.js?v=20261227.1"></script>
-  <script src="assets/js/stitch-core.js?v=20261130.2"></script>
-  <script src="assets/js/stitch.js?v=20261130.2"></script>
-  <script src="assets/js/report.js?v=20261227.1"></script>
+  <script src="assets/js/stitch-core.js?v=20261228.1"></script>
+  <script src="assets/js/stitch.js?v=20261228.1"></script>
+  <script src="assets/js/report.js?v=20261228.1"></script>
   <script src="assets/js/project-state.js?v=20261227.1"></script>
 </body>
 </html>

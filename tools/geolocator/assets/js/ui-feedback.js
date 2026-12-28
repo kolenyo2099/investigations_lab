@@ -73,3 +73,10 @@ const LEARN = new URLSearchParams(location.search).has('learn');
   window.showToast = showToast;
   window.confirmAction = confirmAction;
 })();
+
+// The first click into a field with a number selects the number, so that typing replaces it.
+{
+  let entered = null;
+  document.addEventListener('focusin', (e) => { entered = e.target.matches('input[type=number]') ? e.target : null; });
+  document.addEventListener('click', (e) => { if (entered && e.target === entered) entered.select(); entered = null; });
+}

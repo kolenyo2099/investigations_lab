@@ -40,6 +40,7 @@ async function searchPanoramax(latlng) {
   const ok = results.filter((r) => r.status === 'fulfilled');
   if (!ok.length) {
     const reason = results[0].reason;
+    if (reason && reason.name === 'TypeError') throw new Error('no Panoramax server could be reached'); // every browser words a lost connection differently
     throw new Error(reason && reason.name === 'TimeoutError' ? 'no Panoramax server answered in 12 seconds' : (reason && reason.message) || 'no Panoramax server answered');
   }
   const seen = new Set();
@@ -76,7 +77,7 @@ function describeShot(shot, from) {
   return { title: `${metres} m away, ${when}${facing}`, credit: `${shot.source} photo by ${shot.author}, ${shot.license}` };
 }
 
-function renderGroundResults(shots, notes) {
+function renderGroundResults(shots, notes, failed) {
   const list = document.getElementById('groundResults');
   list.replaceChildren();
   groundLayer.eachLayer((layer) => { if (layer !== groundPoint) groundLayer.removeLayer(layer); });
@@ -84,8 +85,10 @@ function renderGroundResults(shots, notes) {
   const summary = document.createElement('p');
   summary.className = 'headline';
   summary.textContent = shots.length
-    ? `${shots.length} photos were taken within about 150 m.`
-    : 'No open street-level photos were found within about 150 m. Street View or a nearby street may have more.';
+    ? `${shots.length === 1 ? '1 photo was' : `${shots.length} photos were`} taken within about 150 m.`
+    : failed // a search that failed is not an empty result
+      ? 'The search failed, so there may still be photos here. Wait a minute and click the spot again.'
+      : 'No open street-level photos were found within about 150 m. Street View or a nearby street may have more.';
   list.appendChild(summary);
   notes.forEach((text) => {
     const p = document.createElement('p');
@@ -144,10 +147,10 @@ async function handleGroundClick(latlng) {
   results.forEach((result, index) => {
     const name = index === 0 ? 'Panoramax' : 'Mapillary';
     if (result.status === 'fulfilled') shots = shots.concat(result.value);
-    else notes.push(`${name} could not be searched: ${result.reason && result.reason.name === 'TimeoutError' ? 'it did not answer in 12 seconds' : result.reason.message}.`);
+    else notes.push(`${name} could not be searched: ${result.reason.name === 'TimeoutError' ? 'it did not answer in 20 seconds' : result.reason.name === 'TypeError' ? 'it could not be reached' : result.reason.message}.`);
   });
   shots.sort((a, b) => latlng.distanceTo([a.lat, a.lng]) - latlng.distanceTo([b.lat, b.lng]));
-  renderGroundResults(shots, notes);
+  renderGroundResults(shots, notes, notes.length === searches.length);
   document.getElementById('status').textContent = '';
 }
 

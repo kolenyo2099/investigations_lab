@@ -28,7 +28,7 @@ body:not([data-mode=draw]) .image-panel:has(.no-image:not([style*="none"])) .too
 .side{display:flex;flex-direction:column;gap:12px;padding-top:14px}
 .side h2{margin:0 0 6px;font-size:19px;line-height:1.15;font-weight:760;font-stretch:78%}
 .side h3.sub{margin-top:14px}
-.mode-panel{display:grid;gap:10px}
+.mode-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:10px} /* never wider than the panel */
 .mode-panel>.fsec{margin-top:4px}
 .side .fld input,.side .fld select{width:100%}
 .side input[type=range]{width:100%}
@@ -57,18 +57,20 @@ fieldset.plain legend{font-size:13px;font-weight:600;color:var(--muted);padding:
 .tasks .hint{display:block}
 
 /* Places results */
-.results{display:grid;gap:6px}
+.results{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
 .results p{margin:0}
 .category-item{border-top:1px solid var(--line)}
 .category-header{display:flex;align-items:center;gap:6px;min-height:30px;font-size:13.5px}
 .category-header label{display:flex;align-items:center;gap:8px;flex:1;min-width:0;cursor:pointer}
-.category-header .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.category-header .name{overflow-wrap:anywhere}
 .category-header .count{color:var(--muted);font-variant-numeric:tabular-nums}
 .category-header .toggle-icon{border:0;background:none;cursor:pointer;color:var(--muted);width:24px;height:24px;border-radius:4px}
 .category-header .toggle-icon:hover{background:var(--surface-2);color:var(--ink)}
 .category-places{display:none;padding:0 0 6px 24px}
 .category-places.expanded{display:grid;gap:1px;max-height:260px;overflow:auto}
-.place-item{border:0;background:none;text-align:left;padding:3px 6px;border-radius:4px;font-size:13px;cursor:pointer;color:var(--ink-2)}
+.place-item{display:flex;justify-content:space-between;gap:10px;border:0;background:none;text-align:left;padding:3px 6px;border-radius:4px;font-size:13px;cursor:pointer;color:var(--ink-2)}
+.place-item span{flex:none;color:var(--muted);font-variant-numeric:tabular-nums}
+#placesFound:empty{display:none}
 .place-item:hover{background:var(--surface-2);color:var(--ink)}
 .filter-grid{display:grid;gap:8px;margin-top:8px}
 .filter-category .category-name{font-weight:600}
@@ -107,7 +109,9 @@ fieldset.plain legend{font-size:13px;font-weight:600;color:var(--muted);padding:
 #view3DCanvas{position:absolute;top:0;left:0;pointer-events:none;z-index:600}
 #view3DCanvas.active{pointer-events:auto;cursor:crosshair}
 .photo-view{position:absolute;inset:0;z-index:1100;display:flex;flex-direction:column;background:#111}
-.photo-view__bar{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 10px;background:var(--surface);border-bottom:1px solid var(--line);font-size:13px}
+.photo-view__bar{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:8px 10px;background:var(--surface);border-bottom:1px solid var(--line);font-size:13px}
+.photo-view__bar>:first-child{flex:1 1 220px}
+.map-panel:has(.photo-view:not([hidden])) .map-report-btn{display:none} /* it takes the map, which cannot be seen then */
 .photo-view img{flex:1;min-height:0;width:100%;object-fit:contain}
 .view-toggle-btn{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:1100;white-space:nowrap}
 .view-eye-btn{top:46px;display:none}
@@ -125,6 +129,7 @@ fieldset.plain legend{font-size:13px;font-weight:600;color:var(--muted);padding:
 /* Geoman's buttons only draw the search area of Road angles; the Draw mode uses the toolbar under the photo. */
 body:not([data-mode=angles]) .leaflet-pm-toolbar{display:none}
 .leaflet-popup-content{min-width:220px;font-family:var(--sans);font-size:13px}
+.popup-small .leaflet-popup-content{min-width:0}
 .popup-title{font-weight:700;font-size:14px}
 .popup-category{color:var(--muted);font-family:var(--mono);font-size:12px;margin:2px 0 6px}
 .popup-tags{display:flex;flex-wrap:wrap;gap:3px;margin-bottom:6px}
@@ -161,11 +166,11 @@ body.resizing .resizer{pointer-events:auto!important}
 .image-panel{position:relative;flex:1;min-width:280px;display:flex;flex-direction:column;min-height:0;background:var(--surface)}
 .image-panel.hidden{display:none}
 .image-viewer{flex:1;min-height:200px;position:relative;overflow:hidden;background:repeating-conic-gradient(var(--surface-2) 0% 25%,var(--surface) 0% 50%) 50%/20px 20px}
-.image-viewer .no-image{position:absolute;inset:16px;margin:0;align-content:safe center;overflow:auto}
+.image-viewer .no-image{position:absolute;inset:16px;margin:0;grid-template-columns:minmax(0,1fr);align-content:safe center;overflow:auto}
 .image-viewer .no-image .hint{max-width:40ch}
-.image-viewer .no-image .sample{width:100%;max-width:360px;margin-top:26px}
+.image-viewer .no-image .sample{width:100%;max-width:360px;margin-top:26px;grid-template-columns:minmax(0,1fr)}
+.image-viewer .no-image .badge{height:auto;white-space:normal}
 .image-viewer .no-image>span.hint{font-size:12.5px}
-.image-viewer .no-image>span.hint a{white-space:nowrap}
 .image-viewer.drag-active .no-image,.image-canvas-container.drag-over{border-color:var(--ink);background:var(--surface-2)}
 .image-canvas-container{position:absolute;inset:0;display:none;overflow:hidden;cursor:grab}
 .image-canvas-container.panning{cursor:grabbing}
@@ -257,6 +262,7 @@ dialog::backdrop{background:rgba(8,17,31,.45)}
 @media (max-width:1000px){
   .work{grid-template-columns:260px minmax(0,1fr)}
 }
+@media (min-width:801px) and (max-width:1000px){.work:not(.side-collapsed) .leaflet-control-geocoder-form input{width:160px}} /* beside the side panel the map is narrow here, and a longer field would drop below its button */
 @media (max-width:800px){
   .app{height:auto;min-height:100vh}
   body{overflow:auto}
@@ -295,12 +301,15 @@ dialog::backdrop{background:rgba(8,17,31,.45)}
 .stitch{width:min(1040px,calc(100vw - 24px));max-width:none}
 .stitch-list{list-style:none;padding:0;margin:12px 0;display:grid;gap:4px}
 .stitch-list label{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+.stitch-list img{width:72px;height:54px;object-fit:contain;background:var(--surface-2);border-radius:4px}
 .stitch-order{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:10px;background:var(--line);font-size:12px;font-weight:700}
 .stitch-order:empty{visibility:hidden}
 .stitch-status.error,.stitch-warning{color:#b42318}
 .stitch-preview{display:block;width:100%;height:auto;margin:8px 0;border:1px solid var(--line)}
 .stitch-table{border-collapse:collapse;font-size:13px;margin:8px 0}
-.stitch-table th,.stitch-table td{padding:3px 10px 3px 0;text-align:left}
+.stitch-table th,.stitch-table td{padding:3px 10px 3px 0;text-align:left;vertical-align:middle}
+.stitch-table th{position:static;white-space:normal;cursor:auto} /* in a dialog that scrolls a fixed heading would lie over the rows */
+@media (max-width:800px){.stitch-table th,.stitch-table td{padding-right:6px}}
 .stitch-editor{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
 .stitch-edit-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .stitch-edit-canvas{width:100%;cursor:crosshair;border:1px solid var(--line);display:block}

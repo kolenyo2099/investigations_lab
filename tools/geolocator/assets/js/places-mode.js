@@ -32,12 +32,16 @@ const osmCategories = {
 
 const allOsmCategories = [...new Set(Object.values(osmCategories).flat())];
 
-let activeFilters = new Set(allOsmCategories);
-let allPlaces = [];
+// Keys that say something about a place but not what it is. They count as a kind only where a place has nothing else.
+const DETAIL_KEYS = new Set(['admin_level', 'postal_code', 'access', 'fee', 'opening_hours', 'website', 'phone', 'email']);
+const KINDS_LISTED = 15; // as long as nothing is typed into the field above the list
+const PLACES_OPENED = 30; // so few results are listed at once, without a click on +
+const WINDS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 
-// Track drawn markers per summary category (e.g., "amenity: cafe")
-let markersByCategory = new Map();
-// Categories toggled off from the Discovery Summary
+let activeFilters = new Set(allOsmCategories);
+let allPlaces = []; // as OpenStreetMap sent them
+let foundPlaces = []; // the same with their kinds, names and pins, the nearest first
+// Kinds that were unticked in the list
 let hiddenSummaryCategories = new Set();
 
 function initFilters() {
@@ -199,8 +203,7 @@ function deselectAllFilters() {
   });
   
   updateFilterCount();
-  cluster.clearLayers();
-  updateSummary([]);
+  if (allPlaces.length > 0) filterAndDrawPlaces();
 }
 
 function updateFilterCount() {
@@ -358,7 +361,7 @@ const MAP_MODES = {
   draw: { button: 'drawMode', panel: 'drawControls', status: 'Pick a tool under the photo, then draw on the map.' },
   sun: { button: 'sunMode', panel: 'sunControls', status: 'Click the map to place the point for the sun.' },
   los: { button: 'losMode', panel: 'losControls', status: '' },
-  angles: { button: 'anglesMode', panel: 'anglesControls', status: 'Draw an area with the polygon button on the map.' }
+  angles: { button: 'anglesMode', panel: 'anglesControls', status: 'Draw an area with the box or the polygon button on the map.' }
 };
 
 const PANEL_MODES = ['places', 'ground', 'sun', 'los', 'angles'];
@@ -474,7 +477,6 @@ function toggleMapView() {
 }
 
 const cluster = L.markerClusterGroup({
-  chunkedLoading: true,
   spiderfyOnMaxZoom: true,
   showCoverageOnHover: false,
   zoomToBoundsOnClick: true
@@ -512,6 +514,12 @@ function scheduleOverpassQuery({ immediate = false } = {}) {
     queryOverpass();
   }, OVERPASS_DEBOUNCE_MS);
 }
+
+let placesFindTimer = 0;
+document.getElementById('placesFind').addEventListener('input', () => {
+  clearTimeout(placesFindTimer);
+  placesFindTimer = setTimeout(updateSummary, 150);
+});
 
 rSlider.addEventListener('input', () => {
   syncRadiusLabel();
@@ -644,76 +652,55 @@ async function queryOverpass() {
 }
 
 function filterAndDrawPlaces() {
-  const filtered = allPlaces.filter(el => {
-    const tags = el.tags || {};
-    return allOsmCategories.some(cat => tags[cat] && activeFilters.has(cat));
-  });
-  
-  drawElements(filtered);
-  updateSummary(filtered);
+  const from = pin.getLatLng();
+  foundPlaces = allPlaces.map(el => describePlace(el, from)).filter(place => place.kinds.length).sort((a, b) => a.away - b.away);
+  updateSummary();
   summaryPanel.hidden = false;
 }
 
-function drawElements(els) {
-  cluster.clearLayers();
-  markersByCategory.clear();
-  
-  els.forEach(el => {
-    let lat, lon;
-    if (el.type === 'node') {
-      lat = el.lat;
-      lon = el.lon;
-    } else if (el.center) {
-      lat = el.center.lat;
-      lon = el.center.lon;
-    }
-    
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
-
-    const tags = el.tags || {};
-    const name = tags.name || tags['name:en'] || tags.ref || '(Unnamed location)';
-    const category = getCategory(tags);
-    const summaryCategory = category; // e.g., "amenity: cafe" or "miscellaneous"
-    const gMapsUrl = `https://www.google.com/maps?q=${lat},${lon}`;
-    
-    const tagList = Object.entries(tags)
-      .filter(([k,v]) => k !== 'name' && k !== 'name:en')
-      .slice(0, 10)
-      .map(([k,v]) => `<span class="popup-tag">${escapeHtml(k)}: ${escapeHtml(v)}</span>`)
-      .join('');
-
-    const popupHtml = `
-      <div class="popup-title">${escapeHtml(name)}</div>
-      <div class="popup-category">${escapeHtml(category)}</div>
-      ${tagList ? `<div class="popup-tags">${tagList}</div>` : ''}
-      <a href="${gMapsUrl}" target="_blank" rel="noopener noreferrer" class="popup-link">
-        Open in Google Maps
-      </a>
-    `;
-
-    const markerColor = getMarkerColorKey(category);
-    const marker = L.marker([lat, lon], {
-      icon: LeafletIconAssets.createIcon(markerColor)
-    });
-    
-    marker.bindPopup(popupHtml, {maxWidth: 300});
-    // Store marker in registry
-    if (!markersByCategory.has(summaryCategory)) {
-      markersByCategory.set(summaryCategory, []);
-    }
-    markersByCategory.get(summaryCategory).push(marker);
-    // Add to map only if category is not hidden
-    if (!hiddenSummaryCategories.has(summaryCategory)) {
-      cluster.addLayer(marker);
-    }
-  });
+// What a feature is, from the keys that were asked for. A tag that only says "yes", such as building: yes, counts
+// where there is nothing better, so that a monument is not lost among the plain buildings.
+function describePlace(el, from) {
+  const tags = el.tags || {};
+  const rank = key => (DETAIL_KEYS.has(key) ? 2 : tags[key] === 'yes' ? 1 : 0);
+  const keys = allOsmCategories.filter(key => tags[key] && activeFilters.has(key));
+  const best = Math.min(...keys.map(rank));
+  const at = el.type === 'node' ? el : el.center || {};
+  const spot = Number.isFinite(at.lat) && Number.isFinite(at.lon) ? L.latLng(at.lat, at.lon) : null;
+  return {
+    tags,
+    spot,
+    kinds: keys.filter(key => rank(key) === best).map(key => `${key}: ${tags[key]}`),
+    name: tags.name || tags['name:en'] || tags.ref || '(Unnamed)',
+    words: plainWords(Object.keys(tags).filter(key => /^(alt_|old_|official_)?name(:|$)/.test(key)).map(key => tags[key]).join(' | ')),
+    away: spot ? map.distance(from, spot) : Infinity,
+    marker: null
+  };
 }
 
-function getCategory(tags) {
-  for (const k of allOsmCategories) {
-    if (tags[k]) return `${k}: ${tags[k]}`;
-  }
-  return 'miscellaneous';
+// "historic: Monument_x" and "historic monument x" are the same, and so are "Pirámide" and "piramide"
+function plainWords(text) {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[\s_:]+/g, ' ').trim();
+}
+
+function placeMarker(place) {
+  const { tags, spot } = place;
+  const tagList = Object.entries(tags)
+    .filter(([k, v]) => k !== 'name' && k !== 'name:en' && !place.kinds.includes(`${k}: ${v}`))
+    .slice(0, 10)
+    .map(([k, v]) => `<span class="popup-tag">${escapeHtml(k)}: ${escapeHtml(v)}</span>`)
+    .join('');
+  const popupHtml = `
+    <div class="popup-title">${escapeHtml(place.name)}</div>
+    <div class="popup-category">${escapeHtml(place.kinds.join(', '))}</div>
+    ${tagList ? `<div class="popup-tags">${tagList}</div>` : ''}
+    <a href="https://www.google.com/maps?q=${spot.lat},${spot.lng}" target="_blank" rel="noopener noreferrer" class="popup-link">
+      Open in Google Maps
+    </a>
+  `;
+  return L.marker(spot, { icon: LeafletIconAssets.createIcon(getMarkerColorKey(place.kinds[0])) }).bindPopup(popupHtml, {
+    maxWidth: 250, maxHeight: Math.max(110, map.getSize().y - 250), autoPanPaddingTopLeft: [50, 95] // beside and below the buttons on the map
+  });
 }
 
 function getMarkerColorKey(category) {
@@ -724,154 +711,134 @@ function getMarkerColorKey(category) {
     'leisure': 'yellow',
     'historic': 'violet'
   };
-
+  
   for (const [key, color] of Object.entries(colors)) {
     if (category.startsWith(key)) return color;
   }
-
+  
   return 'grey';
 }
 
-function updateSummary(places) {
-  document.getElementById('totalPlaces').textContent = places.length;
-  
-  const categoryData = {};
-  places.forEach(el => {
-    const tags = el.tags || {};
-    for (const cat of allOsmCategories) {
-      if (tags[cat]) {
-        const key = `${cat}: ${tags[cat]}`;
-        if (!categoryData[key]) {
-          categoryData[key] = [];
-        }
-        categoryData[key].push(el);
-      }
-    }
+// The list below the search. With a word in the field it holds the kinds that contain the word, and the places
+// whose name does. Without one it holds the most frequent kinds.
+function updateSummary() {
+  const kinds = new Set(foundPlaces.flatMap(place => place.kinds));
+  document.getElementById('totalPlaces').textContent = foundPlaces.length;
+  document.getElementById('totalCategories').textContent = kinds.size;
+
+  const typed = document.getElementById('placesFind').value.trim();
+  const word = plainWords(typed);
+  const fits = new Set([...kinds].filter(kind => plainWords(kind).includes(word)));
+  const listed = new Map();
+  let matches = 0;
+  foundPlaces.forEach(place => {
+    place.listed = place.kinds.filter(kind => fits.has(kind));
+    if (!place.listed.length && place.words.includes(word)) place.listed = place.kinds.slice(0, 1);
+    if (place.listed.length) matches++;
+    place.listed.forEach(kind => (listed.get(kind) || listed.set(kind, []).get(kind)).push(place));
   });
-  
-  const uniqueCategories = Object.keys(categoryData).length;
-  document.getElementById('totalCategories').textContent = uniqueCategories;
-  
+
+  const rows = [...listed].sort((a, b) => b[1].length - a[1].length).slice(0, word ? undefined : KINDS_LISTED);
   const categoryList = document.getElementById('categoryList');
-  categoryList.innerHTML = '';
-  
-  const sorted = Object.entries(categoryData)
-    .sort((a,b) => b[1].length - a[1].length)
-    .slice(0, 15);
-  
-  if (sorted.length === 0) {
-    categoryList.innerHTML = '<p class="hint">No features of the selected kinds are mapped here. OpenStreetMap is often thin outside cities, so an empty result does not mean the place is empty.</p>';
-  } else {
-    sorted.forEach(([cat, placesList], index) => {
-      const div = document.createElement('div');
-      div.className = 'category-item';
-      const categoryId = `cat-${index}`;
+  categoryList.replaceChildren(...rows.map(([kind, places], index) => kindRow(kind, places, `cat-${index}`, word && matches <= PLACES_OPENED)));
+  if (!foundPlaces.length) categoryList.innerHTML = '<p class="hint">No features of the selected kinds are mapped here. OpenStreetMap is often thin outside cities, so an empty result does not mean the place is empty.</p>';
 
-      // M6: build with DOM APIs + addEventListener so external OSM text (cat labels,
-      // place names) can never break out of an onclick attribute or inject script.
-      const header = document.createElement('div');
-      header.className = 'category-header';
-
-      const label = document.createElement('label');
-      label.title = 'Show or hide the pins of this kind';
-
-      const checkbox = document.createElement('input');
-      checkbox.type = 'checkbox';
-      checkbox.checked = !hiddenSummaryCategories.has(cat);
-      checkbox.addEventListener('change', () => toggleSummaryCategory(cat));
-      label.appendChild(checkbox);
-
-      const nameSpan = document.createElement('span');
-      nameSpan.className = 'name';
-      nameSpan.textContent = cat;
-      label.appendChild(nameSpan);
-      header.appendChild(label);
-
-      const countSpan = document.createElement('span');
-      countSpan.className = 'count';
-      countSpan.textContent = String(placesList.length);
-      header.appendChild(countSpan);
-
-      const toggleIcon = document.createElement('button');
-      toggleIcon.type = 'button';
-      toggleIcon.className = 'toggle-icon';
-      toggleIcon.id = `icon-${categoryId}`;
-      toggleIcon.textContent = '+';
-      toggleIcon.setAttribute('aria-label', `List the places of kind ${cat}`);
-      toggleIcon.setAttribute('aria-expanded', 'false');
-      toggleIcon.addEventListener('click', () => toggleCategoryDisplay(categoryId));
-      header.appendChild(toggleIcon);
-
-      div.appendChild(header);
-
-      const placesDiv = document.createElement('div');
-      placesDiv.className = 'category-places';
-      placesDiv.id = categoryId;
-
-      placesList.forEach(place => {
-        const name = place.tags.name || place.tags['name:en'] || place.tags.ref || '(Unnamed)';
-        let lat, lon;
-        if (place.type === 'node') {
-          lat = place.lat;
-          lon = place.lon;
-        } else if (place.center) {
-          lat = place.center.lat;
-          lon = place.center.lon;
-        }
-
-        const item = document.createElement('button');
-        item.type = 'button';
-        item.className = 'place-item';
-        item.addEventListener('click', () => centerMapOnPlace(lat, lon, name));
-        item.textContent = name;
-
-        placesDiv.appendChild(item);
-      });
-
-      div.appendChild(placesDiv);
-      categoryList.appendChild(div);
-    });
-  }
+  document.getElementById('placesFound').textContent = word
+    ? matches ? `${matches} ${matches === 1 ? 'place fits' : 'places fit'} “${typed}”.` : `Nothing here fits “${typed}”. The names of the kinds are English, such as place_of_worship for a mosque or a church.`
+    : kinds.size > rows.length ? `The ${rows.length} most frequent of ${kinds.size} kinds are listed. Type a word to find the others.` : '';
+  drawPlaces();
 }
 
-function toggleCategoryDisplay(categoryId) {
-  const placesDiv = document.getElementById(categoryId);
-  const icon = document.getElementById(`icon-${categoryId}`);
-  
-  const open = placesDiv.classList.toggle('expanded');
-  icon.textContent = open ? '−' : '+';
-  icon.setAttribute('aria-expanded', String(open));
+// The pins of what is listed, or could be listed with a word in the field. One that has several kinds stays while one of them is ticked.
+function drawPlaces() {
+  cluster.clearLayers();
+  cluster.addLayers(foundPlaces.filter(place => place.spot && place.listed.some(kind => !hiddenSummaryCategories.has(kind))).map(place => (place.marker ||= placeMarker(place))));
 }
 
-// Show/hide markers for a given summary category label (e.g., "amenity: cafe")
-function toggleSummaryCategory(catLabel) {
-  if (hiddenSummaryCategories.has(catLabel)) {
-    hiddenSummaryCategories.delete(catLabel);
-    const arr = markersByCategory.get(catLabel) || [];
-    arr.forEach(m => {
-      if (!cluster.hasLayer(m)) cluster.addLayer(m);
-    });
-  } else {
-    hiddenSummaryCategories.add(catLabel);
-    const arr = markersByCategory.get(catLabel) || [];
-    arr.forEach(m => {
-      if (cluster.hasLayer(m)) cluster.removeLayer(m);
-    });
-  }
+// Built with DOM APIs and addEventListener, so text from OpenStreetMap (kinds, names of places) can never
+// break out of an onclick attribute or bring in a script.
+function kindRow(kind, places, categoryId, open) {
+  const div = document.createElement('div');
+  div.className = 'category-item';
+
+  const header = document.createElement('div');
+  header.className = 'category-header';
+
+  const label = document.createElement('label');
+  label.title = 'Show or hide the pins of this kind';
+
+  const checkbox = document.createElement('input');
+  checkbox.type = 'checkbox';
+  checkbox.checked = !hiddenSummaryCategories.has(kind);
+  checkbox.addEventListener('change', () => {
+    hiddenSummaryCategories[checkbox.checked ? 'delete' : 'add'](kind);
+    drawPlaces();
+  });
+  label.appendChild(checkbox);
+
+  const nameSpan = document.createElement('span');
+  nameSpan.className = 'name';
+  nameSpan.textContent = kind;
+  label.appendChild(nameSpan);
+  header.appendChild(label);
+
+  const countSpan = document.createElement('span');
+  countSpan.className = 'count';
+  countSpan.textContent = String(places.length);
+  header.appendChild(countSpan);
+
+  const toggleIcon = document.createElement('button');
+  toggleIcon.type = 'button';
+  toggleIcon.className = 'toggle-icon';
+  toggleIcon.id = `icon-${categoryId}`;
+  toggleIcon.setAttribute('aria-label', `List the places of kind ${kind}`);
+  header.appendChild(toggleIcon);
+  div.appendChild(header);
+
+  const placesDiv = document.createElement('div');
+  placesDiv.className = 'category-places';
+  placesDiv.id = categoryId;
+  div.appendChild(placesDiv);
+
+  const show = (on) => {
+    if (on && !placesDiv.childElementCount) placesDiv.append(...places.map(placeRow)); // only once it is opened: there can be thousands
+    placesDiv.classList.toggle('expanded', on);
+    toggleIcon.textContent = on ? '−' : '+';
+    toggleIcon.setAttribute('aria-expanded', String(on));
+  };
+  toggleIcon.addEventListener('click', () => show(!placesDiv.classList.contains('expanded')));
+  show(!!open);
+  return div;
 }
 
-function centerMapOnPlace(lat, lon, name) {
-  const latNum = Number(lat);
-  const lonNum = Number(lon);
-
-  if (Number.isFinite(latNum) && Number.isFinite(lonNum)) {
-    map.setView([latNum, lonNum], 20);
-    
-    cluster.eachLayer(marker => {
-      const markerLatLng = marker.getLatLng();
-      if (Math.abs(markerLatLng.lat - latNum) < 0.0001 && Math.abs(markerLatLng.lng - lonNum) < 0.0001) {
-        marker.openPopup();
-      }
-    });
+// The name, and how far from the point it is in which direction: most fountains and lamps have no name
+function placeRow(place) {
+  const item = document.createElement('button');
+  item.type = 'button';
+  item.className = 'place-item';
+  item.textContent = place.name;
+  if (place.spot) {
+    const from = pin.getLatLng();
+    const wind = Math.atan2((place.spot.lng - from.lng) * Math.cos(from.lat * Math.PI / 180), place.spot.lat - from.lat) / (Math.PI / 4);
+    const far = document.createElement('span');
+    far.textContent = `${place.away >= 1000 ? `${(place.away / 1000).toFixed(1)} km` : `${Math.round(place.away)} m`} ${WINDS[Math.round(wind) & 7]}`;
+    item.append(far);
+    item.title = `${place.spot.lat.toFixed(6)}, ${place.spot.lng.toFixed(6)}`;
+    item.addEventListener('click', () => centerMapOnPlace(place));
   }
+  return item;
+}
+
+function centerMapOnPlace({ spot, marker }) {
+  status.textContent = ''; // on a small map the message would cover the place
+  map.setView(spot, Math.max(map.getZoom(), 18), { animate: false });
+  if (marker && cluster.hasLayer(marker)) cluster.zoomToShowLayer(marker, () => marker.openPopup()); // it may still be inside a numbered disc
+  document.querySelector('.map-panel').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // on a phone the map is below the list
+}
+
+// For the report: which of the places the map shows
+function placesNote() {
+  const typed = document.getElementById('placesFind').value.trim();
+  const hidden = [...hiddenSummaryCategories].filter(kind => foundPlaces.some(place => place.listed.includes(kind)));
+  return `${typed ? ` The map shows only those that fit “${typed}”: ${foundPlaces.filter(place => place.listed.length).length}.` : ''}${hidden.length ? ` Left out of the map: ${hidden.join(', ')}.` : ''}`;
 }

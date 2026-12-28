@@ -193,7 +193,7 @@
     if (mapMode === 'places' && pin && !$('summaryPanel').hidden) {
       return {
         caption: 'Features OpenStreetMap has around the point',
-        detail: `${said('totalPlaces')} places in ${said('totalCategories')} kinds within ${$('radiusSlider').value} m of ${degrees(pin.getLatLng())}. Numbered discs stand for that many places close together. OpenStreetMap is only as complete as the local mapping.`,
+        detail: `${said('totalPlaces')} places in ${said('totalCategories')} kinds within ${$('radiusSlider').value} m of ${degrees(pin.getLatLng())}.${placesNote()} Numbered discs stand for that many places close together. OpenStreetMap is only as complete as the local mapping.`,
         source: `OpenStreetMap contributors, through the Overpass API, fetched ${day}`
       };
     }

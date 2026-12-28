@@ -24,6 +24,32 @@ the time, and these are what the example checks.
   minute cannot be checked. The same shadow fits 221 days of 2018, so the date rests on the
   name alone.
 
+Four more parts lead through the other ways to test or to find a place, on the same square. What
+Panoramax and OpenStreetMap hold changes, so the steps read the numbers from the page, and they
+go on when a server gives nothing.
+
+- **From the street.** The spot is the street in front of the Cabildo, at −34.60860, −58.37338.
+- **Without a name.** Places within 500 m of −34.6088, −58.3750, first “monument”, then
+  “fountain”. OpenStreetMap has the Pirámide de Mayo and the two round basins that the photo
+  shows on both sides of it. It dates the flagpole of today to 20 June 2023, so the photo shows
+  an earlier one. Both stood on the same spot: four pictures in Esri's archive (World Imagery
+  Wayback), taken on 24 January 2018, 11 February 2023, 29 January 2024 and 20 January 2026,
+  show the foot of the pole at the same place beside the round basin south of it, to within about
+  1 m.
+- **By road angles.** Between 40° and 50° there are three junctions on the west side of the
+  square: 43.0° where the Avenida Julio A. Roca begins, 49.7° at the Avenida Roque Sáenz Peña and
+  46.4° at a lane of the Avenida de Mayo. These numbers come from the roads in OpenFreeMap's
+  tiles, in December 2026. For the first one Nominatim has the same course of the roads. The
+  answer of an Overpass server can differ a little.
+- **Joining photos.** `samples/newsreel-1.jpg` to `newsreel-4.jpg` are four frames of “France
+  Digs In for Total Algerian War”, Universal Newsreel, 21 May 1956, in the public domain
+  ([source page](https://commons.wikimedia.org/wiki/File:1956-05-21_France_Digs_in_For_Total_War_in_Algeria.ogv)).
+  They were taken from the smaller copy in `../same-same/samples/newsreel-1956.mp4`, at 10.62,
+  9.98, 9.74 and 8.98 seconds, 480 × 360 pixels each. The camera turns to the left there, from a
+  field to burning bushes, and nobody is in the picture. The three pairs share 24, 27 and 24 points
+  and fit to 1.2, 0.8 and 0.7 pixels. The joined picture spans 80.3°. One frame shows 33.5°,
+  probably between 30.0° and 37.4°. Who filmed the scene, where and on which day is not known here.
+
 With `?learn` in the address the page starts empty, keeps nothing in the browser and hands
 `../learn/steps/geolocator.js` what the steps need, as `window.kitLearn`.
 
@@ -38,13 +64,17 @@ be hidden with the button next to the logo; it opens again by itself when a tool
 settings or results.
 
 - **Places** lists every feature OpenStreetMap has tagged within a radius of a point, by
-  kind, through the public Overpass API.
+  kind, through the public Overpass API. The most frequent kinds come first. A word typed above
+  the list, such as monument, leaves only the kinds and the names that contain it, in the list and
+  on the map. Each place is listed with its distance and direction from the point. The kinds have
+  the English names that OpenStreetMap gives them.
 - **Street level** opens Google Street View at the point you click, inside the map panel,
   through the Google Maps Embed API with your own key (kept in the browser; Google does not
   charge for this API). Without a key it links to the same point in Google Maps. It also
   lists open Panoramax photos taken within about 150 m, asking api.panoramax.xyz,
   panoramax.openstreetmap.fr and panoramax.ign.fr together. Mapillary is searched too if you
-  enter your own client token under More options.
+  enter your own client token under More options. When no server can be asked, the list says that
+  the search failed, so that it is not taken for an empty place.
 - **Draw** turns the map into a canvas for the drawing toolbar: shapes, lines, arrows, freehand
   strokes, text and notes. Everything on the map is pinned to its place on the ground, stays
   visible in the other modes, and is selected, moved, resized, restyled, duplicated and deleted
@@ -64,7 +94,8 @@ settings or results.
   observer puts the 3D view at the first point, at eye height, to compare hills with the photo.
   There, dragging turns the view and + and − work like the lens of a camera, while the observer
   stays in place.
-- **Road angles** finds junctions where roads meet at a chosen angle inside an area you draw.
+- **Road angles** finds junctions where roads meet at a chosen angle inside an area you draw, as
+  a box or in any shape.
 
 Photos can be overlaid, scaled, rotated (with the handle above a selected photo), locked in
 place, pasted from the clipboard and annotated. Buttons on the photo make it larger or smaller,
@@ -78,9 +109,11 @@ while turning the camera into a cylindrical panorama, entirely in the browser. O
 with RANSAC; the tool then fits the camera's turn and one shared field of view between
 neighbouring photos, so the panorama's width is bearing at a stated number of degrees per
 pixel. Seams are hard cuts with no blending. Before the panorama is added, a review shows how
-many points matched and how closely each pair lines up, and a record (sources with SHA-256,
+many points matched, how closely each pair lines up and between which values the field of view
+probably lies (angles across the panorama are uncertain by the same share), and a record (sources with SHA-256,
 every matched point, the fitted rotations and settings) can be downloaded. It needs photos
-that overlap by about a third. Where a pair shares too little detail to match on its own
+that overlap by about a third. Small pictures with few points, such as frames of an old film, are
+looked at again up to three times as large, and should overlap by about half. Where a pair shares too little detail to match on its own
 (sky, haze, blur), Edit points shows both photos side by side: click a feature in one, then
 the same feature in the other, with each point coloured by how well it agrees with the fit.
 Four points by hand are enough to line a pair up; the record says which points were found
@@ -143,7 +176,8 @@ shaded relief layer comes from Esri (`server.arcgisonline.com`). The Mapillary t
   including daylight saving time.
 - The sun height from photo arrows assumes a side-on view from far away and is wrong for
   steep or oblique views.
-- Road angles can count a bend inside one road as a junction.
+- Road angles leaves out spots where only two pieces of the same road meet, because they are bends.
+  Where two roads without a name meet end to end, it takes them for a bend too.
 - Map drawings are screen shapes pinned to lat/lng points, not Leaflet layers, so they are not
   exported as GeoJSON. Shapes saved as Leaflet layers by older project files still open.
 - Text on the map keeps its size on screen at every zoom; text on a photo scales with the photo.

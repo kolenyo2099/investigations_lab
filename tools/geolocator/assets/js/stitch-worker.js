@@ -2,14 +2,16 @@
    Lives for one Stitch dialog session and is terminated when it closes, because the OpenCV heap
    never shrinks. Two jobs:
    { type: 'match', images: [{ name, w, h, data (RGBA) }] } in left-to-right order: keeps the
-     images and answers { type: 'matched', pairs: [{ matches, pa, pb }] }, where pa/pb are the
-     RANSAC-consistent points of photos i and i+1 in full-resolution pixels (possibly none).
+     images and answers { type: 'matched', pairs: [{ matches, pa, pb }], scales }, where pa/pb are the
+     RANSAC-consistent points of photos i and i+1 in full-resolution pixels (possibly none) and
+     scales says at what size each photo was looked at.
    { type: 'render', R, s, ref, maxPixels }: answers { type: 'rendered', image, layout }.
    Progress arrives as { type: 'progress', text }, failures as { type: 'error', message }. */
 /* global cv, StitchCore */
-importScripts('../vendor/opencv/opencv.js', 'stitch-core.js');
+importScripts('../vendor/opencv/opencv.js', `stitch-core.js${self.location.search}`); // both from the same version as the page
 
 const WORK_EDGE = 1600; // long edge used for finding points
+const FEW = 800, ENLARGE = 3; // small photos with fewer points than this, such as frames of an old film, are enlarged up to three times: they then give more points, and more exact ones
 const RATIO = 0.75; // nearest-neighbour ratio test
 const RANSAC_PX = 3; // at work scale
 
@@ -20,16 +22,17 @@ const ready = new Promise((resolve) => self.cv.then((m) => { delete m.then; self
 const progress = (text) => postMessage({ type: 'progress', text });
 let images = [];
 
-function features(im) {
+function features(im, most) {
   const keep = [];
   const t = (x) => (keep.push(x), x);
   try {
-    const scale = Math.min(1, WORK_EDGE / Math.max(im.w, im.h));
+    const scale = Math.min(most, WORK_EDGE / Math.max(im.w, im.h));
     const rgba = t(cv.matFromImageData(new ImageData(im.data, im.w, im.h)));
     const gray = t(new cv.Mat());
     cv.cvtColor(rgba, gray, cv.COLOR_RGBA2GRAY);
-    if (scale < 1) cv.resize(gray, gray, new cv.Size(Math.round(im.w * scale), Math.round(im.h * scale)), 0, 0, cv.INTER_AREA);
+    if (scale !== 1) cv.resize(gray, gray, new cv.Size(Math.round(im.w * scale), Math.round(im.h * scale)), 0, 0, scale < 1 ? cv.INTER_AREA : cv.INTER_CUBIC);
     const kp = t(new cv.KeyPointVector()), desc = new cv.Mat(), det = t(new cv.AKAZE()), none = t(new cv.Mat());
+    if (scale > 1) det.setThreshold(det.getThreshold() / scale); // enlarging makes detail fainter
     det.detectAndCompute(gray, none, kp, desc);
     const pts = new Float64Array(kp.size() * 2);
     for (let i = 0; i < kp.size(); i++) { const p = kp.get(i).pt; pts[2 * i] = p.x / scale; pts[2 * i + 1] = p.y / scale; }
@@ -67,11 +70,13 @@ function match(fa, fb) {
 
 function findPoints() {
   const feats = [];
+  const look = (most) => images.forEach((im, i) => { progress(`Finding detail in photo ${i + 1} of ${images.length}…`); feats.push(features(im, most)); });
   try {
-    for (let i = 0; i < images.length; i++) { progress(`Finding detail in photo ${i + 1} of ${images.length}…`); feats.push(features(images[i])); }
+    look(1);
+    if (feats.some((f) => f.pts.length < 2 * FEW) && images.some((im) => Math.max(im.w, im.h) < WORK_EDGE)) { feats.splice(0).forEach((f) => f.desc.delete()); look(ENLARGE); }
     const pairs = [];
     for (let i = 0; i + 1 < images.length; i++) { progress(`Matching photos ${i + 1} and ${i + 2}…`); pairs.push(match(feats[i], feats[i + 1])); }
-    postMessage({ type: 'matched', pairs });
+    postMessage({ type: 'matched', pairs, scales: feats.map((f) => f.scale) });
   } finally { feats.forEach((f) => f.desc.delete()); }
 }
 

@@ -12,12 +12,14 @@
   const MIN_BY_HAND = 4;
   const MAX_OUTPUT_PIXELS = 16000000; // also keeps the canvas inside Safari's limits
   const OPENCV = { file: 'assets/vendor/opencv/opencv.js', version: '4.10.0', sha256: 'e9aa95159522347410aba2321a72b19a71764de737b29030a341439ab60ea724' };
+  const VERSION = document.currentScript.src.split('?')[1] || ''; // the worker has to be from the same version as this file
   const $ = (id) => document.getElementById(id);
   let order = [];
   let worker = null;
   let layers = [];
   let pairs = []; // [{ matches, auto: {pa, pb}, hand: {pa, pb} }]
   let editing = -1;
+  let scales = []; // at what size the worker looked at each photo
   let pending = null; // left-photo click waiting for its partner
   let result = null;
 
@@ -26,6 +28,8 @@
   const size = (layer) => ({ w: layer.image.naturalWidth, h: layer.image.naturalHeight });
   const count = (pts) => pts.pa.length / 2;
   const pointsOf = (p) => ({ pa: [...p.auto.pa, ...p.hand.pa], pb: [...p.auto.pb, ...p.hand.pb] });
+  // Twice the uncertainty of the field of view: the true value lies within it in about 19 of 20 cases.
+  const fovRange = (sol) => [2, -2].map((k) => StitchCore.hfovDeg(sol.s * Math.exp(k * sol.share)));
   const pairReady = (p) => count(pointsOf(p)) >= StitchCore.MANY || count(p.hand) >= MIN_BY_HAND;
 
   function setStatus(text, isError) {
@@ -52,7 +56,7 @@
         renderList();
       };
       const badge = el('span', { className: 'stitch-order', textContent: order.includes(layer.id) ? String(order.indexOf(layer.id) + 1) : '' });
-      list.appendChild(el('li', {}, [el('label', {}, [box, badge, ` ${layer.name} (${layer.image.naturalWidth} × ${layer.image.naturalHeight})`])]));
+      list.appendChild(el('li', {}, [el('label', {}, [box, badge, el('img', { src: layer.image.src, alt: '' }), ` ${layer.name} (${layer.image.naturalWidth}\u00a0×\u00a0${layer.image.naturalHeight})`])]));
     });
     $('stitchRun').hidden = pairs.length > 0;
     $('stitchRun').disabled = order.length < 2 || !!worker;
@@ -110,12 +114,12 @@
     layers = chosen;
     setStatus('Starting…');
     const images = layers.map(pixelsOf);
-    worker = new Worker('assets/js/stitch-worker.js');
+    worker = new Worker(`assets/js/stitch-worker.js?${VERSION}`);
     worker.onerror = (event) => { setStatus(`The stitcher stopped: ${event.message || 'unknown error'}.`, true); reset(); renderList(); };
     worker.onmessage = ({ data }) => {
       if (data.type === 'progress') setStatus(data.text);
       else if (data.type === 'error') { setStatus(data.message, true); if (result && result.pending) { result = null; renderPairs(); } }
-      else if (data.type === 'matched') onMatched(data.pairs);
+      else if (data.type === 'matched') { scales = data.scales; onMatched(data.pairs); }
       else if (data.type === 'rendered') onRendered(data.image, data.layout).catch((error) => setStatus(error.message, true));
     };
     renderList();
@@ -286,8 +290,7 @@
     const fov = StitchCore.hfovDeg(sol.s);
     if (fov < 15 || fov > 120) out.push(`The estimated field of view (${fov.toFixed(1)}°) is unusual, so the photos may not be from the same spot or may be cropped differently.`);
     if (sol.fovFromFewPoints) out.push('Every pair relies on a few points placed by hand, so the field of view, and with it the degrees per pixel, is only roughly known. Check a known bearing before measuring angles.');
-    const fovs = sol.free.filter((f, i) => count(pointsOf(pairs[i])) >= StitchCore.MANY).map((f) => StitchCore.hfovDeg(f.s));
-    if (fovs.length > 1 && Math.max(...fovs) - Math.min(...fovs) > 5) out.push('The photos disagree about the field of view, which usually means a zoom change or cropping between them. Expect misalignment at the seams.');
+    if (pairs.length > 1) sol.fits.forEach((f, i) => { if (f.rmse > 1.5 && f.rmse > 1.3 * sol.free[i].rmse && count(pointsOf(pairs[i])) >= StitchCore.MANY) out.push(`Photos ${i + 1} and ${i + 2} would line up better with a field of view of their own (${StitchCore.hfovDeg(sol.free[i].s).toFixed(0)}° instead of ${fov.toFixed(0)}°), which usually means a zoom change or cropping. Expect misalignment at the seams.`); });
     sol.fits.forEach((f, i) => { if (f.rmse > 3) out.push(`Photos ${i + 1} and ${i + 2} line up only to ${f.rmse.toFixed(1)} px. The camera probably moved between them (parallax), something in the overlap moved, or a point was misplaced.`); });
     return out;
   }
@@ -313,14 +316,14 @@
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
     if (!blob) throw new Error('The browser could not encode the panorama.');
-    const fov = StitchCore.hfovDeg(sol.s), spanDeg = (layout.tMax - layout.tMin) * 180 / Math.PI;
+    const fov = StitchCore.hfovDeg(sol.s), spanDeg = (layout.tMax - layout.tMin) * 180 / Math.PI, off = 200 * sol.share, [low, high] = fovRange(sol).map((v) => v.toFixed(1));
     result = { sol, layout, blob, dataUrl: await blobToDataUrl(blob), fov, spanDeg, warnings: warningsFor(sol), added: null };
 
     const box = $('stitchResult');
     box.replaceChildren(canvas,
-      el('p', { textContent: `The panorama spans ${spanDeg.toFixed(1)}° of bearing at ${layout.degPerPx.toFixed(4)}° per pixel (${layout.W} × ${layout.H} px), centred on photo ${sol.ref + 1}. The camera's horizontal field of view came out at ${fov.toFixed(1)}°.` }),
+      el('p', { textContent: `The panorama spans ${spanDeg.toFixed(1)}° of bearing at ${layout.degPerPx.toFixed(4)}° per pixel (${layout.W} × ${layout.H} px), centred on photo ${sol.ref + 1}. The camera's horizontal field of view came out at ${fov.toFixed(1)}°${off < 50 ? `${low === high ? '' : `, probably between ${low}° and ${high}°`}. Angles across the panorama are uncertain by the same share, ${off < 1 ? 'here less than 1%' : `here about ${Math.round(off)}%`}.` : ', but these photos hardly fix it. Do not measure angles in this panorama.'}` }),
       ...result.warnings.map((text) => el('p', { className: 'stitch-warning', textContent: text })),
-      el('p', { className: 'hint', textContent: 'This is a derived image, not a photograph. Each part comes from the photo whose centre is nearest, with hard seams and nothing blended. Across the panorama, horizontal distance is bearing, so horizontal angles can be read directly to about the fit shown; vertical distance is not proportional to angle. Keep the original photos, and download the record, which lists every point used, whether it was found or placed by hand, and a fingerprint of each source.' }));
+      el('p', { className: 'hint', textContent: 'This is a derived image, not a photograph. Each part comes from the photo whose centre is nearest, with hard seams and nothing blended. Across the panorama, horizontal distance is bearing, so horizontal angles can be read directly, as exactly as said above; vertical distance is not proportional to angle. Keep the original photos, and download the record, which lists every point used, whether it was found or placed by hand, and a fingerprint of each source.' }));
     box.hidden = false;
     renderPairs();
     $('stitchAdd').hidden = false;
@@ -363,16 +366,16 @@
       note: 'Derived image. Hashes are SHA-256 of the image bytes held in the Geolocator project (null when the page was not served over https or localhost). Points are full-resolution pixel coordinates, x then y.',
       method: {
         library: OPENCV,
-        detector: 'AKAZE (OpenCV defaults), found on a copy scaled to 1600 px on the long edge',
+        detector: 'AKAZE (OpenCV defaults), found on a copy of at most 1600 px on the long edge. If a photo gives fewer than 800 points, photos under 1600 px are enlarged at most three times, with the detection threshold divided by the same factor. The scale used for each photo is given with it',
         matching: 'brute-force Hamming, nearest-neighbour ratio 0.75, RANSAC homography at 3 px (work scale) to drop outliers; pairs with fewer than 8 survivors keep no automatic points',
         byHand: 'points placed by the investigator in the pair editor, clicked on the photos as shown',
-        model: 'camera turned about a fixed point; one shared field of view (from pairs with at least 12 points when there are any); rotation fitted per neighbouring pair by least squares on all points, chained from the reference photo',
+        model: 'camera turned about a fixed point; one shared field of view, the one with the smallest error over all points together (of the pairs with at least 12 points when there are any); rotation fitted per neighbouring pair by least squares on all points, chained from the reference photo',
         projection: 'cylindrical around the reference photo; columns are bearing, rows are height on a unit cylinder',
         seams: 'hard; each output pixel comes from the photo whose centre is nearest in angle',
         blending: 'none'
       },
       sources: await Promise.all(layers.map(async (layer, i) => ({
-        order: i + 1, name: layer.name, ...size(layer), sha256: await sha256(dataUrlBytes(layer.image.src))
+        order: i + 1, name: layer.name, ...size(layer), scaleForPoints: Math.round(scales[i] * 1000) / 1000, sha256: await sha256(dataUrlBytes(layer.image.src))
       }))),
       result: {
         layerName: result.added ? result.added.name : null,
@@ -382,6 +385,7 @@
         sha256: await sha256(new Uint8Array(await result.blob.arrayBuffer())),
         referencePhoto: sol.ref + 1,
         fieldOfViewDeg: result.fov,
+        fieldOfViewProbablyBetweenDeg: Number.isFinite(sol.share) ? fovRange(sol) : null,
         spanDeg: result.spanDeg,
         degreesPerPixel: layout.degPerPx,
         leftEdgeDegFromReferenceCentre: layout.tMin * 180 / Math.PI,

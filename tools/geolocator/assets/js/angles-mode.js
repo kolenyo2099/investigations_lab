@@ -9,20 +9,22 @@ const anglesAllRoadsLayer = L.geoJSON(null, {
 }).addTo(map);
 
 const anglesSegmentsLayer = L.geoJSON(null, {
-  style: { weight: 3, color: '#9D2235', opacity: 0.8 }
+  style: { weight: 5, color: '#d7192d', opacity: 1 }
 }).addTo(map);
 
 const anglesIntersectionsLayer = L.geoJSON(null, {
   pointToLayer: (f, latlng) => L.circleMarker(latlng, { 
-    radius: 5, 
-    weight: 1, 
-    color: '#0066CC',
+    radius: 8, 
+    weight: 2, 
+    color: '#fff',
     fillColor: '#0066CC',
-    fillOpacity: 0.7
+    fillOpacity: 1
   }),
   onEachFeature: (f, layer) => {
     const angle = f.properties?.angle?.toFixed(1);
-    layer.bindPopup(`<div class="popup-title">Intersection Angle</div><div style="font-size:1.2rem;font-weight:700;color:#9D2235;text-align:center;margin-top:.5rem">${angle}°</div>`);
+    layer.bindPopup(`<div class="popup-title">Roads meet here at</div><div style="font-size:1.2rem;font-weight:700;color:#9D2235;text-align:center;margin-top:.5rem">${angle}°</div>`, {
+      className: 'popup-small', autoPanPaddingTopLeft: [50, 95], autoPanPaddingBottomRight: [50, 10] // clear of the buttons on the map
+    });
   }
 }).addTo(map);
 
@@ -142,7 +144,7 @@ function computeMatchesAsPointsAndSegments(fcLines, minDeg, maxDeg, modeMax) {
   const segs = [];
   fcLines.features.forEach(f => {
     const c = f.geometry.coordinates;
-    for (let i = 0; i < c.length - 1; i++) segs.push({ a: c[i], b: c[i + 1] });
+    for (let i = 0; i < c.length - 1; i++) segs.push({ a: c[i], b: c[i + 1], id: f.properties.id, name: f.properties.tags.name });
   });
 
   const key = (pt) => pt[0].toFixed(7) + "," + pt[1].toFixed(7);
@@ -164,6 +166,8 @@ function computeMatchesAsPointsAndSegments(fcLines, minDeg, maxDeg, modeMax) {
   const hitPts = [], hitSegIdx = new Set();
   for (const [k, idxs] of nodeToSegIdx.entries()) {
     if (idxs.length < 2) continue;
+    // Two pieces of one road are a bend and no junction, also where the map has cut the road in two
+    if (idxs.length === 2 && (segs[idxs[0]].id === segs[idxs[1]].id || segs[idxs[0]].name === segs[idxs[1]].name)) continue;
     const [lon, lat] = k.split(',').map(Number);
     for (let i = 0; i < idxs.length; i++) {
       for (let j = i + 1; j < idxs.length; j++) {
@@ -230,7 +234,7 @@ async function fetchAnglesData() {
     }
 
     if (!anglesAOILayer || !anglesAOILayer.getLatLngs) {
-      document.getElementById('status').textContent = 'Draw the search area first with the polygon button at the top right of the map.';
+      document.getElementById('status').textContent = 'Draw the search area first, with the box or the polygon button at the top right of the map.';
       return;
     }
 
@@ -286,7 +290,7 @@ async function fetchAnglesData() {
 
     const nPts = result.points.features.length;
     const nSegs = result.segments.features.length;
-    document.getElementById('status').textContent = `${nPts} junctions and ${nSegs} road pieces meet at ${minA} to ${maxA} degrees in this area.`;
+    document.getElementById('status').textContent = `${nPts} ${nPts === 1 ? 'junction' : 'junctions'} and ${nSegs} road pieces meet at ${minA} to ${maxA} degrees in this area.`;
     
     if (nPts || nSegs) {
       const group = L.featureGroup([anglesSegmentsLayer, anglesIntersectionsLayer]);
