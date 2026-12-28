@@ -53,6 +53,13 @@
       </div>
       <aside class="imp-side">
         <p class="eyebrow">Try it without your own material</p>
+        <a class="sample" href="../learn/?embedscape" target="_top">
+          <span class="badge">180 texts, 1 recording · Example</span>
+          <strong>The Universal Declaration of Human Rights</strong>
+          <span class="muted">Its 30 articles in six languages, and a reading in Spanish. Do the translations find each other, and what is said in the recording?</span>
+          <span class="go">Learn it step by step</span>
+        </a>
+        <p class="hint">Texts from <a href="https://unicode.org/udhr/" target="_blank" rel="noopener">UDHR in Unicode</a>. Recording by Karen Savage for <a href="https://librivox.org/the-universal-declaration-of-human-rights-by-the-united-nations/" target="_blank" rel="noopener">LibriVox</a>, shortened. Both are in the public domain.</p>
         <button class="sample" type="button" id="sampleBtn">
           <span class="badge">CSV · 208 rows</span>
           <strong>Short news items in four languages</strong>
@@ -146,18 +153,18 @@
         </form>
         <div class="mapres">
         <section class="card">
-          <header class="card-h"><div><h3>Network</h3><p class="sub">Drag to pan and scroll to zoom. Click a point to open it and see its links, and shift-click to select it. The eight largest groups have colours, smaller ones are dark grey, and pale points are in no group.</p></div></header>
-          <div class="mapwrap"><div id="deck" class="map" role="img" aria-label="Network map of the items. Use the search results and the group list to reach the points by keyboard."></div></div>
+          <header class="card-h"><div><h3>Network</h3><p class="sub">Drag to pan and scroll to zoom. Click a point to open it and see its links, and shift-click to select it. The eight largest groups have colors, smaller ones are dark gray, and pale points are in no group.</p></div></header>
+          <div class="mapwrap"><div id="deck" class="map" role="img" aria-label="Network map of the items. Use the search results and the group list to reach the points by keyboard."></div><button class="btn sm" type="button" id="fitBtn" hidden>Show the whole map</button></div>
         </section>
         <section class="card found" aria-label="Search results">
-          <div class="card-h"><div><h3>Closest items</h3><p class="sub" id="resSum" aria-live="polite"></p></div></div>
+          <div class="card-h"><div><h3 id="resH">Closest items</h3><p class="sub" id="resSum" aria-live="polite"></p></div></div>
           <div class="found-b">
             <label class="fld thr"><span>Show the closest <span class="val" id="thVal">10</span></span>
               <input type="range" id="th" min="5" max="50" step="5" value="10" aria-describedby="thHint"></label>
             <ol class="res" id="results"></ol>
             <p class="row" id="resTools" hidden>
               <button class="lnk" type="button" id="selRes">Select these for tagging</button>
-              <button class="lnk" type="button" id="clearQ">Clear the search</button>
+              <button class="lnk" type="button" id="clearQ">Clear the list</button>
             </p>
             <p class="hint" id="thHint">There is always a closest item, even when nothing is about your search. Compare scores within one medium only: texts always score higher than photos.</p>
           </div>

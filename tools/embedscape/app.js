@@ -1,6 +1,7 @@
 /* EmbedScape: a network of texts, pictures, sound and video by what they are about. Flow: bring in -> check -> map.
    The method is in graph.js and network.js, the model in worker.js and model.js. */
 import { MODEL, REVISION, MODEL_NAME, DIM, SIZE } from './model.js';
+import { VOICES } from './voices.js';
 import { canStream, streamAudioWindows, wholeFileWindows } from '../transcribe/audio-extractor.js';
 const { Deck, ScatterplotLayer, LineLayer, IconLayer, OrthographicView } = window.deck;
 const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/build';
@@ -23,10 +24,10 @@ function h(tag, attrs = {}, ...kids) {
     else if (v === true) e.setAttribute(k, '');
     else if (v != null && v !== false) e.setAttribute(k, v);
   }
-  e.append(...kids.flat().filter((k) => k != null));
+  e.append(...kids.flat().filter((k) => k != null && k !== false));
   return e;
 }
-const put = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k != null));
+const put = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
 const status = (t) => ($('#status').textContent = t || '');
 
 
@@ -34,12 +35,22 @@ const count = (n, m) => plural(n, ...WORD[m]);
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const tick = () => new Promise((r) => setTimeout(r));
 
+// The example (../learn/) opens this page with ?learn. It brings along what the model made of its own files, so that nobody has
+// to download 400 MB to try it (samples/declaration.json, made by tests/record.cjs). All other material goes to the model as usual.
+const LEARN = new URLSearchParams(location.search).has('learn');
+let broughtP = null;
+const brought = () => (broughtP ??= fetch('./samples/declaration.json').then((r) => r.json()).then(({ keys, vectors }) => {
+  const v = new Float32Array(Uint8Array.from(atob(vectors), (c) => c.charCodeAt(0)).buffer);
+  return new Map(keys.map((k, i) => [k, v.slice(i * DIM, (i + 1) * DIM)]));
+}).catch(() => new Map()));
+const keyOf = async (x) => x.key || (x.medium !== 'text' && Symbol()) || [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${x.as || 'item'} ${x.text}`)))].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
+
 /* ---------- state ---------- */
 // S: { name, tables, docs, shots, clips, notes, items, vecs, net, tags, sel, hits, focus, colorBy, hide, tagOn, v }
 // An item: { medium, text, label, link, file, page, t0, t1, thumb, also } where `also` lists word-for-word or file-for-file repeats.
 let S = null;
 const files = new Map();                    // the files of this visit, so a clip can be played; the browser does not keep them
-let deckgl = null, view = null, fitView = null, run = 0, hoverI = -1;
+let deckgl = null, view = null, run = 0, hoverI = -1;
 
 /* ---------- screens ---------- */
 function show(id) {
@@ -280,12 +291,12 @@ const SCRIPTS = ['Latin', 'Arabic', 'Cyrillic', 'Greek', 'Hebrew', 'Devanagari',
   .map((s) => [s, new RegExp(`\\p{Script=${s}}`, 'gu')]);
 const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const STOP = {
-  English: 'the and of to in is was were for with from that this are',
-  Spanish: 'el los las del y que por con una para se fue están',
-  French: 'le les des du et est une dans pour que au ont sont',
-  Portuguese: 'o os do da dos em não uma com para que são foi',
-  German: 'der die das und ist nicht mit von ein eine den sind',
-  Italian: 'il gli della di che è per una con non nel sono',
+  English: 'the and of to in is was were for with from that this are be by on or not has have no his her their shall as at it',
+  Spanish: 'el los las del y que por con una para se fue están la de en a su sus es no ni o un al como más ha han será son tiene nadie',
+  French: 'le les des du et est une dans pour que au ont sont la de un en à a il elle ne sa son ses ou par sur avec ce qui aux être l d',
+  Portuguese: 'o os do da dos em não uma com para que são foi a as à e de das no na um por ao ou se seu sua é será tem ninguém mais',
+  German: 'der die das und ist nicht mit von ein eine den sind in zu im auf für des dem er sie es hat oder an bei wird werden darf niemand',
+  Italian: 'il gli della di che è per una con non nel sono la le lo i e a da in un dei delle del alla al ha si suo ogni nessun essere o l',
 };
 const STOPSETS = Object.entries(STOP).map(([k, v]) => [k, new Set(v.split(' '))]);
 // Rough language guess: the writing system, and for Latin script a vote of common words.
@@ -408,15 +419,18 @@ function plain() {
 }
 let starting = null;
 async function ask(needs, batch) {
-  const now = run;
+  const now = run, keys = LEARN && await Promise.all(batch.map(keyOf)), have = LEARN && await brought();
+  if (LEARN && keys.every((k) => have.has(k))) return keys.map((k) => have.get(k));
   if (!W) {
     W = await (starting ??= threaded().then((t) => t || plain()).finally(() => { starting = null; }));
     if (now !== run) throw new Error('stopped');
   }
-  return new Promise((ok, no) => {
+  const vecs = await new Promise((ok, no) => {
     const id = ++callId; calls.set(id, { ok, no });
     W.postMessage({ id, needs, batch }, batch.flatMap((b) => [...(b.frames || []).map((f) => f.data.buffer), ...(b.audio ? [b.audio.buffer] : [])]));
   });
+  if (LEARN) keys.forEach((k, i) => have.set(k, vecs[i]));
+  return vecs;
 }
 function prog(p, t) {
   $('#progText').textContent = t;
@@ -452,7 +466,7 @@ async function* mediaItems(skip) {
         if (seen.has(key)) { seen.get(key).also.push({ label: f.name, link: '' }); continue; }
         const b = await createImageBitmap(f.file); c = draw(b, b.width, b.height, 1024); b.close();
         const item = { medium: 'photo', text: '', label: f.name, link: '', file: f.name, thumb: small(c), also: [], tags: [] };
-        seen.set(key, item); yield { item, input: { medium: 'photo', frames: [pixels(c)] } }; continue;
+        seen.set(key, item); yield { item, input: { medium: 'photo', frames: [pixels(c)], key } }; continue;
       }
       yield { item: { medium: 'photo', text: '', label: `${f.name} p. ${f.page}`, link: '', file: f.name, page: f.page, thumb: small(c), also: [], tags: [] }, input: { medium: 'photo', frames: [pixels(c)] } };
     } catch (err) { skip(f.name, err); }
@@ -482,7 +496,7 @@ async function* videoParts(c, base) {
   } finally { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); }
 }
 async function* soundParts(c, base, skip) {
-  let got = 0;
+  let got = 0; const id = LEARN && await sha(c.file);
   const read = async function* (windows) {
     for await (const w of windows) {
       if (w.meta) continue;
@@ -491,7 +505,7 @@ async function* soundParts(c, base, skip) {
       // Quiet recordings count: only a part with no signal at all is left out, and the page says so.
       if (peak < 0.0003) { skip(`${c.name} ${clock(w.offsetSec)}`, 'no sound in it'); continue; }
       if (a.length < 8000 && w.offsetSec > 0) continue; // the last half second of a longer file
-      yield { item: { ...base, medium: 'sound', label: `${c.name} ${clock(w.offsetSec)}${c.medium === 'video' ? ' (sound)' : ''}`, t0: w.offsetSec, t1: w.offsetSec + a.length / 16000, also: [], tags: [] }, input: { medium: 'sound', audio: a } };
+      yield { item: { ...base, medium: 'sound', label: `${c.name} ${clock(w.offsetSec)}${c.medium === 'video' ? ' (sound)' : ''}`, t0: w.offsetSec, t1: w.offsetSec + a.length / 16000, also: [], tags: [] }, input: { medium: 'sound', audio: a, key: id && `${id} ${w.offsetSec}` } };
     }
   };
   if (canStream(c.file)) try { yield* read(streamAudioWindows(c.file, { windowSeconds: SOUND_PART })); return; } catch (err) { if (got) throw err; }
@@ -534,8 +548,10 @@ async function build() {
     const X = new Float32Array(items.length * DIM); vecs.forEach((v, i) => X.set(v, i * DIM));
     const net = await network(X, items);
     if (!live()) return;
+    // Tags given on the map before stay with their items when files are added.
+    const same = (x) => `${x.medium} ${x.text || x.label}`, had = new Map(); S.tags?.forEach((set, t) => set.forEach((i) => { const k = same(S.items[i]); had.set(k, [...(had.get(k) || []), t]); }));
     Object.assign(S, { items, vecs: X, net, lost, tags: new Map() });
-    items.forEach((x, i) => { for (const t of x.tags || []) { if (!S.tags.has(t)) S.tags.set(t, new Set()); S.tags.get(t).add(i); } delete x.tags; });
+    items.forEach((x, i) => { for (const t of [...(x.tags || []), ...(had.get(same(x)) || [])]) { if (!S.tags.has(t)) S.tags.set(t, new Set()); S.tags.get(t).add(i); } delete x.tags; });
     resetBuild(); initWork(); openMap();
   } catch (err) {
     if (!live()) return;
@@ -553,13 +569,13 @@ function network(X, items) {
 }
 
 function initWork() {
-  S.tags ??= new Map(); S.sel = new Set(); S.hits = null; S.qvec = null; S.focus = -1; S.group = -1;
+  S.tags ??= new Map(); S.sel = new Set(); S.fair = null;
   S.colorBy = 'group'; S.hide = new Set(); S.tagOn = new Set(); S.v = 0; S.lines = true;
   S.near = S.items.map(() => []);
   S.net.links.forEach(([a, b, s], e) => { S.near[a].push({ i: b, s, held: S.net.held[e] }); S.near[b].push({ i: a, s, held: S.net.held[e] }); });
   for (const l of S.near) l.sort((x, y) => y.s - x.s);
   S.media = MEDIA.filter((m) => S.items.some((x) => x.medium === m));
-  $('#q').value = ''; put($('#results')); $('#resSum').textContent = ''; $('#resTools').hidden = true;
+  unlist();
 }
 
 /* ---------- map ---------- */
@@ -610,14 +626,12 @@ async function openMap() {
   readColors(); renderHeadline(); renderSide();
   await squares();
   requestAnimationFrame(() => {
-    const box = $('#deck'), xy = S.net.xy, at = (j, q) => { const v = xy.map((p) => p[j]).sort((a, b) => a - b); return v[Math.round(q * (v.length - 1))]; };
-    const [x0, x1, y0, y1] = [at(0, 0), at(0, 1), at(1, 0), at(1, 1)];
-    const zoom = Math.log2(Math.min(box.clientWidth / ((x1 - x0) * 1.12 || 1), box.clientHeight / ((y1 - y0) * 1.12 || 1)));
-    fitView = view = { target: [(x0 + x1) / 2, (y0 + y1) / 2, 0], zoom };
+    const box = $('#deck'); view = whole(); $('#fitBtn').hidden = true;
     deckgl?.finalize();
     deckgl = new Deck({
-      parent: box, views: new OrthographicView({ flipY: false }), initialViewState: fitView, controller: true, layers: layers(),
-      onViewStateChange: ({ viewState }) => { view = viewState; },
+      parent: box, views: new OrthographicView({ flipY: false }), initialViewState: view, controller: true, layers: layers(),
+      pickingRadius: matchMedia('(pointer: coarse)').matches ? 12 : 3, // a finger is less exact than a mouse
+      onViewStateChange: ({ viewState }) => { const f = whole(); view = viewState; $('#fitBtn').hidden = Math.abs(view.zoom - f.zoom) < 0.01 && view.target.every((v, j) => Math.abs(v - f.target[j]) < 0.01); },
       getCursor: ({ isHovering, isDragging }) => (isDragging ? 'grabbing' : isHovering ? 'pointer' : 'grab'),
       getTooltip: ({ object }) => typeof object === 'number' && { text: `${S.items[object].label}${S.items[object].text ? '\n' + clip(S.items[object].text, 140) : ''}\n${plural(S.near[object].length, 'link')}`, style: { maxWidth: '320px', whiteSpace: 'pre-wrap', fontSize: '13px', fontFamily: 'var(--sans)', background: 'var(--ink)', color: 'var(--bg)', borderRadius: '6px', padding: '6px 8px' } },
       onClick: (info, ev) => {
@@ -631,11 +645,15 @@ async function openMap() {
     if (cv) { cv.tabIndex = 0; cv.setAttribute('aria-label', `Network map of ${fN(S.items.length)} items. Arrow keys pan and plus and minus zoom; use the search results and the group list to reach single items.`); }
   });
 }
-function flyTo(i) {
-  S.focus = i;
-  deckgl?.setProps({ initialViewState: { target: [...S.net.xy[i], 0], zoom: Math.max(view.zoom, fitView.zoom + 2), transitionDuration: 400 } });
-  redraw();
+// The view that shows every point, for the size that the map has now: beside a list it is narrower, and a phone can be turned.
+function whole() {
+  const box = $('#deck'), [[x0, x1], [y0, y1]] = [0, 1].map((j) => S.net.xy.reduce(([a, b], p) => [Math.min(a, p[j]), Math.max(b, p[j])], [Infinity, -Infinity]));
+  return { target: [(x0 + x1) / 2, (y0 + y1) / 2, 0], zoom: Math.log2(Math.min(box.clientWidth / ((x1 - x0) * 1.12 || 1), box.clientHeight / ((y1 - y0) * 1.12 || 1))) };
 }
+function fly(to, ms = 400) { view = { ...view, ...to }; deckgl?.setProps({ initialViewState: { ...to, transitionDuration: ms, at: performance.now() } }); } // at: the same place counts as new, for people who have moved the map since
+function flyTo(i) { S.focus = i; fly({ target: [...S.net.xy[i], 0], zoom: Math.max(view.zoom, whole().zoom + 2) }); $('#fitBtn').hidden = false; redraw(); }
+$('#fitBtn').addEventListener('click', () => { S.focus = -1; fly(whole()); $('#fitBtn').hidden = true; redraw(); });
+new ResizeObserver(() => { if (deckgl && $('#deck').clientWidth && $('#fitBtn').hidden) fly(whole(), 0); }).observe($('#deck'));
 
 const near0 = (x) => (x < 1 ? 'fewer than one' : `about ${fN(Math.round(x))}`);
 function renderHeadline() {
@@ -646,7 +664,7 @@ function renderHeadline() {
   const rows = Object.entries(rule).sort((a, b) => b[1].found - a[1].found);
   put($('#rule'), h('table', { class: 'nums' }, h('thead', {}, h('tr', {}, ['Between', 'Links', 'By chance', 'Similarity needed'].map((t, i) => h('th', { class: i ? 'num' : null }, t)))),
     h('tbody', {}, rows.map(([k, r]) => h('tr', {}, h('td', {}, name(k)), h('td', { class: 'num' }, fN(r.found)), h('td', { class: 'num' }, r.at == null ? '' : r.chance < 1 ? 'under 1' : fN(Math.round(r.chance))), h('td', { class: 'num' }, r.at == null ? 'none reaches it' : r.at.toFixed(2)))))));
-  $('#ruleNote').textContent = `${plural(alone, 'item')} ${alone === 1 ? 'has' : 'have'} no link. The drawing keeps ${pct(drawn, 1)} of each item's closest neighbours next to it, so trust the lines more than the distances.${S.net.few?.length ? ` Too few ${S.net.few.map((m) => WORD[m][1]).join(' and ')} to compare with chance, so they have no links.` : ''}${S.lost?.length ? ` Left out: ${S.lost.slice(0, 4).join('; ')}${S.lost.length > 4 ? ` and ${S.lost.length - 4} more` : ''}.` : ''}`;
+  $('#ruleNote').textContent = `${plural(alone, 'item')} ${alone === 1 ? 'has' : 'have'} no link. The drawing keeps ${pct(drawn, 1)} of each item's closest neighbors next to it, so trust the lines more than the distances.${S.net.few?.length ? ` Too few ${S.net.few.map((m) => WORD[m][1]).join(' and ')} to compare with chance, so they have no links.` : ''}${S.lost?.length ? ` Left out: ${S.lost.slice(0, 4).join('; ')}${S.lost.length > 4 ? ` and ${S.lost.length - 4} more` : ''}.` : ''}`;
 }
 
 const nameOf = (i) => { const x = S.items[i]; return x.text ? clip(x.text, 90) : x.label; };
@@ -654,9 +672,9 @@ function renderSide() {
   const { sizes, hold, examples, group } = S.net;
   $('#clCnt').textContent = `${fN(sizes.length)}`;
   const mix = (g) => S.media.map((m) => [m, S.items.filter((x, i) => group[i] === g && x.medium === m).length]).filter(([, c]) => c).map(([m, c]) => count(c, m)).join(', ');
-  put($('#clList'), sizes.length ? sizes.map((n, g) => h('button', { type: 'button', class: 'grp', 'aria-pressed': S.group === g, onclick: () => { S.group = S.group === g ? -1 : g; S.focus = -1; redraw(); $('#clList').children[g]?.focus(); } },
+  put($('#clList'), sizes.length ? sizes.map((n, g) => h('button', { type: 'button', class: 'grp', 'aria-pressed': S.group === g, onclick: () => { S.group === g ? unlist() : listGroup(g); redraw(); $('#clList').children[g]?.focus(); } },
     h('span', { class: 'dot', style: `background:rgb(${groupColor(g)})` }), h('span', { class: 't' }, `Group ${g + 1}`), h('span', { class: 'n' }, fN(n)),
-    S.items[examples[g]].thumb && h('img', { src: S.items[examples[g]].thumb, alt: '' }), h('span', { class: 'ex', dir: 'auto' }, nameOf(examples[g])), h('span', { class: 'm' }, `${S.media.length > 1 ? mix(g) + '. ' : ''}Held ${pct(hold[g], 1)}`)))
+    S.items[examples[g]].thumb && h('img', { src: S.items[examples[g]].thumb, alt: '' }), h('span', { class: 'ex' }, S.items[examples[g]].text ? [`${clip(S.items[examples[g]].label, 40)}: `, h('bdi', {}, clip(S.items[examples[g]].text, 90))] : S.items[examples[g]].label), h('span', { class: 'm' }, `${S.media.length > 1 ? mix(g) + '. ' : ''}Held ${pct(hold[g], 1)}`)))
     : h('p', { class: 'hint' }, 'Nothing here is alike enough, often enough, to call it a group. Search and single links still work.'));
   $('#medSec').hidden = S.media.length < 2;
   put($('#medList'), S.media.map((m) => h('label', { class: S.hide.has(m) ? 'off' : '' }, h('input', { type: 'checkbox', checked: !S.hide.has(m), onchange: (e) => { e.target.checked ? S.hide.delete(m) : S.hide.add(m); redraw(); } }),
@@ -684,16 +702,32 @@ $('#qForm').addEventListener('submit', async (e) => {
   catch (err) { if (err.message !== 'stopped') status('Search failed. ' + err.message); }
 });
 $('#th').addEventListener('input', () => { $('#thVal').textContent = $('#th').value; if (S.qvec) runSearch(); });
+// The model also scores texts in the same language higher, whatever they are about. What each language adds was measured (voices.js) and is taken out of every text.
+function fair() {
+  if (S.fair) return S.fair;
+  const X = (S.fair = Float32Array.from(S.vecs));
+  S.items.forEach((x, i) => {
+    const v = x.medium === 'text' && VOICES[langOf(x.text)]; if (!v) return;
+    const o = i * DIM; let s = 0; for (let j = 0; j < DIM; j++) s += (X[o + j] -= v[j]) ** 2;
+    s = Math.sqrt(s) || 1; for (let j = 0; j < DIM; j++) X[o + j] /= s;
+  });
+  return X;
+}
 // Each medium has its own list. The model scores a text against a text higher than against a photo of the same thing, so one ranking would bury the photos.
 function runSearch() {
-  const q = S.qvec, n = +$('#th').value, score = (i) => { let s = 0; for (let j = 0, a = i * DIM; j < DIM; j++) s += S.vecs[a + j] * q[j]; return s; };
+  const q = S.qvec, n = +$('#th').value, X = fair(), score = (i) => { let s = 0; for (let j = 0; j < DIM; j++) s += X[i * DIM + j] * q[j]; return s; };
   const lists = S.media.map((m) => [m, S.items.map((x, i) => (x.medium === m && i !== S.qi ? { i, s: score(i) } : null)).filter(Boolean).sort((a, b) => b.s - a.s).slice(0, n)]).filter(([, l]) => l.length);
   S.hits = lists.flatMap(([, l]) => l.map((x) => x.i)); S.focus = -1; S.group = -1;
-  $('#resSum').textContent = `Closest to “${clip(S.qtext, 40)}”${lists.length > 1 ? ', a list for each medium' : ''}.`;
-  put($('#results'), lists.flatMap(([m, l]) => [lists.length > 1 && h('li', { class: 'hit-h' }, `${WORD[m][1][0].toUpperCase()}${WORD[m][1].slice(1)}, ${l[0].s.toFixed(2)} to ${l.at(-1).s.toFixed(2)}`),
+  list('Closest items', `Closest to “${clip(S.qtext, 40)}”${lists.length > 1 ? ', a list for each medium' : ''}.`, S.hits, lists.flatMap(([m, l]) => [lists.length > 1 && h('li', { class: 'hit-h' }, `${WORD[m][1][0].toUpperCase()}${WORD[m][1].slice(1)}, ${l[0].s.toFixed(2)} to ${l.at(-1).s.toFixed(2)}`),
     ...l.map(({ i, s }) => h('li', {}, hitButton(i, s.toFixed(3), () => { flyTo(i); openDetail(i); })))]).filter(Boolean));
-  $('#resTools').hidden = false;
   redraw();
+}
+// The list beside the map: the results of a search, or everything in a group.
+function list(title, sum, items, rows) { S.listed = items; $('#resH').textContent = title; $('#resSum').textContent = sum; put($('#results'), rows); $('#results').scrollTop = 0; $('#resTools').hidden = !items.length; for (const e of document.querySelectorAll('.thr,#thHint')) e.hidden = !S.hits; }
+function unlist() { S.hits = S.qvec = null; S.focus = S.group = -1; $('#q').value = ''; list('Closest items', '', [], []); }
+function listGroup(g) {
+  unlist(); S.group = g; const l = S.items.map((_, i) => i).filter((i) => S.net.group[i] === g).sort((a, b) => S.near[b].length - S.near[a].length);
+  list(`Group ${g + 1}`, `${plural(l.length, 'item')}, the ones with the most links first.`, l, l.slice(0, 300).map((i) => h('li', {}, hitButton(i, plural(S.near[i].length, 'link'), () => { flyTo(i); openDetail(i); }))));
 }
 const groupName = (i) => (S.net.group[i] < 0 ? 'no group' : `group ${S.net.group[i] + 1}`);
 const hitButton = (i, num, go) => h('button', { type: 'button', class: 'hit' + (S.items[i].thumb ? ' pic' : ''), 'data-i': i, onclick: go }, S.items[i].thumb && h('img', { src: S.items[i].thumb, alt: '' }),
@@ -706,8 +740,8 @@ $('#results').addEventListener('keydown', (e) => {
   e.preventDefault();
   bs[Math.max(0, Math.min(bs.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
 });
-$('#clearQ').addEventListener('click', () => { S.hits = S.qvec = null; S.focus = -1; $('#q').value = ''; put($('#results')); $('#resSum').textContent = ''; $('#resTools').hidden = true; redraw(); });
-$('#selRes').addEventListener('click', () => { S.hits?.forEach((i) => S.sel.add(i)); $('#tagSec').open = true; redraw(); $('#tagInput').focus(); });
+$('#clearQ').addEventListener('click', () => { unlist(); redraw(); });
+$('#selRes').addEventListener('click', () => { S.listed.forEach((i) => S.sel.add(i)); $('#tagSec').open = true; redraw(); $('#tagInput').focus(); });
 
 /* ---------- tags ---------- */
 $('#tagForm').addEventListener('submit', (e) => {
@@ -754,7 +788,7 @@ function openDetail(i) {
 }
 $('#detail').addEventListener('close', endPlay);
 $('#dSelect').addEventListener('click', () => { S.sel.has(detailI) ? S.sel.delete(detailI) : S.sel.add(detailI); $('#detail').close(); redraw(); });
-$('#dSimilar').addEventListener('click', () => { S.qvec = S.vecs.slice(detailI * DIM, (detailI + 1) * DIM); S.qtext = nameOf(detailI); S.qi = detailI; $('#q').value = ''; $('#detail').close(); runSearch(); });
+$('#dSimilar').addEventListener('click', () => { S.qvec = fair().slice(detailI * DIM, (detailI + 1) * DIM); S.qtext = nameOf(detailI); S.qi = detailI; $('#q').value = ''; $('#detail').close(); runSearch(); });
 $('#detail').addEventListener('click', (e) => { if (e.target === $('#detail')) $('#detail').close(); });
 
 /* ---------- save and open ---------- */
@@ -776,18 +810,24 @@ $('#linksBtn').addEventListener('click', () => {
   download(csv(S.net.links.map(([a, b, s], e) => ({ 'Item A': a + 1, 'Item B': b + 1, 'Name A': S.items[a].label, 'Name B': S.items[b].label, 'Medium A': WORD[S.items[a].medium][0], 'Medium B': WORD[S.items[b].medium][0], Similarity: s.toFixed(4), Held: S.net.held[e].toFixed(2) }))), 'text/csv', '-links.csv');
   status(`Saved ${plural(S.net.links.length, 'link')}.`);
 });
-// What the kit's "Save to case" button offers: the open item, or the selected ones, or the tagged ones, or the search results.
+// What tells an item from the others in the case. Where several share a link or a name, as the articles of one page do, that is not enough: saving one would write over the other, and the page would carry the name of one article.
+function inCase() {
+  const by = [(x) => (isWeb(x.link) ? x.link : x.label), (x) => `${x.link || ''} ${x.label}`, (x) => `${x.link || ''} ${x.label} ${(x.text || '').slice(0, 300)}`], n = by.map((f) => { const m = new Map(); for (const x of S.items) m.set(f(x), (m.get(f(x)) || 0) + 1); return m; });
+  return (x) => { const k = n.findIndex((m, j) => m.get(by[j](x)) === 1); return { key: `embedscape:${S.name}:${by.at(k)(x)}`, alone: k === 0 }; };
+}
+// What the kit's "Save to case" button offers: the open item, or the selected ones, or the tagged ones, or what is in the list.
 window.kitCase = {
   offer() {
     if (!S?.net || $('#scr-work').hidden) return [];
     const open = $('#detail').open ? [detailI] : [], tagged = [...new Set([...S.tags.values()].flatMap((s) => [...s]))];
-    const l = open.length ? open : S.sel.size ? [...S.sel] : tagged.length ? tagged : S.hits || [];
+    const l = open.length ? open : S.sel.size ? [...S.sel] : tagged.length ? tagged : S.listed;
+    const own = inCase();
     return l.slice(0, 200).map((i) => {
-      const it = S.items[i], tags = tagNames().filter((t) => S.tags.get(t).has(i)), web = isWeb(it.link), f = files.get(it.file);
-      return { key: `embedscape:${S.name}:${web ? it.link : it.label}`, title: clip((it.text || it.label).replace(/\s+/g, ' ').trim(), 160),
+      const it = S.items[i], tags = tagNames().filter((t) => S.tags.get(t).has(i)), web = isWeb(it.link), f = files.get(it.file), { key, alone } = own(it);
+      return { key, title: clip((it.text || it.label).replace(/\s+/g, ' ').trim(), 160),
         text: [it.text, tags.length && `Tagged: ${tags.join(', ')}.`, `From ${it.label} in ${S.name}, ${groupName(i)}, ${plural(S.near[i].length, 'link')}.`, copiesOf(it)].filter(Boolean).join('\n'),
         kind: it.medium === 'text' ? 'passage' : it.medium === 'photo' ? 'image' : 'moment', link: web ? it.link : '', at: it.t0 != null ? { t0: it.t0, t1: it.t1 } : it.page ? { page: +it.page } : null, thumb: it.thumb || null,
-        source: web ? { url: it.link, name: it.label } : f ? { file: f } : { name: it.file || S.name }, pick: open.length > 0 || S.sel.size > 0 || tagged.length > 0 };
+        source: web ? { url: it.link, name: alone ? it.label : '' } : f ? { file: f } : { name: it.file || S.name }, pick: open.length > 0 || S.sel.size > 0 || tagged.length > 0 };
     });
   },
   file: () => ($('#detail').open && files.get(S?.items?.[detailI]?.file)) || null,
@@ -813,3 +853,7 @@ async function loadMap(file) {
 }
 
 show('in');
+if (LEARN) window.kitLearn = { // for the example: what is on the map, a quick way to it, and where a point is on the screen
+  get S() { return S; }, brought, add: (l) => readFiles(l, true), fill: async (l) => { await readFiles(l); await build(); }, open: (i) => { S.focus = i; redraw(); openDetail(i); },
+  spot: (i) => { const b = $('#deck').getBoundingClientRect(), [x, y] = deckgl.getViewports()[0].project([...S.net.xy[i], 0]); return [b.left + x, b.top + y]; },
+};
