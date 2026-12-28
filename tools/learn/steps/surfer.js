@@ -83,6 +83,7 @@ export default [
   { t: () => `<b>${people()} accounts</b>, but about ${chance()} by chance.`, h: 'That is more than half. Within 30 minutes many accounts meet that have nothing to do with each other. More accounts are not a better finding.', at: '#headline', look: true },
   settings,
   within('60', 'Choose <b>1 minute</b> again.'),
+  { t: 'Below are the <b>filters</b>.', h: 'With a minimum engagement, only posts with that many likes, comments and shares count. The search field shows where an account or a hashtag is in the network. The days can also be set in the chart, as in the next step.', at: () => $('#date-start').closest('.fsec'), look: true },
   { t: 'Drag across the <b>first three days</b> in the chart.', h: 'That keeps only the posts of 23 to 25 November, before the story began.', at: chart, before: () => panel(false), spot: day('23T02:00'), to: day('25T18:00'), run() { return drag(this.spot(), this.to, chart()); }, done: () => $('#date-end').value === '2015-11-25' && !busy() },
   look('Click <b>Look for coordination</b>.', 'Other posts are in view now, so the old result is gone.'),
   { t: () => `On these days only <b>${people()} accounts</b> act together: the pair with the headlines.`, h: 'The sixty do not show at all. It depends on the days in your file whether a group shows. “Nobody found” never means that nobody acted together.', at: '#headline', look: true },

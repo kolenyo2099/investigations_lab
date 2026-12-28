@@ -107,4 +107,4 @@ export default [
   { t: 'Take the rest <b>with you</b>.', h: '“Download pictures and table” saves every picture, with file, time and note in a table. “Download the collection file” is for someone who goes on in Videologue. Until you delete it, the catalogue stays in this browser.', at: '#cview .side-acts', look: true, free: true },
   ...toCase('The pictures of this collection are ticked, with your notes.')
 ];
-export const end = { t: 'You know which cars left, and you can show it.', h: 'The blue one and the dark red one are checked. The dark car from the left edge is still open: do the same for it. Then try your own films.' };
+export const end = { t: 'You know which cars left, and you can show it.', h: 'The blue one and the dark red one are checked. The dark car from the left edge is still open: do the same for it. Then try your own films, one of them first, then a whole folder.' };

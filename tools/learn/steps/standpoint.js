@@ -116,4 +116,4 @@ export default [
   { t: 'Choose what you need. Each one is a file.', h: '<b>Picture sheet</b>: everything on one page, for a report. <b>Table</b>: every number with its range. <b>3D model</b>: opens in Blender. <b>Project</b>: photo and marks, to go on later or to hand over.', at: '#does', look: true, free: true },
   ...toCase('The camera’s spot comes first, then what was measured, each with its range.')
 ];
-export const end = { t: 'That is how the hospital was done.', h: 'Now take a photo of your own. Look for eight spots that you can see in both pictures, on the ground if possible, near and far, left and right. The tool tells you the next step each time.' };
+export const end = { t: 'That is how the hospital was done.', h: 'Now take a photo of your own, or a film: there you choose one picture first. Look for eight spots that you can see in both pictures, on the ground if possible, near and far, left and right. The tool tells you the next step each time.' };
