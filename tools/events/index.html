@@ -1499,6 +1499,7 @@ let GEO=null; const MAPS=[];
 const geoData=()=>GEO||(GEO=(t=>({countries:t.type==='Topology'?topojson.feature(t,t.objects.countries):t,lakes:JSON.parse($('#geo-lakes').textContent),places:JSON.parse($('#geo-places').textContent)}))(JSON.parse($('#geo-countries').textContent)));
 function baseMap(el){
   const map=L.map(el,{scrollWheelZoom:false,preferCanvas:true,minZoom:1,maxZoom:18,zoomSnap:.5,worldCopyJump:true}).setView([0,20],3);
+  el.focus=()=>HTMLElement.prototype.focus.call(el,{preventScroll:true}); // Leaflet gives the map the focus on the first press. If the page scrolled then, the click would land beside its target
   map.createPane('base').style.zIndex=150; const lp=map.createPane('lab'); lp.style.zIndex=450; lp.style.pointerEvents='none'; map.createPane('hi').style.zIndex=460;
   const R=L.canvas({pane:'base',padding:.5}), G=geoData();
   const B={map,tiles:null,base:null,

@@ -28,8 +28,9 @@ export function put(e, v) {
   e = find(e); const own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value'); own?.set ? own.set.call(e, v) : e.value = v;
   e.dispatchEvent(new win.Event('input', { bubbles: true })); if (e.tagName === 'SELECT' || e.type === 'range') e.dispatchEvent(new win.Event('change', { bubbles: true }));
 }
-export async function type(e, text) { // letter by letter, so that everyone can follow
-  e = find(e); e.focus({ preventScroll: true }); if (way.quick || way.still) put(e, text); else for (let i = 1; i <= text.length; i++) { put(e, text.slice(0, i)); await sleep(Math.min(40, 1300 / text.length)); } e.dispatchEvent(new win.Event('change', { bubbles: true }));
+export async function type(e, text) { // letter by letter, so that everyone can follow, and several at once where the tool takes long over each
+  e = find(e); e.focus({ preventScroll: true }); const t = performance.now(), ms = Math.min(40, 1300 / text.length);
+  if (way.quick || way.still) put(e, text); else for (let i = 0; i < text.length; await sleep(ms)) { i = Math.min(text.length, Math.max(i + 1, Math.floor((performance.now() - t) / ms))); put(e, text.slice(0, i)); } e.dispatchEvent(new win.Event('change', { bubbles: true }));
 }
 export async function file(url, name, kind) { const r = await fetch(new URL(url, win.location.href)); if (!r.ok) throw new Error(`${url} could not be loaded`); const b = await r.blob(); return new win.File([b], name || url.split('/').pop(), { type: kind || b.type }); }
 export function give(input, files) { const d = new win.DataTransfer(), e = find(input) || $(input); for (const f of [files].flat()) d.items.add(f); e.files = d.files; e.dispatchEvent(new win.Event('input', { bubbles: true })); e.dispatchEvent(new win.Event('change', { bubbles: true })); } // files, as if a person had chosen them

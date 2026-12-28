@@ -76,21 +76,25 @@ async function lead(ex) {
   const set = (e, l, t, w, h) => { const k = [l, t, w, h].map(v => Math.round(v * 2)).join(); if (e.key !== k) { e.key = k; e.style.left = `${l}px`; e.style.top = `${t}px`; if (w) { e.style.width = `${w}px`; e.style.height = `${h}px`; } } };
   function place() {
     requestAnimationFrame(place); const s = now(), live = s && ready && view === at && !free && !way.quick; if (!live) return [ring, aim, dot, path].forEach(e => on(e, false)); if (target && !seen(target)) target = null; if (!target && s.at) { target = safe(() => find(s.at)); clips = clipping(target); }
-    const r = target && shown(target); if (r && (r[2] - r[0] <= 6 || r[3] - r[1] <= 6 || far(target)) && !showing && scrolled !== at) { if (!out) out = performance.now(); else if (performance.now() - out > 500 && tries < 3) { out = 0; tries++; bring(target); } } else out = 0;
+    const r = target && shown(target), was = stood; stood = r && String(cut(target.getBoundingClientRect()).map(Math.round)); if (r && (r[2] - r[0] <= 6 || r[3] - r[1] <= 6 || far(target)) && !showing && scrolled !== at) { if (!out || stood !== was) out = performance.now(); else if (performance.now() - out > 500 && tries < 3) { out = 0; tries++; bring(target); } } else out = 0;
     const v = !!r && !s.spot && !s.wait && s.ring !== false && !showing && r[2] - r[0] > 6 && r[3] - r[1] > 6; if (v) { const [a, b, c, d] = meet([r[0] - 3, r[1] - 3, r[2] + 3, r[3] + 3], [6, 6, room()[2] - 6, room()[3] - 6]); set(ring, a, b, c - a, d - b); } on(ring, v); // around it, and never beyond the edge of the window
     const p = s.spot && safe(s.spot), q = s.to && safe(s.to), b = r || room(), inside = (p) => !!p && within(p, b); if (p) { set(dot, ...p); dot.style.pointerEvents = q || showing ? 'none' : ''; } on(dot, inside(p)); if (q) set(aim, ...q); on(aim, inside(q)); if (p && q) { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); set(path, ...p, Math.max(1, d - 34), 4); path.style.transform = `rotate(${Math.atan2(q[1] - p[1], q[0] - p[0])}rad) translate(19px,-2px)`; } on(path, inside(p) && inside(q) && !showing);
     if (p && !inside(p) && !showing) { if (!lost) lost = performance.now(); else if (performance.now() - lost > 1500 && lost > 0) { lost = -1; hint('The spot is out of sight. Zoom out to find it, or press “Do it for me”.', 1e6); } } else if (lost) { if (lost < 0) hint(''); lost = 0; }
   }
-  let out = 0, tries = 0, scrolled = -1; // a tool may scroll by itself and take the place out of sight. Then it is brought back, unless the person has scrolled
+  let out = 0, tries = 0, scrolled = -1, stood = ''; // a tool may scroll by itself and take the place out of sight. Once the page is at rest it is brought back, unless the person has scrolled
   const under = (e, [a, b, c, d]) => [b + 4, (b + d) / 2, d - 4].some(y => { let p = e.getRootNode().elementFromPoint((a + c) / 2, y); if (e.contains(p)) return false; for (; p && !p.contains(e); p = p.parentElement) if (/sticky|fixed/.test(win.getComputedStyle(p).position)) return true; return false; }); // a bar that stays in place covers it
   const within = (p, b) => p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3], far = (e) => { const s = now(), a = s?.spot && cut(e.getBoundingClientRect()), b = a && shown(e); if (!b || b.join() === a.join()) return false; const l = [s.spot, s.to].map(f => f && safe(f)).filter(Boolean); return l.length > 0 && l.every(p => within(p, a)) && !l.every(p => within(p, b)) && l; }; // the spots of a step in a map or picture that is larger than the window, when they are not in view
-  function bring(e) { // into view, if it is not
-    if (!e) return; for (let p = e.parentElement; p; p = p.parentElement) p.scrollTo({ left: p.scrollLeft, top: p.scrollTop, behavior: 'instant' }); /* a scroll that is still under way ends here, or the places measured next would be wrong */
+  const whole = (e) => { const r = e.getBoundingClientRect(), v = shown(e); return !under(e, v) && v[2] - v[0] >= .98 * Math.min(r.width, room()[2]) && v[3] - v[1] >= .98 * Math.min(r.height, room()[3]); }, frames = () => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)));
+  async function bring(e) { // into view, if it is not
+    if (!e) return; for (let p = e.parentElement; p; p = p.parentElement) p.scrollTo({ left: p.scrollLeft, top: p.scrollTop, behavior: 'instant' }); // a scroll that is still under way ends here, or the places measured next would be wrong
+    if (whole(e) && !far(e)) return; const me = turn; if (!way.still && !way.quick) { await frames(); if (!e.isConnected) e = safe(() => find(now().at)); } if (me === turn && e) move(e); // browsers lose a smooth scroll that begins in the moment in which another one is stopped. Meanwhile the tool may have drawn the place anew
+  }
+  function move(e) {
     const l = far(e), page = e.ownerDocument.scrollingElement; for (let c = e.parentElement; l && c; c = c.parentElement) if (c === page || /auto|scroll/.test(win.getComputedStyle(c).overflowY)) {
       const [, a, , b] = c === page ? room() : meet(cut(c.getBoundingClientRect()), room()), by = l.reduce((y, p) => y + p[1] / l.length, 0) - (a + b) / 2, was = c.scrollTop, to = (top, behavior) => c.scrollTo({ top, behavior }); to(was + 2 * Math.sign(by), 'instant'); if (c.scrollTop === was) continue; /* the page often scrolls in the place of its body */
       to(was, 'instant'); return to(was + by, way.still || way.quick ? 'instant' : 'smooth');
     }
-    const r = e.getBoundingClientRect(), v = shown(e), fits = !under(e, v) && v[2] - v[0] >= .98 * Math.min(r.width, room()[2]) && v[3] - v[1] >= .98 * Math.min(r.height, room()[3]); if (!fits) e.scrollIntoView({ block: r.height > .8 * room()[3] ? 'start' : 'center', inline: 'nearest', behavior: way.still || way.quick ? 'auto' : 'smooth' });
+    if (!whole(e)) e.scrollIntoView({ block: e.getBoundingClientRect().height > .8 * room()[3] ? 'start' : 'center', inline: 'nearest', behavior: way.still || way.quick ? 'auto' : 'smooth' });
   }
   let last = null; const lies = (x, y) => { hand.style.transform = `translate(${x - 4}px,${y - 2}px)`; last = [x, y]; }; way.move = (x, y) => { if (!hand.hidden) lies(x, y); }; way.point = point;
   async function point([x, y]) { // the pointer goes there and presses
@@ -101,11 +105,11 @@ async function lead(ex) {
 
   // ---------------------------------------------------------------- the steps
   async function step(n) {
-    const me = ++turn; if (way.quick && n >= goal) way.quick = false; at = view = Math.min(n, steps.length); const s = now(); ready = pressed = typed = false; late = tries = 0; target = null; if (!way.quick) hint('');
+    const me = ++turn; if (way.quick && n >= goal) way.quick = false; at = view = Math.min(n, steps.length); const s = now(); ready = pressed = typed = false; late = tries = out = 0; target = null; if (!way.quick) hint('');
     if (!s) { playing = false; rest(); ready = true; slowly(false); draw(); el('what').focus({ preventScroll: true }); return; } if (!way.quick) history.replaceState(null, '', partOf(at) ? `#${partOf(at) + 1}` : location.pathname + location.search);
     if (safe(s.skip)) return step(n + 1); draw(); slowly(true); if (s.page && win.location.href.split('#')[0] !== new URL(s.page, location.href).href) { await load(s.page); if (me !== turn) return; } try { await s.before?.(); } catch (e) { console.warn(`Step ${n}:`, e); } if (me !== turn) return; if (safe(s.skip)) return step(n + 1);
     if (s.at && !await until(() => me !== turn || find(s.at), 20000)) { ready = true; late = 2; way.quick = playing = false; slowly(false); draw(); return hint('This is not where the example expected it.', 1e6); } if (me !== turn) return;
-    halo(); target = find(s.at); clips = clipping(target); bring(target); ready = true; slowly(false); draw(); if (!way.quick) hint(''); if (!s.look) finishes(s, n, me); if (playing || way.quick) go();
+    halo(); target = find(s.at); clips = clipping(target); await bring(target); if (me !== turn) return; ready = true; slowly(false); draw(); if (!way.quick) hint(''); if (!s.look) finishes(s, n, me); if (playing || way.quick) go();
   }
   let slow = []; const slowly = (on) => { slow.forEach(clearTimeout); slow = on ? [[5000, 'One moment, this is being prepared.'], [45000, 'This takes unusually long. If nothing happens, check your connection and load the page again.']].map(([ms, t]) => setTimeout(() => way.quick || hint(t, 1e6), ms)) : []; }; // what is said while a step is not ready yet
   const halo = () => { for (const { shadowRoot: r } of win.document.body.children) if (r && !r.calm) { r.calm = true; const c = new win.CSSStyleSheet(); c.replaceSync(':focus-visible{box-shadow:none}'); r.adoptedStyleSheets = [...r.adoptedStyleSheets, c]; } }; // the dialog of the case marks the focus in the same yellow
@@ -117,7 +121,7 @@ async function lead(ex) {
   async function show(own) { // does the step. own: the person pressed the right spot, so no pointer has to go there
     const s = now(), me = turn; if (!s || !ready || showing || view !== at || s.look || s.wait) return; showing = true;
     try {
-      const e = find(s.at), p = safe(s.spot); if (!own) { if (e && !p) { bring(e); if (!way.still && !way.quick) await sleep(250); } const r = e && shown(e); if (p || r) await point(p || [r[0] + Math.min((r[2] - r[0]) / 2, 160), r[1] + Math.min((r[3] - r[1]) / 2, 60)]); } if (me !== turn) return;
+      const e = find(s.at), p = safe(s.spot); if (!own) { if (e && !p) { await bring(e); if (!way.still && !way.quick) await sleep(250); } const r = e && shown(e); if (p || r) await point(p || [r[0] + Math.min((r[2] - r[0]) / 2, 160), r[1] + Math.min((r[3] - r[1]) / 2, 60)]); } if (me !== turn) return;
       if (s.run) await s.run(own); else if (s.text !== undefined) { typed = true; await type(e, s.text); } else if (s.pick !== undefined) put(e, s.pick); else e.click(); pressed = true;
     } catch (x) { console.warn(`Step ${at}:`, x); if (me === turn) { late = 2; draw(); hint('That did not work. Try it by hand, or go on.', 1e6); } } finally { showing = false; if (me === turn) draw(); if (!playing) setTimeout(() => { if (!playing && !showing) rest(); }, 1100); }
   }

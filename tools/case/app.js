@@ -87,7 +87,7 @@ const pages = {
 };
 let map = null;
 async function drawMap() {
-  map?.remove(); map = L.map('map', { worldCopyJump: true }).setView([20, 10], 2);
+  map?.remove(); map = L.map('map', { worldCopyJump: true }).setView([20, 10], 2); const box = map.getContainer(); box.focus = () => HTMLElement.prototype.focus.call(box, { preventScroll: true }); // the page must not scroll under the first press on the map
   if (tiles) L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
   const pts = K.all('finding').filter(f => f.place), col = { checked: '#0a7b5e', lead: '#d97a00', dismissed: '#98a2a9' }, here = map;
   const g = L.featureGroup(pts.map(f => L.circleMarker([f.place.lat, f.place.lng], { radius: 8, color: '#0f1720', weight: 1.5, fillColor: col[f.status], fillOpacity: .9 }).bindTooltip(esc(`F${f.n} ${f.title}`)).on('click', () => openFinding(f.id))));

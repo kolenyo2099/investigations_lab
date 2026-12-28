@@ -150,6 +150,14 @@ export class VisualizationManager {
                 },
                 onZoomStart: (_e, userDriven) => { if (userDriven) this._autoFit = false; },
             });
+            // Nobody sees the network behind an open account, so it rests until that is closed. Otherwise it slows down the typing there.
+            const modal = document.getElementById('node-modal');
+            let resting = false;
+            if (modal) new MutationObserver(() => {
+                const open = modal.style.display === 'flex';
+                if (open && this.graph?.isSimulationRunning) { this.graph.pause(); resting = true; }
+                else if (!open && resting) { resting = false; this.graph?.unpause(); }
+            }).observe(modal, { attributes: true, attributeFilter: ['style'] });
         }
         return this.graph;
     }
