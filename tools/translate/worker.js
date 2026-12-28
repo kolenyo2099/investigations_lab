@@ -1,4 +1,5 @@
-import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
+import { pipeline, env, LogitsProcessor, StoppingCriteria } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
+import { sentences as split, mark, plainly, digits, letters, UNSURE } from './text.js';
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
@@ -15,25 +16,15 @@ let currentAbortId = null;
 
 // Per-chunk input token budget. Gemma's generation is capped at max_new_tokens
 // below, so its chunks stay small enough that translated output (which can run
-// longer than the source) won't get truncated. NLLB has no such output cap.
-const MAX_TOKENS = { nllb: 1500, gemma: 600 };
+// longer than the source) won't get truncated. NLLB gets one sentence at a time,
+// and each is shown as soon as it is there.
+const MAX_TOKENS = { nllb: 0, gemma: 600 };
 const MAX_RETRIES = 2;
 
 /* ─── Token estimation ─── */
 function estimateTokens(text) {
     const cjk = (text.match(/[\u3000-\u9fff\uf900-\ufaff]/g) || []).length;
     return Math.ceil(cjk / 1.5 + (text.length - cjk) / 5);
-}
-
-/* ─── Sentence splitting (Intl.Segmenter with regex fallback) ─── */
-function splitSentences(text) {
-    if (typeof Intl !== 'undefined' && Intl.Segmenter) {
-        try {
-            const seg = new Intl.Segmenter(undefined, { granularity: 'sentence' });
-            return [...seg.segment(text)].map(s => s.segment);
-        } catch (_) { /* fallback */ }
-    }
-    return text.match(/[^.!?]*(?:(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|vs|etc|approx)\.[^.!?]*)*[.!?]+(?:\s+|$)|[^.!?]+$/gi) || [text];
 }
 
 /* ─── Build token-aware chunks from paragraphs ───
@@ -57,11 +48,10 @@ function buildChunks(text, maxTokens) {
         const para = rawPara.replace(/\s*\n\s*/g, ' ').trim();
         if (!para) continue;
 
-        const sentences = splitSentences(para).map(s => s.trim()).filter(Boolean);
         let bucket = [];
         let bucketTokens = 0;
 
-        for (const s of sentences) {
+        for (const s of split(para)) {
             const t = estimateTokens(s);
             if (bucket.length && bucketTokens + t > maxTokens) {
                 chunks.push(bucket);
@@ -76,6 +66,39 @@ function buildChunks(text, maxTokens) {
     }
     if (chunks.at(-1) === '\n') chunks.pop();
     return chunks;
+}
+
+/* ─── One sentence with NLLB ─── */
+// How sure the model was: the mean chance it gave to what it wrote, piece by piece. It is far lower where the model makes
+// something up than where it translates.
+class Sure extends LogitsProcessor {
+    sum = 0; n = 0;
+    _call(ids, logits) {
+        const d = logits[0].data; let max = -Infinity, all = 0;
+        for (const v of d) if (v > max) max = v;
+        if (Number.isFinite(max) && max !== 0) { for (const v of d) all += Math.exp(v - max); this.sum -= Math.log(all); this.n++; } // 0: the first piece, which only names the language
+        return logits;
+    }
+    get mean() { return this.n ? Math.exp(this.sum / this.n) : 0; }
+}
+// Small models can fall into a loop and repeat the same words up to the limit, which takes minutes. This stops it.
+class Loop extends StoppingCriteria {
+    stuck = false;
+    _call(ids) {
+        return ids.map(l => {
+            for (let p = 1, n = l.length; p <= 12; p++) { // the last pieces came round three times or more, in steps of p
+                const same = p * Math.max(3, Math.ceil(12 / p)); let i = 0;
+                while (i < same && n > same + p && l[n - 1 - i] == l[n - 1 - i - p]) i++;
+                if (i === same) return this.stuck = true;
+            }
+            return false;
+        });
+    }
+}
+async function one(text, src, tgt) {
+    const sure = new Sure(), loop = new Loop(), [plain, back] = plainly(text, src);
+    const [r] = await translator(plain, { src_lang: src, tgt_lang: tgt, num_beams: 1, logits_processor: [sure], stopping_criteria: [loop] });
+    return { text: back(r.translation_text.trim()), sure: loop.stuck ? 0 : Math.round(sure.mean * 100), stuck: loop.stuck };
 }
 
 /* ─── Translate one chunk (array of sentences) with retry ─── */
@@ -96,12 +119,15 @@ async function translateWithRetry(sentences, src, tgt, model) {
             // NLLB was trained on single sentences, so translate them one at a time.
             // Not batched: in transformers.js 4.3.2 a batch lets the shorter outputs run
             // on past their end token and invent text.
-            const out = [];
-            for (const s of sentences) {
-                const [r] = await translator(s, { src_lang: src, tgt_lang: tgt, num_beams: 1 });
-                out.push(r.translation_text);
+            const [s] = sentences;
+            if (!letters(s)) return { ok: true, text: digits(s) }; // a page number, a row of stars
+            const [no, rest] = mark(s);
+            let r = await one(rest, src, tgt);
+            if (no && r.sure < UNSURE) { // some sentences only work with their number or letter. The surer one counts
+                const q = await one(s, src, tgt);
+                if (q.sure > r.sure) r = { ...q, text: mark(q.text)[1].replace(/^\d+ /, n => no.includes(n.trim()) ? '' : n) };
             }
-            return { ok: true, text: out.join(' ') };
+            return { ok: true, ...r, text: no + r.text };
         } catch (err) {
             if (attempt === MAX_RETRIES) return { ok: false, error: err.message, original: sentences.join(' ') };
             await new Promise(r => setTimeout(r, 200));
@@ -139,9 +165,10 @@ self.addEventListener('message', async (event) => {
             try {
                 translator = await init();
             } catch (err) {
-                // A half-written cache entry is the usual cause; clear it and try once more.
-                console.warn('Load failed, clearing cache and retrying', err);
-                try { await caches.delete('transformers-cache'); } catch (_) { }
+                // A half-written cache entry is the usual cause; clear what is kept of this model and try once more. Not when the
+                // connection failed, and never the models of the other tools, which are in the same cache.
+                console.warn('Load failed, retrying', err);
+                if (!/fetch|network|failed to load|trying to load/i.test(err?.message || err)) try { const c = await caches.open('transformers-cache'); for (const r of await c.keys()) if (r.url.includes(`/${name}/`)) await c.delete(r); } catch (_) { }
                 translator = await init();
             }
 
@@ -174,11 +201,12 @@ self.addEventListener('message', async (event) => {
                 const res = await translateWithRetry(chunk, src_lang, tgt_lang, model);
                 if (currentAbortId !== abortId) { self.postMessage({ status: 'aborted' }); return; }
 
+                const said = { a: chunk.join(' '), sure: res.sure, stuck: res.stuck, lost: !res.ok }; // what the text came from, and how sure the model was
                 if (res.ok) {
-                    self.postMessage({ status: 'partial', data: res.text + ' ' });
+                    self.postMessage({ status: 'partial', data: res.text + ' ', said });
                 } else {
                     self.postMessage({ status: 'chunk_error', data: { chunk: done, total, error: res.error, original: res.original } });
-                    self.postMessage({ status: 'partial', data: `[untranslated: ${res.original}] ` });
+                    self.postMessage({ status: 'partial', data: `[untranslated: ${res.original}] `, said });
                 }
             }
             self.postMessage({ status: 'complete', data: '' });

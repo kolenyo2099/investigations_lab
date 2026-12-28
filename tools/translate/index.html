@@ -48,19 +48,21 @@
         <details class="fmt-d"><summary>What gets downloaded, and what is kept</summary><p>The first translation fetches the model from Hugging Face (about 900 MB, or 3.1 GB for the larger one) and the program code from jsDelivr. The browser keeps both.</p></details><details class="fmt-d"><summary>What machine translation gets wrong</summary><p>It can drop clauses, reverse a negation, or get names and numbers wrong, and the result still reads well.</p></details>
       </div>
       <aside class="imp-side">
-        <p class="eyebrow">Try it without your own material</p>
-        <button class="sample" type="button" data-sample="fr">
-          <span class="badge">French</span>
-          <strong>A short witness account</strong>
-          <span class="muted">Three sentences describing a night raid, written for this tool, translated into English.</span>
-          <span class="go">Use this sample</span>
-        </button>
-        <button class="sample" type="button" data-sample="sw">
-          <span class="badge">Swahili</span>
-          <strong>A displacement report</strong>
-          <span class="muted">Two sentences about families leaving a village. Swahili has less training data, so expect rougher output.</span>
-          <span class="go">Use this sample</span>
-        </button>
+        <h2 class="eyebrow">Or start with an example</h2>
+        <div class="sample own">
+          <span class="badge">1 law · Example</span>
+          <strong>Myanmar’s military service law</strong>
+          <span class="muted">In 2024 the military began to call people up with this law from 2010. Translate it from Burmese, and find what the model made up.</span>
+          <div class="row"><a class="btn pri" href="../learn/?translate" target="_top">Learn it step by step</a><button class="btn" type="button" id="sample">Try it on your own</button></div>
+          <span class="hint">People’s Military Service Law, 4 November 2010, an excerpt. Text from the <a href="https://my.wikipedia.org/?curid=47710" target="_blank" rel="noopener">Burmese Wikipedia</a>, CC BY-SA 4.0</span>
+        </div>
+        <div class="sample own">
+          <span class="badge">160 languages · Test</span>
+          <strong>How good is it in your language?</strong>
+          <span class="muted">Translate five articles of the Universal Declaration of Human Rights and compare them with the official wording.</span>
+          <div class="row"><select id="testLang" aria-label="Language to test"></select><button class="btn" type="button" id="test" disabled>Test it</button></div>
+          <span class="hint">Texts: <a href="https://www.ohchr.org/en/human-rights/universal-declaration/universal-declaration-human-rights/about-universal-declaration-human-rights-translation-project" target="_blank" rel="noopener">UN Human Rights Office</a>, which does not vouch for every translation, from the collection of the <a href="https://github.com/unicode-org/udhr" target="_blank" rel="noopener">Unicode Consortium</a></span>
+        </div>
         <p class="hint">PDFs need real text in them; a scanned page is only a picture. Turn it into text with the <a href="../ocr/">Text Reader</a> first.</p>
       </aside>
     </div>
@@ -123,7 +125,7 @@
         </div>
         <details class="fsec" id="glossSec">
           <summary class="fsec-h">Names and terms</summary>
-          <p class="hint">One per line, as they are written and as they should be translated: قناة = channel. The model cannot be told to follow them, so the tool looks for each one afterwards and says which are missing.</p>
+          <p class="hint">One per line, as they are written and as they should be translated: قناة = channel. Or click the words in the source above the translation. The model cannot be told to follow them, so the tool looks for each one afterwards and says where it is missing.</p>
           <textarea id="gloss" aria-label="Names and terms" rows="5" dir="auto" style="width:100%;font:14px/1.5 var(--sans);border:1px solid var(--line-2);border-radius:3px;padding:6px 8px"></textarea>
           <p class="hint" id="glossKept"></p>
         </details>
@@ -151,6 +153,13 @@
           </section>
           <section class="card">
             <header class="card-h"><div><h3>Translation</h3><p class="sub" id="outSub"></p></div><div class="ctl"><button class="btn sm" type="button" id="copyBtn">Copy</button><button class="btn sm" type="button" id="pairBtn">Download both side by side</button></div></header>
+            <div id="strip" hidden>
+              <div class="row"><button class="btn sm" type="button" id="next">Next to check</button><span class="hint" id="where"></span></div>
+              <p id="words" dir="auto" title="Click a word to add it to the names and terms"></p>
+              <form id="term" hidden><b id="termSrc" dir="auto"></b><span>=</span><input type="text" id="termTo" autocomplete="off" aria-label="How it should be translated" placeholder="How it should be translated"><button class="btn sm">Add to names and terms</button></form>
+              <p id="why" role="status"></p>
+              <p id="known" hidden></p>
+            </div>
             <textarea id="outputText" aria-label="Translation" readonly></textarea>
             <p class="hint" id="glossNote" role="status" style="padding:0 14px 10px" hidden></p>
           </section>
