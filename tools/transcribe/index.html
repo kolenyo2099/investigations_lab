@@ -36,10 +36,17 @@
 .tx .ln.ed{grid-template-columns:auto 110px minmax(0,1fr)}
 .tx .spk{height:26px;width:100%;border-color:transparent;font-weight:600}
 .tx .spk:hover,.tx .spk:focus{border-color:var(--line-2)}
+.tx .ln{scroll-margin:64px 0 12px;border-radius:3px}.tx .spk{background:none}
+.tx .cur{background:var(--surface-2);box-shadow:-3px 0 0 var(--pri)}.tx.words .cur{box-shadow:none}
+.tx .ed .t{padding-left:16px;position:relative}.tx .right .t::before{content:"✓";position:absolute;left:0;color:var(--good)}
 .tx [contenteditable]{border-radius:3px;overflow-wrap:anywhere}
+::highlight(unsure){background-color:#ffe26a;text-decoration:underline #9a5200}
+.tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:8px 14px;margin-bottom:6px;position:sticky;top:-16px;z-index:1;background:var(--surface);border-block:1px solid var(--line)}
+.tx{scroll-margin-top:50px}
+.sample.own{cursor:default}.sample.own:hover{border-color:var(--line)}.sample .row{display:flex;flex-wrap:wrap;gap:8px 12px;margin:10px 0 6px}
 .tx [contenteditable]:hover{background:var(--surface-2)}
-@media (max-width:640px){.tx .ln.ed{grid-template-columns:auto minmax(0,1fr)}.tx .ln.ed [contenteditable]{grid-column:1/-1}}
-@media (max-width:860px){.imp,.rev{grid-template-columns:minmax(0,1fr);gap:28px}.exp{grid-template-columns:minmax(0,1fr);height:auto}.side{border-right:0;border-bottom:1px solid var(--line)}.side{order:2}.bar{gap:8px;padding:0 10px}.bar .hdr-ds,.brand span{display:none}}
+@media (max-width:640px){.tx .ln.ed{grid-template-columns:auto minmax(0,1fr);row-gap:0;scroll-margin-top:92px}.tx .ln.ed [contenteditable]{grid-column:1/-1;padding:0 6px 6px}.tx{scroll-margin-top:86px}}
+@media (max-width:860px){.tools{top:0}.imp,.rev{grid-template-columns:minmax(0,1fr);gap:28px}.exp{grid-template-columns:minmax(0,1fr);height:auto}.side{border-right:0;border-bottom:1px solid var(--line)}.side{order:2}.bar{gap:8px;padding:0 10px}.bar .hdr-ds,.brand span{display:none}}
 </style>
 </head>
 <body>
@@ -80,13 +87,10 @@
         <details class="fmt-d"><summary>What gets downloaded, and what is kept</summary><p>The first time, the page fetches the transcription code from jsDelivr and the Whisper model you choose from Hugging Face. The next screen says how large it is. Both stay in the browser, so later transcriptions work offline.</p></details>
       </div>
       <aside class="imp-side">
-        <h2 class="eyebrow">Or try a sample</h2>
-        <button class="sample" type="button" id="sample">
-          <span class="badge">M4A · 18 seconds</span>
-          <strong>A short spoken statement</strong>
-          <span class="muted">A computer voice reads two sentences in English with a six-second pause between them, so you can see the silence being cut.</span>
-          <span class="go">Open sample →</span>
-        </button>
+        <h2 class="eyebrow">Or start with an example</h2>
+        <div class="sample own"><span class="badge">1 recording · Example</span><strong>A speech on the protests in Iran, 2019</strong><span class="muted">A member of the European Parliament speaks for 84 seconds, with names and numbers. Find out what a small model makes up, take a better one, and correct the rest.</span>
+          <div class="row"><a class="btn pri" href="../learn/?transcribe" target="_top">Learn it step by step</a><button class="btn" type="button" id="sample">Try it on your own</button></div>
+          <span class="hint">© European Union, 2019. Source: European Parliament, 18 December 2019, from the <a href="https://huggingface.co/datasets/facebook/voxpopuli" target="_blank" rel="noopener">VoxPopuli</a> collection, CC0</span></div>
       </aside>
     </div>
   </section>
@@ -241,6 +245,11 @@
         </section>
         <section class="card">
           <header class="card-h"><div><h3>Transcript</h3><p class="sub" id="tx-sub">Machine transcript. Check quotes against the audio.</p></div></header>
+          <div class="tools" id="tools" hidden>
+            <button type="button" class="btn sm" id="next">Next to check</button><span class="hint" id="where"></span>
+            <button type="button" class="btn sm" id="play">Play this line</button><button type="button" class="btn sm" id="slow" aria-pressed="false">Slower</button>
+            <button type="button" class="btn sm" id="right" aria-pressed="false">This line is right</button>
+          </div>
           <datalist id="spks"></datalist>
           <div class="tx" id="tx"></div>
         </section>
@@ -250,26 +259,30 @@
 </div>
 
 <script type="module">
-import { canStream, streamAudioWindows, wholeFileWindows, wholeFileBytes, gateSilence, ungate, MEDIA_EXT } from './audio-extractor.js';
+import { canStream, streamAudioWindows, wholeFileWindows, wholeFileBytes, speechPieces, MEDIA_EXT } from './audio-extractor.js';
 
 const $ = (id) => document.getElementById(id);
+// The step-by-step example (learn/?transcribe). It runs on the CPU for everyone, so that everyone gets the same transcript.
+const LEARN = new URLSearchParams(location.search).has('learn');
 
 // Sizes in MB are the ONNX files actually fetched for each dtype (Hugging Face, Nov 2026).
 const MODELS = {
-    'onnx-community/whisper-large-v3-turbo_timestamped': { name: 'Whisper large-v3-turbo', gpu: 564, cpu: 1085,
+    'onnx-community/whisper-large-v3-turbo_timestamped': { name: 'Whisper large-v3-turbo', gpu: 564, cpu: 865,
         about: 'The default: the most accurate across Whisper’s 99 languages and the one to use for testimony, but slow without a GPU.' },
-    'onnx-community/whisper-small_timestamped': { name: 'Whisper small', gpu: 486, cpu: 249,
+    'onnx-community/whisper-small_timestamped': { name: 'Whisper small', gpu: 486, cpu: 223,
         about: 'Faster than the default and lighter on memory, with clearly more mistakes outside English and other widely spoken languages.' },
-    'onnx-community/whisper-base_timestamped': { name: 'Whisper base', gpu: 146, cpu: 77,
+    'onnx-community/whisper-base_timestamped': { name: 'Whisper base', gpu: 146, cpu: 72,
         about: 'For older laptops with little memory; it is quick, but often wrong outside English and a few major languages.' },
-    'onnx-community/whisper-tiny_timestamped': { name: 'Whisper tiny', gpu: 77, cpu: 41,
+    'onnx-community/whisper-tiny_timestamped': { name: 'Whisper tiny', gpu: 77, cpu: 40,
         about: 'The fastest and smallest, good enough only for a rough English draft.' },
 };
-const DTYPE = { webgpu: { 'onnx-community/whisper-large-v3-turbo_timestamped': 'q4f16' }, wasm: {} };
-const dtypeFor = (id) => device === 'webgpu' ? (DTYPE.webgpu[id] || 'fp16') : 'q8';
+// On the CPU, the part of a model that listens is the one in 4 bits. It is smaller than the one in 8 bits, and Whisper tiny
+// made half as many mistakes with it in a browser (see the README).
+const dtypeFor = (id) => device === 'webgpu' ? (id === DEFAULT_MODEL ? 'q4f16' : 'fp16') : { encoder_model: 'q4', decoder_model_merged: 'q8' };
 const DEFAULT_MODEL = 'onnx-community/whisper-large-v3-turbo_timestamped';
 
-const S = { file: null, info: null, model: DEFAULT_MODEL, busy: false, chunks: [], dropped: 0, ts: 'chunk', note: '' };
+const UNSURE = 0.5; // a word below this is marked (see the README for what that finds)
+const S = { file: null, info: null, model: DEFAULT_MODEL, busy: false, chunks: [], dropped: 0, ts: 'chunk', note: '', cur: 0 };
 
 // ── Formatting ───────────────────────────────────────────────────────────
 const fN = (n) => n.toLocaleString('en-US');
@@ -295,7 +308,7 @@ $('again').onclick = () => { if (!S.busy) show('scr-import'); };
 // q4f16 and fp16 weights need shader-f16; without it WebGPU would fail, so use the CPU.
 let device = 'wasm';
 const deviceReady = (async () => {
-    try { const a = await navigator.gpu?.requestAdapter(); if (a?.features.has('shader-f16')) device = 'webgpu'; } catch {}
+    try { const a = !LEARN && await navigator.gpu?.requestAdapter(); if (a?.features.has('shader-f16')) device = 'webgpu'; } catch {}
 })();
 
 const worker = new Worker('./transcriber-worker.js', { type: 'module' });
@@ -315,8 +328,9 @@ function onLoad(p) {
     }
 }
 
-async function isCached(id) {
-    try { const c = await caches.open('transformers-cache'); return (await c.keys()).some((r) => r.url.includes(id + '/')); }
+async function isCached(id) { // both parts of the model, in the version that is used here
+    const d = dtypeFor(id), end = (k) => { const v = d[k] || d; return `${id.split('/')[1]}/resolve/main/onnx/${k}_${v === 'q8' ? 'quantized' : v}.onnx`; };
+    try { const l = (await (await caches.open('transformers-cache')).keys()).map((r) => r.url); return ['encoder_model', 'decoder_model_merged'].every((k) => l.some((u) => u.endsWith(end(k)))); }
     catch { return false; }
 }
 
@@ -331,11 +345,13 @@ function pickFile(f) {
     S.file = f;
     review();
 }
+const SAMPLE = 'samples/speech-2019-12-18.m4a';
 $('pick').onclick = () => $('file').click();
 $('file').onchange = (e) => { pickFile(e.target.files[0]); e.target.value = ''; };
 $('sample').onclick = async () => {
-    const r = await fetch('./sample.m4a');
-    pickFile(new File([await r.blob()], 'sample.m4a', { type: 'audio/mp4' }));
+    const r = await fetch(SAMPLE).catch(() => null);
+    if (!r?.ok) return impMsg('The example did not load. Check the connection and try again.');
+    pickFile(new File([await r.blob()], SAMPLE.split('/').pop(), { type: 'audio/mp4' }));
 };
 let drags = 0;
 addEventListener('dragenter', (e) => { e.preventDefault(); if (++drags === 1) document.body.classList.add('dragging'); });
@@ -394,6 +410,7 @@ async function renderChecks() {
     const m = MODELS[S.model], size = device === 'webgpu' ? m.gpu : m.cpu;
     out.push(device === 'webgpu'
         ? ['ok', 'This computer’s graphics processor will run the model through WebGPU.']
+        : LEARN ? ['ok', 'In the example the model runs on the CPU, so that everyone gets the same text. Your own recordings go to the graphics processor if there is a suitable one, which is much faster.']
         : ['warn', 'No suitable graphics processor was found, so the model runs on the CPU and will be much slower. A smaller model under More options is faster.']);
     out.push((await isCached(S.model))
         ? ['ok', `${m.name} is already stored in this browser, so nothing needs downloading.`]
@@ -432,14 +449,14 @@ $('models').addEventListener('change', (e) => {
 // ── Work ─────────────────────────────────────────────────────────────────
 const setBar = (x) => { $('bar').style.width = Math.round(Math.max(0, Math.min(1, x)) * 100) + '%'; };
 const stage = (t) => { $('stage').textContent = t; };
-let mediaEl = null, mediaURL = null;
+let mediaEl = null, mediaURL = null, stopAt = null, jumped = false; // stopAt: the end of the line that is being played
 
 function setupWork() {
     const f = S.file, m = MODELS[S.model], lang = $('lang');
-    S.ts = $('ts').value; S.unsaved = false; S.sha = null; $('tx-sub').textContent = 'Machine transcript. Check quotes against the audio.'; S.chunks = []; S.dropped = 0; S.note = '';
+    S.ts = $('ts').value; S.unsaved = false; S.sha = null; $('tx-sub').textContent = 'Machine transcript. Check quotes against the audio.'; $('tools').hidden = true; S.cur = 0; S.chunks = []; S.dropped = 0; S.note = '';
     $('tx').replaceChildren(); $('tx').className = 'tx' + (S.ts === 'word' ? ' words' : S.ts === 'none' ? ' plain' : '');
     $('exports').hidden = true; $('prog-sec').hidden = false; setBar(0);
-    $('headline').textContent = `Transcribing ${f.name}. The text appears below every two minutes of recording.`;
+    $('headline').textContent = `Transcribing ${f.name}. The text appears below piece by piece.`;
     const facts = [['File', f.name], ['Model', `${m.name}, on the ${device === 'webgpu' ? 'graphics processor' : 'CPU'}`],
         ['Language', lang.selectedOptions[0].textContent],
         ['Silence', $('gate').checked ? 'Long silences cut before transcribing' : 'Not cut']];
@@ -448,12 +465,56 @@ function setupWork() {
     mediaURL = URL.createObjectURL(f);
     mediaEl = document.createElement(S.info.video ? 'video' : 'audio');
     mediaEl.controls = true; mediaEl.preload = 'metadata'; mediaEl.src = mediaURL;
-    $('media').replaceChildren(mediaEl);
+    mediaEl.onplay = () => { label(); requestAnimationFrame(follow); }; mediaEl.onpause = label; mediaEl.onseeking = () => { if (!jumped) stopAt = null; jumped = false; };
+    slower(false); $('media').replaceChildren(mediaEl);
     $('media-card').hidden = S.info.playable === false;
 }
 
-function seek(t) { if (!mediaEl) return; mediaEl.currentTime = t; mediaEl.play().catch(() => {}); }
-$('tx').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) seek(+b.dataset.t); });
+function seek(t, end = null) { if (!mediaEl) return; stopAt = end; jumped = true; mediaEl.currentTime = t; mediaEl.play().catch(() => {}); }
+$('tx').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { mark([...$('tx').children].indexOf(b.closest('.ln'))); seek(+b.dataset.t); } });
+
+// The line that plays, or that a person corrects, is marked. While somebody types, it stays where they are.
+function mark(i, see = true) {
+    const l = $('tx').children[i]; if (!l) return;
+    $('tx').children[S.cur]?.classList.remove('cur'); S.cur = i; l.classList.add('cur');
+    if (see) l.scrollIntoView({ block: 'nearest' }); renderTools();
+}
+function follow() {
+    if (!mediaEl || mediaEl.paused) return; const t = mediaEl.currentTime;
+    if (stopAt != null && t >= stopAt) { stopAt = null; mediaEl.pause(); return; }
+    if (stopAt == null && !$('tx').contains(document.activeElement.closest('.spk,[contenteditable]'))) { const i = S.chunks.findLastIndex((c) => c.timestamp[0] <= t + .05); if (i >= 0 && i !== S.cur) mark(i); }
+    requestAnimationFrame(follow);
+}
+const playLine = (i) => { const [a, b] = S.chunks[i].timestamp; mark(i); seek(a, Math.max(b, a + .8) + .15); };
+const slower = (on) => { $('slow').setAttribute('aria-pressed', on); mediaEl.defaultPlaybackRate = mediaEl.playbackRate = on ? .7 : 1; };
+const label = () => { $('play').textContent = mediaEl && !mediaEl.paused ? 'Stop' : 'Play this line'; };
+$('play').onclick = () => { if (mediaEl && !mediaEl.paused) mediaEl.pause(); else playLine(S.cur); };
+$('slow').onclick = (e) => slower(e.currentTarget.getAttribute('aria-pressed') !== 'true');
+
+// Words that the model was unsure of are marked until they are corrected, or until a person says that the line is right. So
+// is a line that repeats the one before: a model that has fallen into a loop writes such lines, and is sure of them. And so
+// is a stretch without words.
+// "Next to check" goes from one such line to the next.
+const doubts = (c) => c.right ? [] : (c.unsure || []).filter(({ r, w }) => r.toString() === w);
+const weak = ({ words = [], heard }) => { // where they stand: [from, to]. Neighbors are one mark, as they often are one name, and a comma after them is not part of it
+    const l = []; let near = false;
+    for (const [a, z, sure] of words) { const low = sure < UNSURE; if (low && near) l.at(-1)[1] = z; else if (low) l.push([a, z]); near = low; }
+    return l.map(([a, z]) => { const [, x, w] = /^([\p{P}\s]*)(.*?)[\p{P}\s]*$/su.exec(heard.slice(a, z)); return [a + x.length, a + x.length + w.length]; }).filter(([a, z]) => z > a);
+};
+const plural = (n, one) => `${fN(n)} ${one}${n === 1 ? '' : 's'}`;
+function renderTools() {
+    const odd = S.chunks.filter((c) => doubts(c).length), n = odd.indexOf(S.chunks[S.cur]);
+    if (window.Highlight) CSS.highlights.set('unsure', new Highlight(...odd.flatMap((c) => doubts(c).map(({ r }) => r))));
+    $('next').hidden = !odd.length; $('where').textContent = n >= 0 ? `${n + 1} of ${odd.length} to check` : odd.length ? `${odd.length} to check` : S.chunks.some((c) => c.unsure?.length) ? 'Nothing marked is left' : 'No word is marked';
+    $('right').setAttribute('aria-pressed', !!S.chunks[S.cur]?.right);
+    const all = S.chunks.flatMap((c) => c.words || []), low = all.filter((w) => w[2] < UNSURE).length;
+    if ($('todo')) $('todo').textContent = !odd.length ? S.chunks.some((c) => c.unsure?.length) ? 'Every marked line has been checked. ' : '' : all.length > 20 && low > all.length / 3 ? `The model was unsure of ${Math.round(100 * low / all.length)} in 100 words, so much of this is probably wrong. Is the right language chosen? If it is, take a larger model. ` : `Check ${fN(odd.length)} of ${plural(S.chunks.length, 'line')} first: “Next to check” plays them. `;
+}
+$('next').onclick = () => { const l = S.chunks.flatMap((c, i) => doubts(c).length ? [i] : []); if (l.length) playLine(l.find((i) => i > S.cur || i === S.cur && !S.begun) ?? l[0]); S.begun = true; };
+const right = (i, on = true) => { S.chunks[i].right = on; $('tx').children[i].classList.toggle('right', on); S.unsaved = true; renderTools(); };
+$('right').onclick = () => right(S.cur, !S.chunks[S.cur].right);
+let picked = null; // a click on a marked word selects it, so that the right one can be typed at once. A second click puts the cursor into it
+function pick(c) { const s = getSelection(), d = s.isCollapsed && doubts(c).find(({ r }) => r.isPointInRange(s.anchorNode, s.anchorOffset)); if (d && d !== picked) { s.removeAllRanges(); s.addRange(d.r.cloneRange()); } picked = d; }
 
 function addChunk(c) {
     S.chunks.push(c);
@@ -461,8 +522,8 @@ function addChunk(c) {
     if (S.ts === 'word') {
         const w = document.createElement('button');
         w.type = 'button'; w.className = 'w ln'; w.dataset.t = t; w.title = `Play from ${clock(t)}`; w.textContent = c.text.trim();
-        tx.append(w, ' ');
-        return;
+        if (/^\s/.test(c.text)) tx.append(' '); // the model says where a word begins: “7” and “,000” belong together, and Chinese has no spaces
+        tx.append(w); return;
     }
     const p = document.createElement('p'); p.className = 'ln';
     if (S.ts === 'chunk') {
@@ -478,55 +539,68 @@ function addChunk(c) {
 // A line without a name belongs to the last person named above it.
 function makeEditable() {
     if (S.ts !== 'chunk') return;
-    $('tx-sub').textContent = 'Listen, then click a line to correct it. Name the speaker on the line where each turn begins; the lines below follow until the next name.';
+    $('tx-sub').textContent = 'Marked words are those the model was unsure of. Listen, then click a line to correct it. Enter says that the line is right and plays the next one. Name the speaker on the line where each turn begins; the lines below follow until the next name.';
+    $('tools').hidden = S.begun = false; $('play').hidden = $('slow').hidden = S.info.playable === false;
     [...$('tx').children].forEach((p, i) => {
         const c = S.chunks[i], text = document.createElement('span'), spk = document.createElement('input');
         p.classList.add('ed'); p.lastChild.remove();
         spk.type = 'text'; spk.className = 'spk'; spk.maxLength = 40; spk.setAttribute('list', 'spks'); spk.setAttribute('aria-label', `Speaker from ${clock(c.timestamp[0])}`);
-        spk.onfocus = () => { spk.placeholder = 'Speaker'; }; spk.onblur = () => { spk.placeholder = ''; };
+        const hint = () => { spk.placeholder = i ? '' : 'Speaker'; }; hint(); spk.onblur = hint;
         spk.onchange = () => {
-            c.speaker = spk.value.trim() || null;
+            c.speaker = spk.value.trim() || null; S.unsaved = true;
             $('spks').replaceChildren(...[...new Set(S.chunks.map((x) => x.speaker).filter(Boolean))].map((v) => Object.assign(document.createElement('option'), { value: v })));
         };
         text.textContent = c.heard = c.text.trim(); text.setAttribute('role', 'textbox'); text.setAttribute('aria-label', `Text at ${clock(c.timestamp[0])}`); text.spellcheck = false;
         try { text.contentEditable = 'plaintext-only'; } catch { text.contentEditable = 'true'; }
-        text.oninput = () => { c.text = text.textContent.replace(/\s+/g, ' ').trim(); S.unsaved = true; };
-        text.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); text.blur(); } };
+        c.unsure = (c.none || i && c.heard && c.heard === S.chunks[i - 1].heard ? [[0, c.heard.length]] : weak(c)).map(([a, z]) => { const r = document.createRange(); r.setStart(text.firstChild, a); r.setEnd(text.firstChild, z); return { r, w: c.heard.slice(a, z) }; });
+        text.oninput = () => { c.text = text.textContent.replace(/\s+/g, ' ').trim(); S.unsaved = true; renderTools(); };
+        text.onkeydown = (e) => { if (e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); right(i); const n = $('tx').children[i + 1]; if (!n) return text.blur(); n.lastChild.focus({ preventScroll: true }); playLine(i + 1); };
+        spk.onfocus = () => { spk.placeholder = 'Speaker'; mark(i, false); }; text.onfocus = () => mark(i, false); text.onclick = () => pick(c);
         p.append(spk, text);
     });
+    mark(0, false);
 }
 const speakerAt = (i) => { for (; i >= 0; i--) if (S.chunks[i].speaker) return S.chunks[i].speaker; return null; };
-const corrected = () => S.chunks.filter((c) => c.heard != null && c.text.trim() !== c.heard).length;
-addEventListener('beforeunload', (e) => { if (S.unsaved && corrected()) e.preventDefault(); });
+const changed = (c) => c.heard != null && c.text.trim() !== c.heard, corrected = () => S.chunks.filter(changed).length, confirmed = () => S.chunks.filter((c) => c.right && !changed(c)).length, unsaved = () => !LEARN && S.unsaved && S.chunks.some((c) => c.right || c.speaker || changed(c));
+addEventListener('beforeunload', (e) => { if (unsaved()) e.preventDefault(); });
 
 // What the kit's "Save to case" button offers: the lines that are selected, the whole transcript, or single lines.
 window.kitCase = {
     offer() {
         if (!S.chunks.length || S.busy) return [];
         const id = `transcriber:${S.file.name}:${S.file.size}`, by = `HRC Transcribe (${MODELS[S.model].name})`, source = { file: S.file }, sel = getSelection();
-        const note = (cs) => cs.some((c) => c.heard != null && c.text.trim() !== c.heard) ? 'Corrected by a person.' : 'Machine transcript; check it against the audio.';
-        const line = (c, i) => ({ key: `${id}:${c.timestamp[0].toFixed(2)}`, title: `“${c.text.trim()}”`.slice(0, 200), text: [speakerAt(i) && `Speaker: ${speakerAt(i)}.`, note([c])].filter(Boolean).join(' '), kind: 'passage', at: { t0: c.timestamp[0], t1: c.timestamp[1] }, source, made: { by }, pick: false });
+        const note = (cs) => cs.every((c) => c.right) ? 'Checked against the audio by a person.' : cs.some(changed) ? 'Corrected by a person.' : 'Machine transcript; check it against the audio.';
+        const brief = (t) => `“${t.replace(/^(.{100,160}) .*$/, '$1 …')}”`;
+        const line = (c, i) => ({ key: `${id}:${c.timestamp[0].toFixed(2)}`, title: brief(c.text.trim()), text: [speakerAt(i) && `Speaker: ${speakerAt(i)}.`, note([c])].filter(Boolean).join(' '), kind: 'passage', at: { t0: c.timestamp[0], t1: c.timestamp[1] }, source, made: { by }, pick: false });
         const picked = sel.rangeCount && !sel.isCollapsed ? [...$('tx').children].flatMap((n, i) => sel.containsNode(n, true) && S.chunks[S.ts === 'word' ? [...$('tx').children].indexOf(n) : i] ? [i] : []) : [];
         const quote = picked.length ? picked.map((i) => S.chunks[i]) : null, last = quote?.at(-1);
         S.unsaved = false;
-        return [quote && { title: `“${quote.map((c) => c.text.trim()).join(' ')}”`.slice(0, 200), text: `${quote.length > 1 ? quote.map((c) => c.text.trim()).join(' ') + ' ' : ''}${speakerAt(picked[0]) ? `Speaker: ${speakerAt(picked[0])}. ` : ''}${note(quote)}`, kind: 'passage', at: { t0: quote[0].timestamp[0], t1: last.timestamp[1] }, source, made: { by } },
+        return [quote && { title: brief(flow(quote)), text: `${quote.length > 1 ? flow(quote) + ' ' : ''}${speakerAt(picked[0]) ? `Speaker: ${speakerAt(picked[0])}. ` : ''}${note(quote)}`, kind: 'passage', at: { t0: quote[0].timestamp[0], t1: last.timestamp[1] }, source, made: { by } },
             { key: `${id}:all`, title: `Transcript of ${S.file.name}`, text: toTXT(), kind: 'document', source, made: { by }, pick: !quote },
-            ...(S.ts === 'chunk' ? S.chunks.slice(0, 500).map(line) : [])].filter(Boolean);
+            ...(S.ts === 'chunk' ? S.chunks.map((c, i) => (!c.none || changed(c)) && line(c, i)).filter(Boolean).slice(0, 500) : [])].filter(Boolean);
     },
     file: () => S.file
 };
 
+// The example brings along what the default model wrote for its recording, unchanged: 1 GB is too much to download for it.
+const recorded = async (f) => { const r = LEARN && S.model === DEFAULT_MODEL && S.ts === 'chunk' && await fetch('samples/recorded.json').then((r) => r.json()).catch(() => null); return r && r.name === f.name && r.size === f.size ? r.best : null; };
+async function replay(r, ms = 60) { for (const c of r.lines) { addChunk({ ...c }); setBar(S.chunks.length / r.lines.length); if (ms) await new Promise((ok) => setTimeout(ok, ms)); } S.dropped = r.dropped; finish(r.secs); }
+
+const OFFLINE = /fetch|network|Failed to load|trying to load/i;
 async function run() {
     if (S.busy || !S.file) return;
+    if (unsaved() && !confirm('Transcribing again replaces this transcript, with your corrections and the names of the speakers. Download it first if you want to keep it. Transcribe again?')) return;
     S.busy = true; $('go').disabled = true;
     setupWork(); reach('scr-work'); show('scr-work');
     const f = S.file, t0 = performance.now();
-    const opts = { task: 'transcribe', chunk_length_s: 30, stride_length_s: 5, condition_on_prev_tokens: false,
-        return_timestamps: S.ts === 'word' ? 'word' : true };
+    const opts = { task: 'transcribe', condition_on_prev_tokens: false, return_timestamps: S.ts === 'word' ? 'word' : true };
     opts.language = $('lang').value;
     try {
+        const rec = await recorded(f);
+        if (rec) return await replay(rec);
         stage('Loading the model.');
-        await call({ type: 'load', modelId: S.model, device, dtype: dtypeFor(S.model) });
+        const load = () => call({ type: 'load', modelId: S.model, device, dtype: dtypeFor(S.model) });
+        await load().catch(async (e) => { if (!OFFLINE.test(e.message) || /429/.test(e.message)) throw e; await new Promise((ok) => setTimeout(ok, 1500)); await load(); }); // a connection often fails only once. 429: the server asks to wait
         let done = false;
         if (canStream(f)) {
             try { await consume(streamAudioWindows(f, { onStage: stage }), opts); done = true; }
@@ -543,8 +617,8 @@ async function run() {
         const m = err.message || '';
         $('headline').textContent = /memory|allocat|OOM/i.test(m)
             ? 'The browser ran out of memory. Try a smaller model under More options, or convert the file to M4A so it can be read in pieces.'
-            : /fetch|network|Failed to load/i.test(m)
-                ? 'The model could not be downloaded. Check the connection: huggingface.co and cdn.jsdelivr.net must be reachable the first time.'
+            : OFFLINE.test(m)
+                ? 'The model could not be downloaded. The first time, huggingface.co and cdn.jsdelivr.net must be reachable. Check the connection, or wait a few minutes, and try again.'
                 : `Transcription stopped: ${m}`;
         stage('Stopped with an error.');
     } finally {
@@ -554,30 +628,34 @@ async function run() {
 $('go').onclick = run;
 
 async function consume(windows, opts) {
-    let dur = S.info.dur || 0;
-    for await (const w of windows) {
-        if (w.meta) { if (w.durationSec) dur = w.durationSec; continue; }
-        setBar((w.windowIndex - 1) / w.totalWindows);
-        stage(`Transcribing part ${w.windowIndex} of ${w.totalWindows}, from ${clock(w.offsetSec)}${dur ? ` of ${clock(dur)}` : ''}.`);
-        const g = $('gate').checked ? gateSilence(w.audio) : { audio: w.audio, segs: [{ at: 0, from: 0 }], droppedSec: 0 };
-        S.dropped += g.droppedSec;
-        if (!g.audio.length) continue;
-        const part = await call({ type: 'transcribe', audio: g.audio, options: opts }, [g.audio.buffer]);
-        if (part.chunks?.length) {
-            for (const c of part.chunks) {
-                const [a, b] = c.timestamp || [];
-                const st = w.offsetSec + ungate(a ?? 0, g.segs);
-                addChunk({ text: c.text, timestamp: [st, b == null ? st + 1 : w.offsetSec + ungate(b, g.segs, true)] });
-            }
-        } else if (part.text?.trim()) {
-            addChunk({ text: part.text, timestamp: [w.offsetSec + g.segs[0].from, w.offsetSec + g.segs[0].from + 1] });
-        }
+    let dur = S.info.dur || 0; const t0 = performance.now();
+    for await (const p of speechPieces(windows, { gate: $('gate').checked })) {
+        if (p.meta) { if (p.durationSec) dur = p.durationSec; continue; }
+        S.dropped += p.droppedSec;
+        if (p.audio.length < 1600) continue; // less than a tenth of a second
+        const from = p.time(0), left = from && dur ? (performance.now() - t0) / from * (dur - from) / 1000 : 0; if (dur) setBar(from / dur);
+        stage(`Transcribing from ${clock(from)}${dur ? ` of ${clock(dur)}` : ''}.${left > 20 ? ` About ${span(left)} left.` : ''}`);
+        await hear(p, 0, p.audio.length / 16000, opts);
     }
 }
 
+// Whisper sometimes stops early or leaves out a sentence, above all after a pause, and nothing in its text shows that. So a
+// stretch with sound but without words is heard again, on its own. If nothing comes of it then either, the transcript says so.
+const GAP = 4;
+async function hear(p, from, to, opts, turn = 0) { // from, to: seconds in the piece
+    const audio = p.audio.slice(from * 16000, to * 16000), part = await call({ type: 'transcribe', audio, options: opts }, [audio.buffer]);
+    const said = (part.chunks || []).filter((c) => c.text.trim()).map(({ text, words, timestamp: [a, b] }) => ({ text, words, a: from + (a ?? 0), b: Math.min(to, from + (b ?? to - from)) })); let at = from;
+    for (const c of [...said, { a: to }]) {
+        if (c.a - at >= GAP) { if (turn < 3 && (at > from || c.a < to)) await hear(p, at, c.a, opts, turn + 1); else blank(p.time(at), p.time(c.a, true)); }
+        if (c.text) { addChunk({ text: c.text, words: c.words, timestamp: [p.time(c.a), p.time(c.b, true)] }); at = Math.max(at, c.b); }
+    }
+}
+
+function blank(from, to) { const l = S.chunks.at(-1); if (l?.none && from - l.timestamp[1] < GAP) l.timestamp[1] = to; else addChunk({ text: ' [no words recognized]', none: true, timestamp: [from, to] }); }
+
 function finish(secs) {
     setBar(1);
-    const words = S.chunks.reduce((n, c) => n + (c.text.trim().split(/\s+/).filter(Boolean).length), 0);
+    const words = S.chunks.reduce((n, c) => n + (c.none ? 0 : c.text.trim().split(/\s+/).filter(Boolean).length), 0);
     const len = S.info.dur ? `${span(S.info.dur)} of recording` : 'the recording';
     const cut = S.dropped >= 1 ? ` ${span(S.dropped)} of silence was cut out before transcribing.` : '';
     const h = $('headline');
@@ -586,9 +664,10 @@ function finish(secs) {
     } else {
         h.innerHTML = '<b></b> ';
         h.firstChild.textContent = `${fN(words)} words`;
-        h.append(`from ${len}, transcribed in ${span(secs)}.${cut} ${S.note}Check every quote against the audio before using it.`);
         $('exports').hidden = false;
         makeEditable();
+        h.append(`from ${len}, transcribed in ${span(secs)}.${cut} ${S.note}`, Object.assign(document.createElement('span'), { id: 'todo' }), 'The model can also be sure and wrong, so check every quote against the audio before using it.');
+        renderTools();
     }
     if (window.KitCase?.supported) { const f = S.file; KitCase.hash(f).then((h) => { if (S.file === f) S.sha = h; }).catch(() => {}); }
     stage(`Finished in ${span(secs)}.`);
@@ -604,21 +683,22 @@ function finish(secs) {
 // ── Export ───────────────────────────────────────────────────────────────
 function header() {
     const lang = $('lang');
-    const fixed = corrected(), named = S.chunks.some((c) => c.speaker);
-    return [fixed ? `Machine transcript with ${fN(fixed)} of ${fN(S.chunks.length)} lines corrected by a person: check quotes against the audio.` : `Machine transcript: check quotes against the audio.`,
+    const fixed = corrected(), sure = confirmed(), named = S.chunks.some((c) => c.speaker), odd = S.chunks.filter((c) => doubts(c).length).length;
+    return [fixed || sure ? `Machine transcript with ${[fixed && `${fN(fixed)} of ${plural(S.chunks.length, 'line')} corrected`, sure && `${fN(sure)} of ${plural(S.chunks.length, 'line')} confirmed`].filter(Boolean).join(' and ')} by a person: check quotes against the audio.` : `Machine transcript: check quotes against the audio.`,
         `${MODELS[S.model].name} transcribed ${S.file.name} on ${new Date().toISOString().slice(0, 10)}`
         + `, language set to ${lang.selectedOptions[0].textContent}, in HRC Transcribe, Investigations Lab.`,
-        `It can mishear, drop or invent words. ${named ? 'Speaker names were added by a person.' : 'It does not mark who is speaking.'}`,
+        `It can mishear, drop or invent words. ${odd ? `${plural(odd, 'line')} of ${fN(S.chunks.length)} still ${odd === 1 ? 'has' : 'have'} words that the model was unsure of. ` : ''}${named ? 'Speaker names were added by a person.' : 'It does not mark who is speaking.'}`,
         ...(S.sha ? [`SHA-256 of the recording: ${S.sha}`] : [])];
 }
 const turn = (i) => S.chunks[i].speaker && speakerAt(i - 1) !== S.chunks[i].speaker ? `${S.chunks[i].speaker}: ` : '';
+const flow = (cs) => cs.map((c) => S.ts === 'word' ? c.text : c.text.trim() + ' ').join('').replace(/\s+/g, ' ').trim();
 const cues = (sep) => S.chunks.map((c, i) => `${i + 2}\n${stamp(c.timestamp[0], sep)} --> ${stamp(c.timestamp[1], sep)}\n${turn(i)}${c.text.trim()}\n`).join('\n');
 const toSRT = () => `1\n00:00:00,000 --> 00:00:00,000\n${header().join('\n')}\n\n` + cues(',');
 const toVTT = () => `WEBVTT\n\nNOTE\n${header().join('\n')}\n\n` + cues('.');
 function toTXT() {
     const body = S.ts === 'chunk'
         ? S.chunks.map((c, i) => `[${clock(c.timestamp[0])}] ${turn(i)}${c.text.trim()}`).join('\n')
-        : S.chunks.map((c) => c.text).join(' ').replace(/\s+/g, ' ').trim();
+        : flow(S.chunks);
     return header().join('\n') + '\n\n' + body + '\n';
 }
 const base = () => S.file.name.replace(/\.[^.]+$/, '');
@@ -637,6 +717,7 @@ $('copy').onclick = async (e) => {
     catch { b.textContent = 'Copying was blocked; use Download text'; }
     setTimeout(() => { b.textContent = 'Copy the text'; }, 2500);
 };
+if (LEARN) window.kitLearn = { S, pickFile, setupWork, reach, show, replay, doubts, pick, mark, get media() { return mediaEl; } }; // for the step-by-step example (learn/steps/transcribe.js)
 </script>
 </body>
 </html>

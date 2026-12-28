@@ -10,8 +10,8 @@
  *     wholeFileWindows() then hands it out in the same two-minute windows.
  * If streaming throws, the caller retries with the whole-file path.
  *
- * Known limitation: windows do not overlap, so a word that lands exactly on a
- * two-minute boundary can be split or dropped.
+ * speechPieces() cuts the windows into pieces of up to 29 s, in pauses, because
+ * Whisper hears 30 s at a time.
  *
  * gateSilence() is the hallucination guard: it removes long quiet stretches
  * before a window reaches Whisper, and returns a map to put timestamps back.
@@ -81,20 +81,28 @@ export function gateSilence(audio, rate = TARGET_RATE) {
         for (let j = i * F, e = j + F; j < e; j++) s += audio[j] * audio[j];
         db[i] = 10 * Math.log10(s / F + 1e-12);
     }
-    const sorted = Float32Array.from(db).sort(), q = (p) => sorted[Math.floor(p * (n - 1))];
-    // Above -50 dBFS, 10 dB over the quiet floor, and no more than 20 dB under the loud parts.
-    const thr = Math.max(-50, Math.min(q(0.1) + 10, q(0.9) - 20));
-    const PAD = 10, GAP = 34, MIN = 3;   // frames: 0.3 s padding, merge gaps under 1 s, ignore clicks under 90 ms
-    const runs = [];
-    for (let i = 0; i < n; i++) {
-        if (db[i] <= thr) continue;
-        let j = i; while (j + 1 < n && db[j + 1] > thr) j++;
-        if (j - i + 1 >= MIN) {
-            const a = Math.max(0, i - PAD), b = Math.min(n, j + 1 + PAD), last = runs[runs.length - 1];
-            if (last && a - last[1] < GAP) last[1] = b; else runs.push([a, b]);
+    const PAD = 10, GAP = 34, MIN = 3, SEC = 33;   // frames: 0.3 s padding, merge gaps under 1 s, ignore clicks under 90 ms
+    const join = (runs) => runs.reduce((l, [a, b]) => { const last = l[l.length - 1]; if (last && a - last[1] < GAP) last[1] = Math.max(last[1], b); else l.push([a, b]); return l; }, []);
+    // The loud parts of a stretch: above `least`, 10 dB over the quiet floor, and no more than 20 dB under the loud parts.
+    const loud = (from, to, least) => {
+        const s = db.slice(from, to).sort(), q = (p) => s[Math.floor(p * (to - from - 1))], thr = Math.max(least, Math.min(q(0.1) + 10, q(0.9) - 20)), runs = [];
+        for (let i = from; i < to; i++) {
+            if (db[i] <= thr) continue;
+            let j = i; while (j + 1 < to && db[j + 1] > thr) j++;
+            if (j - i + 1 >= MIN) runs.push([Math.max(from, i - PAD), Math.min(to, j + 1 + PAD)]);
+            i = j;
         }
-        i = j;
-    }
+        return join(runs);
+    };
+    let runs = loud(0, n, -50);
+    // Quiet is not silent: somebody may sit far from the microphone. The level of speech goes up and down within every second,
+    // that of steady noise does not. So where most seconds do that, what is below -50 dBFS is kept too, down to -66 dBFS.
+    const quiet = [...runs, [n, n]].flatMap(([to], k) => {
+        const from = k ? runs[k - 1][1] : 0, up = [];
+        for (let i = from; i + SEC <= to; i += SEC) { const s = db.slice(i, i + SEC).sort(), high = s[SEC - 3]; up.push(high > -66 && high - s[2] > 7 ? 1 : 0); }
+        return up.flatMap((_, i) => { const near = up.slice(Math.max(0, i - 2), i + 3); return 2 * near.reduce((a, b) => a + b) < near.length ? [] : [[from + i * SEC, i + 1 < up.length ? from + (i + 1) * SEC : to]]; });
+    });
+    runs = join([...runs, ...join(quiet).flatMap(([a, b]) => loud(a, b, -76))].sort((a, b) => a[0] - b[0]));
     if (!runs.length) return { audio: new Float32Array(0), segs: [], keptSec: 0, droppedSec: total };
     if (runs.length === 1 && runs[0][0] === 0 && runs[0][1] === n) {
         return { audio, segs: [{ at: 0, from: 0 }], keptSec: total, droppedSec: 0 };
@@ -126,6 +134,39 @@ export function ungate(t, segs, isEnd = false) {
     }
     const last = segs[segs.length - 1];
     return last.from + last.len;
+}
+
+/** The middle of the quietest 0.3 s between two samples, nearly always a pause. Of several that are as quiet, the last. */
+export function quietest(audio, from, to, rate = TARGET_RATE) {
+    const F = Math.round(rate * 0.03), a = Math.max(0, Math.floor(from / F)), b = Math.min(Math.floor(audio.length / F), Math.ceil(to / F)), e = [];
+    for (let i = a; i < b; i++) { let s = 0; for (let j = i * F; j < (i + 1) * F; j++) s += audio[j] * audio[j]; e.push(s); }
+    let low = Infinity, first = Math.floor(e.length / 2), last = first;
+    for (let i = 5; i + 5 <= e.length; i++) { const v = e.slice(i - 5, i + 5).reduce((x, y) => x + y, 0); if (v < low || v === low && i > last + 1) { low = v; first = last = i; } else if (v === low) last = i; }
+    return Math.min(audio.length, (a + Math.round((first + last) / 2)) * F);
+}
+
+/**
+ * The windows as pieces of up to 29 s, cut in pauses, so that no word is split or heard twice. What a window has after
+ * its last pause goes in front of the next one.
+ * Yields the metadata as it comes, then { audio, droppedSec, time }. time(t, isEnd) turns seconds in the piece into
+ * seconds of the recording.
+ */
+export async function* speechPieces(windows, { gate = true, rate = TARGET_RATE } = {}) {
+    let held = null, rest = null; // a window waits until the next one is there: only then is it clear that it is not the last
+    function* cut(w, last) {
+        let audio = w.audio; const from = w.offsetSec - (rest ? rest.length : 0) / rate;
+        if (rest) { audio = new Float32Array(rest.length + w.audio.length); audio.set(rest); audio.set(w.audio, rest.length); rest = null; }
+        if (!last) { const k = quietest(audio, audio.length - 15 * rate, audio.length, rate); rest = audio.slice(k); audio = audio.slice(0, k); }
+        const g = gate ? gateSilence(audio, rate) : { audio, segs: [{ at: 0, from: 0 }], droppedSec: 0 }, at = [0];
+        while (g.audio.length - at.at(-1) > 29 * rate) at.push(quietest(g.audio, at.at(-1) + 12 * rate, at.at(-1) + 28 * rate, rate));
+        for (let i = 0; i < at.length; i++) yield { audio: g.audio.slice(at[i], at[i + 1]), droppedSec: i ? 0 : g.droppedSec, time: (t, isEnd) => from + ungate(at[i] / rate + t, g.segs, isEnd) };
+    }
+    for await (const w of windows) {
+        if (w.meta) { yield w; continue; }
+        if (held) yield* cut(held, false);
+        held = w;
+    }
+    if (held) yield* cut(held, true);
 }
 
 /**

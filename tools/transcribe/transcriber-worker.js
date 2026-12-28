@@ -2,16 +2,20 @@
 // Main -> worker: {type:'load', modelId, device, dtype} | {type:'transcribe', audio, options}
 // Worker -> main: {type:'progress', data} | {type:'ready'} | {type:'result', result} | {type:'error', message}
 
+import { listenIn, place } from './sure.js';
+
 // Keep this version identical to the one named in README.md.
 const TRANSFORMERS_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 
-let tf = null, asr = null, loadedKey = null;
+let tf = null, asr = null, words = null, loadedKey = null;
 
 self.addEventListener('message', async ({ data }) => {
     try {
         if (data.type === 'load') await load(data);
         else if (data.type === 'transcribe') {
-            self.postMessage({ type: 'result', result: await asr(data.audio, data.options) });
+            const result = await asr(data.audio, data.options), sure = words();
+            if (data.options.return_timestamps === true && result.chunks) place(sure, result.chunks);
+            self.postMessage({ type: 'result', result });
         }
     } catch (err) {
         self.postMessage({ type: 'error', message: err?.message || String(err) });
@@ -31,6 +35,7 @@ async function load({ modelId, device, dtype }) {
         device, dtype,
         progress_callback: (p) => self.postMessage({ type: 'progress', data: p }),
     });
+    words = listenIn(tf, asr);
     loadedKey = key;
     self.postMessage({ type: 'ready' });
 }
