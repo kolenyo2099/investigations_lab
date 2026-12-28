@@ -12,7 +12,8 @@ const is = (i, q) => { const b = K().store.chipMetas[i].bbox; return b.xmin < q[
 const place = (q) => view().ranked.findIndex(r => is(r.chipIndex, q)) + 1, score = (n) => { const v = view(); return v.format(v.ranked[n - 1].score); }, over = () => view().ranked.filter(r => r.score >= view().cutoff).length;
 const row = (n) => () => all('#results-list .result-row')[n - 1], opened = (n) => () => seen($('.detail .modal-card')) && $('#results-list .result-row.selected') === row(n)() && !map().isMoving(), shut = () => $('.detail .modal-close')?.click();
 const ready = (q) => () => !map().isMoving() && K().store.chipMetas.some((_, i) => is(i, q));
-const small = () => map().getContainer().clientHeight < 400, close = (q) => async () => { if (small()) { map().easeTo({ center: [q[1], q[0]], zoom: 11.6, duration: 500 }); } await until(ready(q), 9000); }; // on a phone the squares are tiny until one goes closer
+const small = () => map().getContainer().clientHeight < 400, near = (q) => { const { clientWidth: w, clientHeight: h } = map().getContainer(), { x, y } = map().project([q[1], q[0]]); return x > 48 && x < w - 48 && y > 48 && y < h - 48; };
+const close = (q) => async () => { if (small() || !near(q)) map().easeTo({ center: [q[1], q[0]], ...(small() && { zoom: 11.6 }), duration: 500 }); await until(ready(q), 9000); }; // on a phone the squares are tiny until one goes closer, and on a narrow map some lie outside
 const marked = () => (txt('#probe-counts').match(/\d+/g) || [0, 0]).map(Number), loaded = (name) => all('.region-row').find(r => r.textContent.includes(name));
 
 // What the parts before have done, for people who begin later
