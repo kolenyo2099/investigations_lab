@@ -55,9 +55,9 @@ const TOOLS = [
     },
     {
         id: 'skyline', name: 'Skyline Finder', stage: 'verify', takes: ['photo'], url: './skyline/',
-        summary: 'Suggest where a photo with mountains in it was taken, by matching the skyline you trace against the terrain around a point you choose. On our test photo it put the true spot second once the rough direction was known.',
+        summary: 'Suggest where a photo with mountains in it was taken, by matching the skyline you trace against the terrain around a point you choose. It also says how many places fit about equally well.',
         files: 'Your photo stays on your computer.', custody: true,
-        contacts: 'Elevation from Mapterhorn and map tiles from Esri and OpenStreetMap for the area you search; places from Overpass only if you ask for them.',
+        contacts: 'Elevation from Mapterhorn, or from Amazon if Mapterhorn does not answer, and map tiles from Esri and OpenStreetMap for the area you search. The words of a place search go to OpenStreetMap. Places from Overpass only if you ask for them.',
         download: 'None',
         read: [['verification', 'Digital Verification']]
     },

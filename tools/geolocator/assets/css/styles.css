@@ -43,7 +43,7 @@ fieldset.plain legend{font-size:13px;font-weight:600;color:var(--muted);padding:
 .hwy-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px}
 .headline{font-size:14px}
 .headline b{font-size:20px}
-.map-status{position:absolute;bottom:30px;left:50%;transform:translateX(-50%);z-index:1000;margin:0;padding:6px 12px;border-radius:8px;background:var(--surface);border:1px solid var(--line-2);font-size:13px;color:var(--ink-2);width:max-content;max-width:min(86%,460px);text-align:center;pointer-events:none}
+.map-status{position:absolute;left:120px;right:10px;bottom:98px;z-index:1000;margin:0 auto;padding:6px 12px;border-radius:8px;background:var(--surface);border:1px solid var(--line-2);font-size:13px;color:var(--ink-2);width:max-content;max-width:min(calc(100% - 130px),460px);text-align:center;pointer-events:none} /* clear of the compass and of the report button */
 .map-status:empty{display:none}
 .readouts{display:grid;gap:2px;font-size:13px;color:var(--ink-2);font-variant-numeric:tabular-nums}
 .warnings{margin:0;padding-left:18px;font-size:13px;color:var(--warn)}
@@ -101,6 +101,7 @@ fieldset.plain legend{font-size:13px;font-weight:600;color:var(--muted);padding:
 #mapOverlayHost{position:absolute;inset:0;pointer-events:none}
 #view3DContainer{position:absolute;inset:0;display:none;background:var(--surface-2)}
 #view3DContainer.active{display:block}
+.map-panel:has(#view3DContainer.active) #mapOverlayHost{visibility:hidden} /* drawings are pinned to the 2D map, and would lie at a wrong place over the 3D view */
 #map3DContainer{width:100%;height:100%}
 .los-chart{display:block;width:100%;height:140px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
 #view3DCanvas{position:absolute;top:0;left:0;pointer-events:none;z-index:600}
@@ -108,11 +109,14 @@ fieldset.plain legend{font-size:13px;font-weight:600;color:var(--muted);padding:
 .photo-view{position:absolute;inset:0;z-index:1100;display:flex;flex-direction:column;background:#111}
 .photo-view__bar{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 10px;background:var(--surface);border-bottom:1px solid var(--line);font-size:13px}
 .photo-view img{flex:1;min-height:0;width:100%;object-fit:contain}
-.view-toggle-btn{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:1100}
-.view-info-bar{display:none;position:absolute;bottom:24px;left:50%;transform:translateX(-50%);z-index:1100;padding:4px 10px;border-radius:6px;background:var(--surface);border:1px solid var(--line);font:13px var(--mono)}
+.view-toggle-btn{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:1100;white-space:nowrap}
+.view-eye-btn{top:46px;display:none}
+.map-panel:has(#view3DContainer.active) .view-eye-btn{display:block}
+.view-info-bar{display:none;position:absolute;bottom:56px;left:10px;z-index:1100;padding:4px 10px;border-radius:6px;background:var(--surface);border:1px solid var(--line);font:13px var(--mono)}
 .view-info-bar.visible{display:block}
 .leaflet-control-geocoder{border:1px solid var(--line-2)!important;box-shadow:none!important}
 .leaflet-control-geocoder-form input{width:min(240px,40vw);font:inherit;font-size:13.5px}
+.leaflet-control-geocoder-error{max-width:250px;margin:6px 8px 8px!important;font-size:13px}
 /* Map background switch, under the place search */
 .leaflet-control.basemap{display:flex;gap:6px;align-items:center}
 .leaflet-control.basemap .seg{background:var(--surface);border-color:var(--line-2)}
@@ -130,7 +134,9 @@ body:not([data-mode=angles]) .leaflet-pm-toolbar{display:none}
 .marker-cluster-small div,.marker-cluster-medium div,.marker-cluster-large div{background:var(--pri)!important;color:var(--pri-ink)!important;font-weight:700}
 .compass{display:grid;gap:4px;justify-items:center;padding:6px;background:var(--surface)}
 .compass svg{transition:transform .3s}
-.compass-val{font:600 12px var(--mono)}
+.compass-val{display:flex;align-items:center;gap:4px;font-size:12px}
+.compass-val input{width:46px;height:26px;padding:0 4px;text-align:center;appearance:textfield}
+.found-place{display:grid;gap:8px;justify-items:start}
 .compass-btns{display:flex;gap:2px}
 .compass-btns button{width:28px;height:26px;border:1px solid var(--line-2);background:var(--surface);border-radius:4px;cursor:pointer;font-size:13px}
 .compass-btns button:hover{background:var(--surface-2)}
@@ -155,11 +161,16 @@ body.resizing .resizer{pointer-events:auto!important}
 .image-panel{position:relative;flex:1;min-width:280px;display:flex;flex-direction:column;min-height:0;background:var(--surface)}
 .image-panel.hidden{display:none}
 .image-viewer{flex:1;min-height:200px;position:relative;overflow:hidden;background:repeating-conic-gradient(var(--surface-2) 0% 25%,var(--surface) 0% 50%) 50%/20px 20px}
-.image-viewer .no-image{position:absolute;inset:16px;margin:0;align-content:center}
+.image-viewer .no-image{position:absolute;inset:16px;margin:0;align-content:safe center;overflow:auto}
 .image-viewer .no-image .hint{max-width:40ch}
+.image-viewer .no-image .sample{width:100%;max-width:360px;margin-top:26px}
+.image-viewer .no-image>span.hint{font-size:12.5px}
+.image-viewer .no-image>span.hint a{white-space:nowrap}
 .image-viewer.drag-active .no-image,.image-canvas-container.drag-over{border-color:var(--ink);background:var(--surface-2)}
 .image-canvas-container{position:absolute;inset:0;display:none;overflow:hidden;cursor:grab}
 .image-canvas-container.panning{cursor:grabbing}
+.photo-zoom{position:absolute;right:8px;bottom:8px;z-index:1400;display:flex;gap:4px}
+.image-viewer:has(.no-image:not([style*="none"])) .photo-zoom{display:none}
 .image-canvas-container canvas{display:block;width:100%;height:100%;transform-origin:center center}
 #imageCanvas{cursor:crosshair}
 #imageCanvas.pan-cursor{cursor:grab}
@@ -198,7 +209,8 @@ body.resizing .resizer{pointer-events:auto!important}
 .layer-preview{width:36px;height:36px;object-fit:cover;border-radius:4px;border:1px solid var(--line);flex:none}
 .drawing-preview{display:grid;place-items:center;font:600 11px var(--mono);color:var(--muted);background:var(--surface-2)}
 .layer-info{flex:1;min-width:0}
-.layer-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.layer-name{font-weight:600;overflow-wrap:anywhere} /* the whole name of a photo: it can hold its date and time */
+.drawing-layer .layer-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .layer-meta{font-size:12px;color:var(--muted)}
 .layer-controls{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;width:100%}
 .layer-item.drawing-layer .layer-controls{width:auto}
@@ -261,9 +273,20 @@ dialog::backdrop{background:rgba(8,17,31,.45)}
   .work.side-collapsed{grid-template-columns:1fr}
   .panel-rail{flex-direction:row;justify-content:center;padding:10px 16px;border-right:0;border-bottom:1px solid var(--line-2)}
   .panel-rail span{writing-mode:horizontal-tb}
-  .content-container{flex-direction:column;height:150vh}
+  /* Everything has the height it needs, and the page scrolls. The bar under the map sets the height of the map. */
+  .content-container{flex-direction:column}
+  .map-panel{flex:none!important;height:var(--map-height,75vh)}
+  .image-panel{flex:none!important}
+  .image-viewer{flex:none;height:max(45vh,240px)}
+  /* still empty: as high as what it says */
+  .image-viewer:has(.no-image:not([style*="none"])){height:auto}
+  .image-viewer .no-image{position:static;margin:14px 16px}
+  .layers-panel,.layers-panel[open]:has(.layer-item){height:auto;max-height:none}
   .resizer{width:100%;height:6px;cursor:row-resize}
   .map-panel,.image-panel{min-width:0;min-height:300px}
+  /* on a low map, "Show the case's places" stands beside the compass and not over the zoom buttons */
+  .leaflet-bottom.leaflet-left{display:flex;flex-direction:row-reverse;align-items:flex-end}
+  .leaflet-bottom.leaflet-left .btn.leaflet-control{margin-bottom:20px}
 }
 #sunReadout b{font-size:inherit}
 .tasks .lnk{display:inline;text-align:left}
@@ -288,7 +311,9 @@ dialog::backdrop{background:rgba(8,17,31,.45)}
 .report[hidden]{display:none}
 .report-bar{position:sticky;top:0;z-index:1;display:flex;gap:12px;align-items:center;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
 .report-bar .sp{flex:1}
+.report-hint{max-width:1100px;margin:12px auto 0;padding:0 16px}
 .report-page{max-width:1100px;margin:20px auto;padding:28px 32px;background:#fff;color:#111;border:1px solid var(--line)}
+.report-page ul{overflow-wrap:anywhere}
 .report-page h1{margin:0 0 6px;font-size:28px;line-height:1.15}
 .report-page h2{margin:22px 0 8px;font-size:13px;letter-spacing:.06em;text-transform:uppercase}
 .report-page .lead{margin:0;font-size:15px;color:#333}
@@ -299,7 +324,7 @@ dialog::backdrop{background:rgba(8,17,31,.45)}
 .report-page span.edit{display:inline-block}
 .report-verdict{margin-top:16px;padding:4px 16px 10px;border-left:4px solid var(--pri);background:#f5f6f8;break-inside:avoid}
 .report-verdict .confidence{font:inherit;font-weight:700;padding:3px 6px}
-.report-figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:18px;margin-top:20px;align-items:start}
+.report-figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:18px;margin-top:20px;align-items:start}
 .report-figures figure{margin:0;break-inside:avoid}
 .report-figures img{display:block;width:100%;border:1px solid #bbb}
 .report-figures figcaption{margin-top:6px}
@@ -312,6 +337,10 @@ dialog::backdrop{background:rgba(8,17,31,.45)}
 .match-current[hidden]{display:none}
 .pin-badge{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 5px;border-radius:12px;color:#fff;font-weight:700;text-shadow:0 0 2px #000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @page{size:A4 landscape;margin:12mm}
+@media (max-width:800px){
+  .report-page{margin:12px 0 0;padding:20px 16px;border-width:1px 0 0}
+  .report-key td{padding:6px 4px}
+}
 @media print{
   html,body{height:auto;overflow:visible;background:#fff}
   body.report-open>:not(#reportView){display:none!important}

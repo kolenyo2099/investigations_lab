@@ -17,7 +17,8 @@ const map = L.map('map', {
   maxBoundsViscosity: 1,
   rotate: true,
   bearing: 0,
-  touchRotate: true
+  touchRotate: true,
+  rotateControl: { position: 'topright' } // it shows up once the map is turned, and must not push the search box down
 });
 
 // Geoman drawing controls. CSS shows them only in the Draw and Road angles modes.
@@ -43,14 +44,16 @@ L.Control.RotationControl = L.Control.extend({
         <path d="M25 6 L25 44 M25 6 L21 11 M25 6 L29 11" stroke="#c8102e" stroke-width="2.5" fill="none"/>
         <text x="25" y="20" text-anchor="middle" font-size="9" font-weight="700" fill="currentColor">N</text>
       </svg>
-      <span class="compass-val" aria-live="polite">0°</span>
+      <label class="compass-val" title="The direction at the top of the map. For a photo that looks east, type 90: left and right are then as in the photo.">Top <input type="number" min="0" max="360" step="5" value="0" inputmode="numeric" aria-label="Direction at the top of the map, in degrees">°</label>
       <span class="compass-btns">
         <button type="button" data-step="-5" title="Rotate the map 5 degrees anticlockwise" aria-label="Rotate the map 5 degrees anticlockwise">&#x21B6;</button>
         <button type="button" data-step="0" title="Point the map north" aria-label="Point the map north">N</button>
         <button type="button" data-step="5" title="Rotate the map 5 degrees clockwise" aria-label="Rotate the map 5 degrees clockwise">&#x21B7;</button>
       </span>`;
     const svg = container.querySelector('svg');
-    const value = container.querySelector('.compass-val');
+    const top = container.querySelector('input');
+    top.addEventListener('input', () => { if (top.value !== '' && Number.isFinite(+top.value)) map.setBearing(-top.value); });
+    top.addEventListener('blur', updateCompass);
     container.querySelectorAll('button').forEach((btn) => {
       L.DomEvent.on(btn, 'click', (e) => {
         L.DomEvent.stop(e);
@@ -61,7 +64,7 @@ L.Control.RotationControl = L.Control.extend({
     function updateCompass() {
       const bearing = map.getBearing() || 0;
       svg.style.transform = `rotate(${bearing}deg)`;
-      value.textContent = Math.round(bearing) + '°';
+      if (document.activeElement !== top) top.value = (360 - Math.round(bearing)) % 360; // not while somebody types
     }
     map.on('rotate', updateCompass);
     updateCompass();
@@ -115,21 +118,45 @@ const labelsOverlay = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_only_
   opacity: 0.9
 });
 
+// Nominatim, with results rendered as plain text rather than the library's HTML template. It turns requests
+// down when there are too many; the library then searches for ever, so this says what happened.
+const nominatim = L.Control.Geocoder.nominatim({ htmlTemplate: null });
+async function findPlace(query, context) {
+  try {
+    return await Promise.race([nominatim.geocode(query, context), new Promise((_, reject) => setTimeout(reject, 15000))]);
+  } catch {
+    geocoder._errorElement.textContent = 'The place search did not answer. Try again in a minute, or move the map there yourself.';
+    return [];
+  }
+}
+const NOT_FOUND = 'Nominatim found nothing with that name.';
 const geocoder = L.Control.geocoder({
-  // Nominatim, with results rendered as plain text rather than the library's HTML template.
-  geocoder: L.Control.Geocoder.nominatim({ htmlTemplate: null }),
+  geocoder: { geocode: findPlace },
   defaultMarkGeocode: false,
   position: 'topleft',
   collapsed: false,
   placeholder: 'Search for a place',
-  errorMessage: 'Nominatim found nothing with that name.'
+  errorMessage: NOT_FOUND
 }).on('markgeocode', function(e) {
   const latlng = e.geocode.center;
   map.setView(latlng, 15);
   const label = document.createElement('div');
   label.textContent = e.geocode.name;
-  L.marker(latlng, { icon: LeafletIconAssets.createIcon('red') }).addTo(map).bindPopup(label).openPopup();
+  // It stands right on the thing people want to look at, so it can go.
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'btn sm';
+  remove.textContent = 'Remove this pin';
+  const content = document.createElement('div');
+  content.className = 'found-place';
+  content.append(label, remove);
+  const pin = L.marker(latlng, { icon: LeafletIconAssets.createIcon('red') }).addTo(map).bindPopup(content, { autoPanPaddingTopLeft: [10, 100] }).openPopup(); // below the search box and the buttons
+  remove.addEventListener('click', () => { pin.remove(); map.panTo(latlng); });
 }).addTo(map);
+// The library searches from its magnifying glass on touch screens only, and Leaflet takes every current browser for one.
+let lastSearch = 0;
+geocoder.on('startgeocode', () => { lastSearch = performance.now(); geocoder._errorElement.textContent = NOT_FOUND; });
+geocoder.getContainer().querySelector('.leaflet-control-geocoder-icon').addEventListener('click', () => { if (performance.now() - lastSearch > 1000) geocoder._geocode(); });
 // Map background, under the place search at the top left, in one row: what to show (map or
 // satellite) and, as a separate switch, whose tiles (open sources or Google). The four
 // backgrounds are the four combinations. setMapLayer (below) switches it.

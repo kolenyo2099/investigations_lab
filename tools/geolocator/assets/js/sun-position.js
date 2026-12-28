@@ -106,11 +106,17 @@ if (typeof document !== 'undefined') (function() {
     const bounds = map.getBounds();
     const length = Math.max(50, bounds.getNorthWest().distanceTo(bounds.getSouthEast()) / 3);
     L.marker(latlng, { icon: LeafletIconAssets.createIcon('orange') }).addTo(sunLayer);
-    const toward = L.polyline([latlng, destination(latlng, sun.azimuth, length)], { color: '#f0a03c', weight: 4, opacity: sun.altitude > 0 ? 0.95 : 0.35 }).addTo(sunLayer);
-    toward.bindTooltip('Toward the sun', { permanent: true, direction: 'center', className: 'sun-label' });
+    const line = (end, words, style, wordsAt) => {
+      L.polyline([latlng, end], { color: '#fff', weight: style.weight + 3, opacity: 0.7 }).addTo(sunLayer); // a light edge, so that it can be seen on dark pictures too
+      const l = L.polyline([latlng, end], style).addTo(sunLayer);
+      if (wordsAt) l.getCenter = () => L.latLng(wordsAt);
+      l.bindTooltip(words, { permanent: true, direction: 'center', className: 'sun-label' });
+    };
+    line(destination(latlng, sun.azimuth, length), 'Toward the sun', { color: '#f0a03c', weight: 4, opacity: sun.altitude > 0 ? 0.95 : 0.35 });
     if (sun.altitude > 0) {
-      const shadow = L.polyline([latlng, destination(latlng, (sun.azimuth + 180) % 360, length * 0.6)], { color: '#0b1f3a', weight: 3, dashArray: '8,6' }).addTo(sunLayer);
-      shadow.bindTooltip('Shadows fall this way', { permanent: true, direction: 'center', className: 'sun-label' });
+      // The words stand at its far end, so that the line can be compared with an arrow or a shadow at the point.
+      const end = destination(latlng, (sun.azimuth + 180) % 360, length * 0.6);
+      line(end, 'Shadows fall this way', { color: '#0b1f3a', weight: 3, dashArray: '8,6' }, end);
     }
 
     const zone = SunMath.formatOffset(offset);

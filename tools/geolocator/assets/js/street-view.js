@@ -245,6 +245,15 @@ function startTask(mode) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  if (!LEARN) rememberKeys();
+  initFilters();
+  setTimeout(() => {
+    map.invalidateSize();
+    resizeMapCanvas();
+  }, 100);
+});
+
+function rememberKeys() {
   ['mapillaryClientId', 'mapillaryClientSecret', 'mapillaryAccessToken', 'mapillaryTokenExpiry', 'googleStreetViewApiKey', 'mapboxToken'].forEach((key) => {
     localStorage.removeItem(key);
   });
@@ -265,13 +274,7 @@ document.addEventListener('DOMContentLoaded', () => {
     syncStreetViewButton();
     if (value && groundPoint) showStreetView();
   });
-
-  initFilters();
-  setTimeout(() => {
-    map.invalidateSize();
-    resizeMapCanvas();
-  }, 100);
-});
+}
 
 window.handleGroundClick = handleGroundClick;
 window.closePhotoView = closePhotoView;

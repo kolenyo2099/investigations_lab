@@ -325,11 +325,10 @@ async function initialize3DView() {
     container: 'map3DContainer',
     style: build3DStyle(),
     bounds: [[Math.min(a[0], b[0]), Math.min(a[1], b[1])], [Math.max(a[0], b[0]), Math.max(a[1], b[1])]],
-    fitBoundsOptions: { padding: 80, maxZoom: 16 },
-    pitch: 60,
-    bearing,
+    fitBoundsOptions: { padding: 80, maxZoom: 16, pitch: 60, bearing }, // the observer in front, the target behind
     maxPitch: 85
   });
+  showObserverButton(false);
   // The container can be hidden or resized after creation (panel toggles, splitter),
   // which leaves MapLibre drawing a blank 0x0 canvas until it is told to resize.
   const container3D = document.getElementById('map3DContainer');
@@ -363,6 +362,69 @@ async function initialize3DView() {
   });
 
   window.map3D.addControl(new maplibregl.NavigationControl({ visualizePitch: true }));
+}
+
+// What the observer sees: the camera of the 3D view goes to eye height and looks at the target, so that a ridge can be compared with the photo.
+function showObserverButton(there) {
+  const button = document.getElementById('viewEyeBtn');
+  button.textContent = there ? 'See both points' : 'See it from the observer';
+  button.setAttribute('aria-pressed', there);
+}
+async function toggleObserverView() {
+  const view = window.map3D, a = losPointA, b = losPointB;
+  if (!view || !a || !b) return;
+  if (document.getElementById('viewEyeBtn').getAttribute('aria-pressed') === 'true') { initialize3DView(); return; }
+  try {
+    const [ground, far] = await Promise.all([demElevation(a.lat, a.lng, DEM_MAX_ZOOM), demElevation(b.lat, b.lng, DEM_MAX_ZOOM)]);
+    if (view !== window.map3D || !view.dragPan.isEnabled()) return; // gone, or pressed twice
+    const eye = ground + readHeight('losObserverHeight');
+    view.setMaxPitch(150); // to look up at a mountain
+    view.setCenterClampedToGround(false);
+    if (view.getLayer('route')) view.setLayoutProperty('route', 'visibility', 'none');
+    const top = far + readHeight('losTargetHeight'), distance = L.latLng(a).distanceTo(b);
+    lookFrom(view, a, eye, view.calculateCameraOptionsFromTo([a.lng, a.lat], eye, [b.lng, b.lat], top), Math.hypot(distance, top - eye));
+    showObserverButton(true);
+  } catch (error) {
+    showToast('The view from the observer needs the elevation server, which did not answer. Try again in a moment.', { type: 'error' });
+  }
+}
+
+// In this view the observer has to stay in place, or the comparison would be wrong. So dragging turns the view, and zooming works like the lens of a camera.
+// By itself MapLibre leaves out the ground in front (at 15 km the first 450 m) and lifts the eye far above it to hide that, so it is told to draw from 3 m on.
+function lookFrom(view, at, height, { bearing, pitch }, distance) {
+  const box = view.getContainer(), pane = view.getCanvasContainer(), fingers = new Map(), RAD = Math.PI / 180;
+  const here = maplibregl.MercatorCoordinate.fromLngLat([at.lng, at.lat], height), metre = here.meterInMercatorCoordinateUnits();
+  let wide = 60; // degrees from left to right, like most phones
+  const look = () => {
+    if (!box.clientWidth) return; // the 2D map is shown
+    const ahead = distance * Math.sin(pitch * RAD), top = height - distance * Math.cos(pitch * RAD), there = new maplibregl.MercatorCoordinate(here.x + ahead * Math.sin(bearing * RAD) * metre, here.y - ahead * Math.cos(bearing * RAD) * metre);
+    view.setVerticalFieldOfView(Math.min(100, 2 * Math.atan(Math.tan(wide * RAD / 2) * box.clientHeight / box.clientWidth) / RAD));
+    const state = view._camera?.getTransformForUpdate?.(), pixels = state && state.cameraToCenterDistance / distance; // in a metre
+    state?.overrideNearFarZ(3 * pixels, Math.max(1e5, 1.1 * (distance + top / Math.cos(89.25 * RAD))) * pixels); // with a nearer end its haze would cover everything
+    view.jumpTo(view.calculateCameraOptionsFromTo([at.lng, at.lat], height, there.toLngLat(), top));
+  };
+  const lens = (times) => { wide = Math.min(100, Math.max(4, wide * times)); look(); };
+  const gap = () => { const [p, q] = [...fingers.values()]; return Math.hypot(p.x - q.x, p.y - q.y); };
+  for (const own of ['dragPan', 'dragRotate', 'scrollZoom', 'boxZoom', 'doubleClickZoom', 'touchZoomRotate', 'touchPitch', 'keyboard']) view[own].disable();
+  view.zoomIn = () => lens(1 / 1.4);
+  view.zoomOut = () => lens(1.4);
+  box.querySelector('.maplibregl-ctrl-compass')?.remove(); // it would turn the view around the target
+  pane.style.touchAction = 'none';
+  pane.addEventListener('pointerdown', (e) => { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); pane.setPointerCapture(e.pointerId); });
+  for (const end of ['pointerup', 'pointercancel']) pane.addEventListener(end, (e) => fingers.delete(e.pointerId));
+  pane.addEventListener('pointermove', (e) => {
+    const was = fingers.get(e.pointerId), before = fingers.size > 1 && gap();
+    if (!was) return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (before) return lens(before / Math.max(1, gap()));
+    bearing -= (e.clientX - was.x) * wide / box.clientWidth;
+    pitch = Math.min(150, Math.max(30, pitch + (e.clientY - was.y) * wide / box.clientWidth));
+    look();
+  });
+  pane.addEventListener('wheel', (e) => { e.preventDefault(); lens(Math.exp(e.deltaY * (e.deltaMode ? 0.05 : 0.0015))); }, { passive: false });
+  view.on('resize', look);
+  view.on('sourcedata', (e) => { if (e.sourceId === 'dem' && e.tile) look(); }); // the ground is known better now
+  look();
 }
 
 /* ---------- Terrain profile between the observer and the target ---------- */

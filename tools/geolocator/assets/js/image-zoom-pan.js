@@ -7,6 +7,8 @@ let panStartX = 0;
 let panStartY = 0;
 let activePanPointerId = null;
 let panRafPending = false;
+// True until someone zooms or moves the view. Until then the photo is fitted again whenever its panel changes size.
+let photoIsWhole = true;
 
 const imageContainer = document.querySelector('.image-canvas-container');
 if (imageContainer) {
@@ -35,6 +37,7 @@ imageContainer.addEventListener('wheel', (e) => {
   imagePanY = mouseY - (mouseY - imagePanY) * (newZoom / imageZoom);
   
   imageZoom = newZoom;
+  photoIsWhole = false;
   updateImageTransform();
 }, { passive: false });
 
@@ -75,6 +78,7 @@ function moveImagePan(e) {
     e.preventDefault();
     imagePanX = e.clientX - panStartX;
     imagePanY = e.clientY - panStartY;
+    photoIsWhole = false;
     if (!panRafPending) {
       panRafPending = true;
       requestAnimationFrame(() => {
@@ -175,12 +179,7 @@ imageContainer.addEventListener('mouseleave', () => {
 });
 
 imageContainer.addEventListener('dblclick', (e) => {
-  if (e.target === imageContainer) {
-    imageZoom = 1;
-    imagePanX = 0;
-    imagePanY = 0;
-    updateImageTransform();
-  }
+  if (e.target === imageContainer) resetImageZoom();
 });
 
 function updateImageTransform() {
@@ -189,13 +188,35 @@ function updateImageTransform() {
   syncImageOverlay();
 }
 
+// The buttons on the photo, for phones and for anyone without a wheel: zooms around the middle of the panel.
+function zoomPhoto(factor) {
+  const rect = imageCanvas.getBoundingClientRect();
+  const newZoom = Math.max(0.1, Math.min(imageZoom * factor, 10));
+  imagePanX = rect.width / 2 - (rect.width / 2 - imagePanX) * (newZoom / imageZoom);
+  imagePanY = rect.height / 2 - (rect.height / 2 - imagePanY) * (newZoom / imageZoom);
+  imageZoom = newZoom;
+  photoIsWhole = false;
+  updateImageTransform();
+}
+
+// "Whole photo": the zoom at which every photo that is shown fits into the panel, in the middle. Only the view
+// changes, so drawings and pins stay where they are on the photo.
 function resetImageZoom() {
-  if (typeof markProjectDirty === 'function') markProjectDirty();
+  const { width, height } = imageCanvas;
+  const corners = imageLayers.filter((layer) => layer.visible).flatMap((layer) =>
+    [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => layerCoordsToWorld({ x: x * layer.image.width, y: y * layer.image.height }, layer)));
   imageZoom = 1;
   imagePanX = 0;
   imagePanY = 0;
-  redrawAllLayers();
-  syncImageOverlay();
+  if (corners.length && width && height) {
+    const xs = corners.map((p) => p.x), ys = corners.map((p) => p.y);
+    const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
+    imageZoom = Math.max(0.1, Math.min(0.95 * Math.min(width / (right - left), height / (bottom - top)), 10));
+    imagePanX = width / 2 - (left + right) / 2 * imageZoom;
+    imagePanY = height / 2 - (top + bottom) / 2 * imageZoom;
+  }
+  photoIsWhole = true;
+  updateImageTransform();
 }
 
 function syncImageOverlay() {

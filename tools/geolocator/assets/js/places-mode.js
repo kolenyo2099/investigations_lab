@@ -375,7 +375,7 @@ function setSidePanel(open) {
   document.getElementById('panelToggleLabel').textContent = open ? 'Hide panel' : 'Show panel';
   document.getElementById('panelToggleIcon').setAttribute('d', open ? 'M10 3L5 8l5 5' : 'M6 3l5 5-5 5');
   document.getElementById('panelRail').hidden = open;
-  try { localStorage.setItem(SIDE_PANEL_KEY, open ? '0' : '1'); } catch (e) { /* storage blocked: the choice lasts this visit */ }
+  if (!LEARN) try { localStorage.setItem(SIDE_PANEL_KEY, open ? '0' : '1'); } catch (e) { /* storage blocked: the choice lasts this visit */ }
   map.invalidateSize();
   window.dispatchEvent(new Event('resize'));
 }
@@ -385,7 +385,7 @@ function toggleSidePanel() {
 }
 
 document.body.dataset.mode = mapMode;
-try { if (localStorage.getItem(SIDE_PANEL_KEY) === '1') setSidePanel(false); } catch (e) { /* storage blocked */ }
+if (!LEARN) try { if (localStorage.getItem(SIDE_PANEL_KEY) === '1') setSidePanel(false); } catch (e) { /* storage blocked */ }
 
 function setMapMode(mode) {
   if (mode === mapMode || !MAP_MODES[mode]) return;

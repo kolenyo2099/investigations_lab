@@ -31,6 +31,8 @@ function setPanelSplit(percent) {
   const value = Math.max(20, Math.min(80, percent));
   mapPanel.style.flex = `0 0 ${value}%`;
   imagePanel.style.flex = `0 0 ${100 - value}%`;
+  // Stacked, the page scrolls: the photo has the height it needs, and the value is the height of the map.
+  contentContainer.style.setProperty('--map-height', `${value * 1.5}vh`);
   resizer.setAttribute('aria-valuenow', Math.round(value));
   refreshPanels();
 }
@@ -50,7 +52,7 @@ function moveResize(event) {
   event.preventDefault();
   const rect = contentContainer.getBoundingClientRect();
   const percent = isStackedLayout()
-    ? ((event.clientY - rect.top) / rect.height) * 100
+    ? ((event.clientY - mapPanel.getBoundingClientRect().top) / (window.innerHeight * 1.5)) * 100
     : ((event.clientX - rect.left) / rect.width) * 100;
   setPanelSplit(percent);
 }

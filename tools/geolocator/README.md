@@ -5,11 +5,35 @@ sits on the left and the photo on the right, and six tools in the top bar each a
 question about a candidate place. It is part of the HRI Lab toolkit and is a static page:
 no backend, no build step, no framework.
 
+## The example
+
+“Learn it step by step” leads through one photo: [Plaza de Mayo, Buenos Aires 20181103 154644.jpg](https://commons.wikimedia.org/wiki/File:Plaza_de_Mayo,_Buenos_Aires_20181103_154644.jpg)
+by Josefito123 on Wikimedia Commons, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+On this square the Mothers of the Plaza de Mayo have marched for their disappeared children
+since 1977. `samples/plaza-de-mayo.jpg` is the copy from the Google Landmarks Dataset v2, made
+smaller to 800 × 600 pixels. It holds no camera data. Its name gives the square, the date and
+the time, and these are what the example checks.
+
+- **Where.** The monument, a lamp and the flagpole, marked in the photo and on Esri's satellite
+  picture, put the camera at the front of the Cabildo, between two lines that are about 8 m
+  apart there: −34.60869, −58.37356, looking toward 76°. The photo looks down on the square.
+  On which floor the camera stood was not worked out.
+- **When.** The shadow of the lamp points toward 97°. On the date in the name that is the case
+  at 16:18, 32 minutes after the time in the name. The sun at 15:46 throws it toward 103°. One
+  pixel of the small copy turns the shadow by about 3°, or 15 minutes, so the hour fits and the
+  minute cannot be checked. The same shadow fits 221 days of 2018, so the date rests on the
+  name alone.
+
+With `?learn` in the address the page starts empty, keeps nothing in the browser and hands
+`../learn/steps/geolocator.js` what the steps need, as `window.kitLearn`.
+
 ## What it does
 
 The page opens in the **Map** mode, where clicking the map only moves it and the side panel
 introduces the tools. Place search sits at the top left of the map, with the background
-switch under it: Map or Satellite (OpenStreetMap or Esri), and a Google button that swaps in Google's map or satellite tiles. The side panel can
+switch under it: Map or Satellite (OpenStreetMap or Esri), and a Google button that swaps in Google's map or satellite tiles.
+A found place gets a pin, with a button in its label that removes it. The compass turns the map:
+type 90 beside Top and the east is at the top. The side panel can
 be hidden with the button next to the logo; it opens again by itself when a tool needs its
 settings or results.
 
@@ -24,7 +48,9 @@ settings or results.
 - **Draw** turns the map into a canvas for the drawing toolbar: shapes, lines, arrows, freehand
   strokes, text and notes. Everything on the map is pinned to its place on the ground, stays
   visible in the other modes, and is selected, moved, resized, restyled, duplicated and deleted
-  the same way as on the photo. A label next to the tools says where they draw.
+  the same way as on the photo. A label next to the tools says where they draw. An arrow on the
+  map shows its length on the ground and its compass bearing, an arrow on a photo its length in
+  the photo's pixels.
 - **Sun** computes the sun's bearing and height for a place, date and local time with
   SunCalc, draws the sun and shadow directions on the map, and lists the times on a date
   (or across a year) when shadows point along a measured bearing. A rough sun height can be
@@ -34,11 +60,15 @@ settings or results.
   blocks the view at a chosen eye and target height (with the Earth's curve and normal
   refraction), and opens a 3D view with MapLibre GL: Mapterhorn terrain at true scale
   (exaggeration 1.0), OpenFreeMap buildings extruded from OpenStreetMap heights or levels,
-  and the same street or satellite background as the 2D map. No token is needed.
+  and the same street or satellite background as the 2D map. No token is needed. See it from the
+  observer puts the 3D view at the first point, at eye height, to compare hills with the photo.
+  There, dragging turns the view and + and − work like the lens of a camera, while the observer
+  stays in place.
 - **Road angles** finds junctions where roads meet at a chosen angle inside an area you draw.
 
 Photos can be overlaid, scaled, rotated (with the handle above a selected photo), locked in
-place, pasted from the clipboard and annotated. The work (photos, drawings, notes, map position)
+place, pasted from the clipboard and annotated. Buttons on the photo make it larger or smaller,
+and Whole photo shows all of it again. The work (photos, drawings, notes, map position)
 is kept in the browser's IndexedDB as you go and comes back when the page is opened again;
 New project clears it. Projects are also saved to and opened from a single JSON file.
 
@@ -69,7 +99,8 @@ names that photo and adds only it with its own marks, so each viewpoint is its o
 Shift-click more photos, on the canvas or in the Layers list, to put several in one figure;
 selected text or drawings beside the photos are taken in too, and with nothing selected the
 figure holds everything in the panel. The report page lists the figures, a key of the matched features
-with their coordinates, the camera position (a map pin renamed C), and editable fields for the
+with their coordinates, the camera position (the map pin C, set with Camera beside Next
+feature), and editable fields for the
 claim, conclusion, confidence, methodology, limits and author; Draft from this project writes a
 first methodology from the figures, photos and pins. It prints through the browser (A4 landscape)
 and is saved with the project. A map figure shows what the map shows, so one added in Line of
@@ -116,6 +147,7 @@ shaded relief layer comes from Esri (`server.arcgisonline.com`). The Mapillary t
 - Map drawings are screen shapes pinned to lat/lng points, not Leaflet layers, so they are not
   exported as GeoJSON. Shapes saved as Leaflet layers by older project files still open.
 - Text on the map keeps its size on screen at every zoom; text on a photo scales with the photo.
+  Only the length beside an arrow keeps its size on both.
 - The copy kept in the browser is per browser and per site address, and is lost if the
   browser's site data is cleared. Save a project file for anything that matters.
 - The terrain profile and 3D terrain use Mapterhorn at zoom 12, about 20 m per pixel, even

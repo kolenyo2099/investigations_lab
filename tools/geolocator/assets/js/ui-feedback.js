@@ -1,3 +1,6 @@
+// An example from ../learn/ opens this page with ?learn. It starts empty and keeps nothing in the browser, and people's own work and keys stay untouched.
+const LEARN = new URLSearchParams(location.search).has('learn');
+
 (function() {
   let region;
 

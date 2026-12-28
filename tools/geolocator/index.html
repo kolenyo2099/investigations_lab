@@ -24,7 +24,7 @@
   <script src="assets/vendor/suncalc/suncalc.js"></script>
 
   <link rel="stylesheet" href="../shared/toolkit.css"/>
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261225.1"/>
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261227.1"/>
 
   <script src="assets/js/icons.js?v=20261130.1"></script>
 </head>
@@ -144,7 +144,7 @@
 
           <div class="fsec">
             <h3 class="fsec-h">Times that match a shadow</h3>
-            <p class="hint">Enter the compass bearing a shadow points to, measured from the base of the object toward the tip of its shadow, on the satellite layer or from a known street direction.</p>
+            <p class="hint">Enter the compass bearing a shadow points to, measured from the base of the object toward the tip of its shadow, on the satellite layer or from a known street direction. An arrow drawn on the map in Draw shows its bearing.</p>
             <div class="grid2 end">
               <label class="fld" for="shadowBearing"><span>Shadow bearing (degrees)</span><input type="number" id="shadowBearing" min="0" max="360" step="1"/></label>
               <button class="btn" type="button" onclick="findSunCandidates()">Find times</button>
@@ -290,6 +290,7 @@
           </div>
 
           <button class="btn sm view-toggle-btn" id="viewToggleBtn" type="button" onclick="toggleMapView()" hidden>Back to the 2D map</button>
+          <button class="btn sm view-toggle-btn view-eye-btn" id="viewEyeBtn" type="button" onclick="toggleObserverView()" aria-pressed="false" title="Puts you at the first point, at eye height, looking at the second one. Drag to look around. + and − work like the lens of a camera, so that the mountains can be made as large as in your photo">See it from the observer</button>
           <div class="view-info-bar" id="viewInfoBar">
             <span id="view3DDistance">0 km</span> <span id="view3DBearing">0°</span>
           </div>
@@ -320,9 +321,16 @@
               <strong>Add the photo you want to locate</strong>
               <p class="hint">Drop one or more images here. They are read in this browser and never uploaded.</p>
               <button class="btn pri" type="button" onclick="document.getElementById('imageUpload').click()">Choose photos</button>
+              <a class="sample" href="../learn/?geolocator" target="_top"><span class="badge">1 photo · Example</span><strong>Above the Plaza de Mayo</strong><span class="muted">Find the spot in Buenos Aires where the photo was taken, then check its hour by a shadow.</span><span class="go">Learn it step by step</span></a>
+              <span class="hint">Photo: <a href="https://commons.wikimedia.org/wiki/File:Plaza_de_Mayo,_Buenos_Aires_20181103_154644.jpg" target="_blank" rel="noopener">Josefito123, Wikimedia Commons</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>, made smaller</span>
             </div>
             <div class="image-canvas-container">
               <canvas id="imageCanvas"></canvas>
+            </div>
+            <div class="photo-zoom" role="group" aria-label="Size of the photo on the screen">
+              <button class="btn sm" type="button" onclick="zoomPhoto(1.5)" aria-label="Zoom in on the photo">+</button>
+              <button class="btn sm" type="button" onclick="zoomPhoto(1 / 1.5)" aria-label="Zoom out of the photo">−</button>
+              <button class="btn sm" type="button" onclick="resetImageZoom()">Whole photo</button>
             </div>
           </div>
 
@@ -342,6 +350,7 @@
             </div>
             <span class="match-current" id="matchCurrent" hidden>Marking <span class="pin-badge" id="matchBadge"></span>
               <button class="btn sm" type="button" onclick="nextMatchFeature()" title="Start marking another feature (M)">Next feature</button>
+              <button class="btn sm" type="button" id="matchCamera" aria-pressed="false" onclick="setMatchFeature(CAMERA_PIN.label, CAMERA_PIN.colour)" title="Then click the map where the camera stood. This pin is called C, and the report gives its coordinates as the camera position">Camera</button>
             </span>
             <span class="draw-target" id="drawTarget" aria-live="polite">Draws on the photo</span>
             <div class="tb-group">
@@ -398,10 +407,10 @@
   <section class="report" id="reportView" aria-label="Geolocation report" hidden>
     <div class="report-bar">
       <button class="btn sm" type="button" onclick="closeReport()">Back to the workbench</button>
-      <span class="hint">Click any text to edit it. Figures come from the Add to report buttons on the map and under the photo; the feature key comes from the Match pins.</span>
       <div class="sp"></div>
       <button class="btn sm pri" type="button" onclick="window.print()">Print or save as PDF</button>
     </div>
+    <p class="hint report-hint no-print">Click any text to edit it. Figures come from the Add to report buttons on the map and under the photo; the feature key comes from the Match pins.</p>
     <article class="report-page" id="reportPage"></article>
   </section>
 
@@ -412,7 +421,7 @@
     </div>
 
     <h3>What it is for</h3>
-    <p>The geolocator helps you test whether a photo or video frame was taken where someone claims. The map sits on the left and your photo on the right. Start in the Map mode: add your photo, search for the area with the box at the top left of the map, and switch to satellite imagery with the buttons under it. The other modes in the top bar each answer one question about the place, and their settings and results open in the side panel, which the button next to the logo hides and shows again. It suggests places to check; it never proves a location by itself.</p>
+    <p>The geolocator helps you test whether a photo or video frame was taken where someone claims. The map sits on the left and your photo on the right. Start in the Map mode: add your photo, search for the area with the box at the top left of the map, and switch to satellite imagery with the buttons under it. The compass turns the map: type 90 beside Top and the east is at the top. The other modes in the top bar each answer one question about the place, and their settings and results open in the side panel, which the button next to the logo hides and shows again. It suggests places to check; it never proves a location by itself.</p>
 
     <h3>What this page contacts</h3>
     <p>Your photos, drawings and notes stay in this browser. They leave it only when you save a project file, and that file goes wherever you put it. The map itself has to fetch data, and each request tells the server which area you are looking at:</p>
@@ -430,19 +439,19 @@
     <h3>The modes</h3>
     <p><b>Places</b> lists every feature OpenStreetMap has tagged around a point. It is only as complete as the local mapping, which is thin in many places investigators care about.</p>
     <p><b>Street level</b> opens Google Street View at the point you click, inside the map panel, once you add a Maps Embed API key, and lists open Panoramax photos taken nearby. Without a key, it links to the same point in Google Maps.</p>
-    <p><b>Draw</b> turns the map into a canvas for the drawing tools under the photo, so you can mark sight lines, areas, text and notes over the terrain. Each tool draws wherever you use it, on the map or on the photo. Everything on the map is pinned to its place on the ground and stays visible in the other modes.</p>
+    <p><b>Draw</b> turns the map into a canvas for the drawing tools under the photo, so you can mark sight lines, areas, text and notes over the terrain. Each tool draws wherever you use it, on the map or on the photo. An arrow on the map shows its length and its compass bearing. Everything on the map is pinned to its place on the ground and stays visible in the other modes.</p>
     <p><b>Sun</b> computes where the sun was for a place, date and time, and works backwards from a shadow bearing to the times that fit. The time zone offset is a guess from longitude until you correct it.</p>
-    <p><b>Line of sight</b> gives the distance and bearing between two points, draws the terrain profile between them, says whether the bare terrain blocks the view at the eye height you set, and opens a 3D view with terrain and buildings. The elevation model is coarse, so treat the verdict as a first check.</p>
+    <p><b>Line of sight</b> gives the distance and bearing between two points, draws the terrain profile between them, says whether the bare terrain blocks the view at the eye height you set, and opens a 3D view with terrain and buildings. See it from the observer shows the hills as they look from the first point, to compare with your photo. There, dragging turns the view, and + and − work like the lens of a camera. The elevation model is coarse, so treat the verdict as a first check.</p>
     <p><b>Road angles</b> finds junctions where roads meet at a chosen angle inside an area you draw. Bends inside one road can show up as false matches.</p>
 
     <h3>Working with the photo</h3>
-    <p>Add photos with the button or by dropping them on the right-hand panel. Each new photo is scaled to fit the panel. Scroll to zoom, hold Shift and scroll or use the Pan tool to move, and double-click to reset the view. Select a photo in the Layers list, or click it on the canvas, to set its opacity, scale and rotation, which is useful for laying a protractor or one photo over another. Drag the round handle above a selected photo to turn it, and lock a photo in the Layers list so it cannot be moved by accident. You can also paste an image from the clipboard. Stitch photos, next to Add photos, joins photos taken from one spot while turning the camera into one panorama whose width is bearing, shows how well each pair lined up before you add it, lets you mark matching points by hand where the photos have too little detail to match on their own (sky, haze), and can download a record of how it was made; it is a derived image, so keep the originals. Clear drawings and removing a photo both ask first, because neither can be undone.</p>
+    <p>Add photos with the button or by dropping them on the right-hand panel. Each new photo is scaled to fit the panel. Scroll or use + and − to zoom, hold Shift and scroll or drag an empty spot with the Select tool to move, and double-click or press Whole photo to see all of it again. Select a photo in the Layers list, or click it on the canvas, to set its opacity, scale and rotation, which is useful for laying a protractor or one photo over another. Drag the round handle above a selected photo to turn it, and lock a photo in the Layers list so it cannot be moved by accident. You can also paste an image from the clipboard. Stitch photos, next to Add photos, joins photos taken from one spot while turning the camera into one panorama whose width is bearing, shows how well each pair lined up before you add it, lets you mark matching points by hand where the photos have too little detail to match on their own (sky, haze), and can download a record of how it was made; it is a derived image, so keep the originals. Clear drawings and removing a photo both ask first, because neither can be undone.</p>
 
     <h3>Drawing and writing</h3>
     <p>The tools under the photo draw shapes, lines, arrows, freehand strokes, text and sticky notes. With the Select tool, click an item to select it, drag it to move it, and use its handles to resize or turn it; Shift-click selects several. While something is selected, the colour, line and fill controls change it, and Duplicate, To front, To back and Delete act on it. Double-click a text to edit it. Keyboard: Delete removes the selection, Ctrl or Cmd+Z undoes, Ctrl or Cmd+D duplicates, Ctrl or Cmd+C and V copy and paste, the arrow keys nudge, Escape goes back to Select, and each tool has a letter shown when you hover over it.</p>
 
     <h3>Writing a report</h3>
-    <p>The Match tool, the numbered circle at the end of the drawing tools, marks one feature everywhere it appears. The number it is marking shows next to the tools: click the feature on each photo, then switch to Draw and click it on the map, and every pin gets that number and colour. Next feature, or pressing M again, moves to a new number; clicking a pin with the tool goes back to its feature. A feature has one pin on each photo and one on the map, so clicking again moves that pin. With the Select tool, double-click a pin to change its number; a pin on the map renamed C marks where the camera stood. Add map to report and Add photo view to report each keep the view as it is shown, with its drawings, as a figure. With a photo selected (or a drawing or pin on it), the photo button names it and adds only that photo with its own marks, so each view can be its own figure. Shift-click more photos, on the canvas or in the Layers list, to put several in one figure, and select text or drawings beside the photos to take them in as well (with nothing selected, everything in the panel goes in); zoom the panel first to show a detail. The report's Methodology section can be drafted from the figures and pins with Draft from this project, then edited. Report, in the top bar, opens a page with the figures, a key of the matched features, and fields for the claim, the conclusion and its limits, which you print or save as a PDF. Figures are pictures taken when you add them and do not change afterwards. A map figure shows what the map shows, so one added in Line of sight, Sun or Places (each has its own Add to the report button) carries that check: the sightline with the terrain profile and verdict, the sun and shadow lines with the matching times, or the place pins with their counts. An open Panoramax photo has Add to report next to Back to the map. Sticky notes, Google Street View and the 3D view are not in figures. The Line of sight points and the Sun settings are saved with the project. The report is saved with the project.</p>
+    <p>The Match tool, the numbered circle at the end of the drawing tools, marks one feature everywhere it appears. The number it is marking shows next to the tools: click the feature on each photo, then switch to Draw and click it on the map, and every pin gets that number and colour. Next feature, or pressing M again, moves to a new number; clicking a pin with the tool goes back to its feature. A feature has one pin on each photo and one on the map, so clicking again moves that pin. Camera, next to Next feature, marks on the map where the camera stood, with a pin called C. With the Select tool, double-click a pin to change its number. Add map to report and Add photo view to report each keep the view as it is shown, with its drawings, as a figure. With a photo selected (or a drawing or pin on it), the photo button names it and adds only that photo with its own marks, so each view can be its own figure. Shift-click more photos, on the canvas or in the Layers list, to put several in one figure, and select text or drawings beside the photos to take them in as well (with nothing selected, everything in the panel goes in); zoom the panel first to show a detail. The report's Methodology section can be drafted from the figures and pins with Draft from this project, then edited. Report, in the top bar, opens a page with the figures, a key of the matched features, and fields for the claim, the conclusion and its limits, which you print or save as a PDF. Figures are pictures taken when you add them and do not change afterwards. A map figure shows what the map shows, so one added in Line of sight, Sun or Places (each has its own Add to the report button) carries that check: the sightline with the terrain profile and verdict, the sun and shadow lines with the matching times, or the place pins with their counts. An open Panoramax photo has Add to report next to Back to the map. Sticky notes, Google Street View and the 3D view are not in figures. The Line of sight points and the Sun settings are saved with the project. The report is saved with the project.</p>
 
     <h3>Saving</h3>
     <p>Your work is kept in this browser as you go, so it is still here when you open the page again on this computer. The Project menu holds the rest. New project clears it. Save the project to a file writes one file with your photos, drawings, notes and map position, to keep a copy or move it to another computer, and Open a project file restores it. Before opening another project, the tool downloads a backup of the current one.</p>
@@ -480,23 +489,23 @@
     </div>
   </dialog>
 
-  <script src="assets/js/ui-feedback.js?v=20261130.1"></script>
+  <script src="assets/js/ui-feedback.js?v=20261227.1"></script>
   <script src="assets/js/asset-loader.js?v=20261130.1"></script>
-  <script src="assets/js/map-setup.js?v=20261201.8"></script>
+  <script src="assets/js/map-setup.js?v=20261227.1"></script>
   <script src="assets/js/grid-overlay.js?v=20261130.1"></script>
   <script src="assets/js/angles-mode.js?v=20261130.1"></script>
-  <script src="assets/js/places-mode.js?v=20261130.1"></script>
-  <script src="assets/js/resizer.js?v=20261130.1"></script>
-  <script src="assets/js/image-layers.js?v=20261201.15"></script>
+  <script src="assets/js/places-mode.js?v=20261227.1"></script>
+  <script src="assets/js/resizer.js?v=20261227.1"></script>
+  <script src="assets/js/image-layers.js?v=20261227.1"></script>
   <script src="assets/js/sticky-notes.js?v=20261130.1"></script>
-  <script src="assets/js/drawing-tools.js?v=20261201.15"></script>
-  <script src="assets/js/image-zoom-pan.js?v=20261130.1"></script>
-  <script src="assets/js/line-of-sight.js?v=20261201.7"></script>
-  <script src="assets/js/street-view.js?v=20261130.1"></script>
-  <script src="assets/js/sun-position.js?v=20261201.5"></script>
+  <script src="assets/js/drawing-tools.js?v=20261227.1"></script>
+  <script src="assets/js/image-zoom-pan.js?v=20261227.1"></script>
+  <script src="assets/js/line-of-sight.js?v=20261227.1"></script>
+  <script src="assets/js/street-view.js?v=20261227.1"></script>
+  <script src="assets/js/sun-position.js?v=20261227.1"></script>
   <script src="assets/js/stitch-core.js?v=20261130.2"></script>
   <script src="assets/js/stitch.js?v=20261130.2"></script>
-  <script src="assets/js/report.js?v=20261201.15"></script>
-  <script src="assets/js/project-state.js?v=20261225.1"></script>
+  <script src="assets/js/report.js?v=20261227.1"></script>
+  <script src="assets/js/project-state.js?v=20261227.1"></script>
 </body>
 </html>

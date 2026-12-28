@@ -28,7 +28,7 @@ const { chromium, devices } = require('playwright'), [, , tool, part = '1', kind
     w = await still(w); log(`${w.at}/${w.n} [${w.state}] ${w.t}${w.hint ? ` (${w.hint})` : ''}`); if (process.env.SHOTS) { await p.waitForTimeout(500); await p.screenshot({ path: `${process.env.SHOTS}/${tool}-${kind}-${String(w.at).padStart(3, '0')}.png` }); } if (w.at >= w.n) break;
     if (w.state === 'look') { await p.click('[data-act=next]'); continue; } if (w.state !== 'do') continue; if (how === 'own') { await p.click('[data-act=own]'); continue; }
     if (w.spot && w.goal) await pull(w.spot, w.goal);
-    else if (w.text !== undefined) { await press(w.ring); await p.waitForTimeout(100); await p.keyboard.press('ControlOrMeta+a'); await p.keyboard.type(w.text); }
+    else if (w.text !== undefined) { await press(w.ring); await p.waitForTimeout(100); await p.keyboard.press('ControlOrMeta+a'); await (w.text ? p.keyboard.type(w.text) : p.keyboard.press('Delete')); }
     else if (w.pick !== undefined) await (await p.frames()[1].evaluateHandle(([x, y]) => document.elementFromPoint(x, y).closest('select'), w.ring)).asElement().selectOption(String(w.pick));
     else if (w.spot || w.ring) { await press(w.spot || w.ring); for (let k = 0; w.many && k < 80; k++) { await p.waitForTimeout(250); const n = await state(); if (n.at !== w.at || !n.ready) break; if (n.spot || n.ring) await press(n.spot || n.ring); } }
     else { bad++; log('NOTHING TO PRESS'); break; }

@@ -71,8 +71,11 @@
           const layer = imageLayers.find((candidate) => candidate.id === shape.getAttr('anchorLayerId'));
           pin.photos.push(layer ? layer.name : 'outside the photos');
         }
-        // A map pin is placed by its corner; the feature is under its centre.
-        else pin.latlng = map.containerPointToLatLng(L.point(shape.x() + shape.width() / 2, shape.y() + shape.height() / 2));
+        // The feature is under the middle of the pin (older project files hold only its corner).
+        else {
+          const middle = shape.getAttr('geoGeometry')?.[1];
+          pin.latlng = middle ? L.latLng(middle) : map.containerPointToLatLng(L.point(shape.x() + shape.width() / 2, shape.y() + shape.height() / 2));
+        }
         found.set(label, pin);
       });
     });
@@ -314,7 +317,7 @@
     return {
       src: figure.toDataURL('image/jpeg', 0.9),
       caption: check ? check.caption : '',
-      detail: `${check ? `${check.detail}\n` : ''}${label}. Centre ${degrees(mapCentre)}, zoom ${map.getZoom()}${bearing ? `, turned ${Math.round(bearing)}°` : ', north up'}. Tiles fetched ${day}; the imagery itself may be older.`,
+      detail: `${check ? `${check.detail}\n` : ''}${label}. Centre ${degrees(mapCentre)}, zoom ${map.getZoom()}${bearing ? `, ${(360 - Math.round(bearing)) % 360}° at the top` : ', north up'}. Tiles fetched ${day}; the imagery itself may be older.`,
       source: `${label} (${credit}), fetched ${day}${check ? `\n${check.source}` : ''}`
     };
   }
@@ -434,6 +437,8 @@
     };
   }
 
+  const told = []; // the messages that say where a figure went. They are gone once the report is open
+
   async function addExhibit(kind) {
     try {
       if (report.exhibits.length >= MAX_FIGURES) throw new Error(`A report holds at most ${MAX_FIGURES} figures. Remove one first.`);
@@ -446,7 +451,7 @@
       report.exhibits.push(await { map: captureMap, photo: capturePhoto, street: captureStreet }[kind]());
       changed();
       render();
-      showToast(`Added to the report as figure ${report.exhibits.length}. Open Report, in the top bar, to caption it.`, { type: 'success' });
+      told.push(showToast(`Added to the report as figure ${report.exhibits.length}. Open Report, in the top bar, to caption it.`, { type: 'success' }));
     } catch (error) {
       console.error('Report figure failed:', error);
       showToast(error.message, { type: 'error', duration: 8000 });
@@ -516,7 +521,7 @@
         editable('p', report, 'conclusion', 'Where it was taken, and the main reasons'),
         camera
           ? el('p', {}, el('b', { textContent: 'Camera position: ' }), `${degrees(map.wrapLatLng(camera.latlng))} (latitude, longitude, WGS 84)`)
-          : el('p', { className: 'hint no-print', textContent: 'To give the camera position here, place a Match pin on the map where the camera stood, then double-click it and rename it C.' })),
+          : el('p', { className: 'hint no-print', textContent: 'To give the camera position here, choose the Match tool, click Camera beside it, and in Draw mode click the map where the camera stood.' })),
       el('section', {},
         el('h2', { textContent: 'Methodology' }),
         editable('p', report, 'methodology', 'How the location was tested: what was compared, with which imagery and data, and which checks were made'),
@@ -577,6 +582,7 @@
 
   function openReport() {
     render();
+    told.splice(0).forEach((toast) => toast.remove());
     $('reportView').hidden = false;
     document.body.classList.add('report-open');
   }

@@ -45,7 +45,7 @@ function canReadImageFile(file) {
 
 function hasSafeImageDimensions(image, fileName) {
   if (image.naturalWidth * image.naturalHeight > MAX_IMAGE_PIXELS) {
-    showToast(`"${fileName}" is too large to render safely. Use an image under 80 megapixels.`, { type: 'error' });
+    showToast(`"${fileName}" is too large to render safely. Use an image under ${MAX_IMAGE_PIXELS / 1000000} megapixels.`, { type: 'error' });
     return false;
   }
   return true;
@@ -94,6 +94,9 @@ function showImageCanvas() {
   initializeCanvas();
 }
 
+// A photo straight from a phone is 4000 to 8000 pixels wide and has to fit into a panel of 360.
+const MIN_PHOTO_SCALE = 0.02;
+
 // Scales a new image down (never up) so it fits the part of the canvas currently in view, and centres it.
 function fitLayerToViewer(layer) {
   const width = imageCanvas.width;
@@ -102,7 +105,7 @@ function fitLayerToViewer(layer) {
   const viewW = width / imageZoom;
   const viewH = height / imageZoom;
   const fit = 0.95 * Math.min(viewW / layer.image.width, viewH / layer.image.height);
-  layer.scale = Math.max(0.1, Math.min(1, fit));
+  layer.scale = Math.max(MIN_PHOTO_SCALE, Math.min(1, fit));
   layer.x = -imagePanX / imageZoom + (viewW - layer.image.width * layer.scale) / 2;
   layer.y = -imagePanY / imageZoom + (viewH - layer.image.height * layer.scale) / 2;
 }
@@ -629,7 +632,7 @@ function initializeCanvas() {
 new ResizeObserver(() => {
   if (imageLayers.length > 0) {
     initializeCanvas();
-    redrawAllLayers();
+    if (photoIsWhole) resetImageZoom(); else redrawAllLayers();
   }
 }).observe(imageViewer);
 
@@ -830,7 +833,7 @@ function updateLayersList() {
         </div>
         <div class="layer-control-row">
           <span class="control-label">Scale</span>
-          <input type="range" min="10" max="300" value="${layer.scale * 100}"
+          <input type="range" min="${MIN_PHOTO_SCALE * 100}" max="300" value="${layer.scale * 100}"
                  onchange="updateLayerScale(${layer.id}, this.value)"
                  oninput="updateLayerScale(${layer.id}, this.value)"
                  onclick="event.stopPropagation()"
@@ -1335,7 +1338,7 @@ function handleImageCanvasPointerMove(e) {
       const [ax, ay] = RESIZE_ANCHORS[resizeHandle];
       const scaleChange = ((ax ? -dx : dx) + (ay ? -dy : dy)) / (layer.image.width + layer.image.height);
 
-      layer.scale = Math.max(0.1, Math.min(3, resizeStartScale + scaleChange));
+      layer.scale = Math.max(MIN_PHOTO_SCALE, Math.min(3, resizeStartScale + scaleChange));
       const anchor = layerCoordsToWorld(resizeAnchorLocal, layer);
       layer.x += resizeAnchorWorld.x - anchor.x;
       layer.y += resizeAnchorWorld.y - anchor.y;

@@ -126,7 +126,7 @@
         bearing: typeof map.getBearing === 'function' ? map.getBearing() : 0,
         mode: mapMode
       },
-      imageViewport: { zoom: imageZoom, panX: imagePanX, panY: imagePanY },
+      imageViewport: { zoom: imageZoom, panX: imagePanX, panY: imagePanY, whole: photoIsWhole },
       images: imageLayers.map((layer, order) => ({
         id: layer.id,
         order,
@@ -181,7 +181,7 @@
           opacity: Number.isFinite(Number(data.opacity)) ? Number(data.opacity) : 1,
           visible: data.visible !== false,
           locked: data.locked === true,
-          scale: Math.max(0.1, Math.min(3, Number(data.scale) || 1)),
+          scale: Math.max(MIN_PHOTO_SCALE, Math.min(3, Number(data.scale) || 1)),
           rotation: Number(data.rotation) || 0
         });
       };
@@ -276,7 +276,7 @@
       if (item.src.length > MAX_PROJECT_SINGLE_IMAGE_BYTES * 4 / 3 + 1024) throw new Error('An image exceeds the project import limit.');
       if (item.src.startsWith('data:')) imageBytes += Math.floor(item.src.length * 0.75);
       if (item.order != null && (!Number.isSafeInteger(item.order) || item.order < 0 || item.order > 99)) throw new Error('The project has an invalid image order.');
-      if (typeof item.name !== 'string' || item.name.length > 300 || !finite(item.x) || !finite(item.y) || !finite(item.opacity, 1) || item.opacity < 0 || !finite(item.scale, 3) || item.scale < 0.1 || typeof item.visible !== 'boolean' || (item.rotation != null && !finite(item.rotation, 360))) throw new Error('The project has invalid image settings.');
+      if (typeof item.name !== 'string' || item.name.length > 300 || !finite(item.x) || !finite(item.y) || !finite(item.opacity, 1) || item.opacity < 0 || !finite(item.scale, 3) || item.scale < MIN_PHOTO_SCALE || typeof item.visible !== 'boolean' || (item.rotation != null && !finite(item.rotation, 360))) throw new Error('The project has invalid image settings.');
     });
     if (imageBytes > MAX_PROJECT_IMAGE_BYTES) throw new Error('Project images exceed the 45 MB total limit.');
     ['drawings', 'mapDrawings', 'notes'].forEach((key) => {
@@ -404,6 +404,8 @@
       imageZoom = Number(project.imageViewport?.zoom) || 1;
       imagePanX = Number(project.imageViewport?.panX) || 0;
       imagePanY = Number(project.imageViewport?.panY) || 0;
+      photoIsWhole = !hasImages || project.imageViewport?.whole === true;
+      if (photoIsWhole) resetImageZoom(); // this window can have another size than the one it was saved in
       redrawAllLayers();
       syncImageOverlay();
       restoreMapDrawings(project.mapDrawings);
@@ -478,7 +480,7 @@
   // own records if saving ever feels slow with many large photos.
   async function autosaveNow() {
     autosaveTimer = null;
-    if (restoring) return;
+    if (restoring || LEARN) return;
     const count = changeCount;
     try {
       await autosaveStore('readwrite', (store) => store.put(buildProject(), 'current'));
@@ -502,7 +504,7 @@
   }
 
   async function restoreAutosave() {
-    try {
+    if (!LEARN) try {
       const saved = await autosaveStore('readonly', (store) => store.get('current'));
       if (saved) await applyProject(saved, false);
     } catch (error) {
@@ -544,3 +546,13 @@
   // On window, before the drawing shortcuts, which keep Escape for themselves.
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open) { e.stopImmediatePropagation(); menu.open = false; menu.querySelector('summary').focus(); } }, true);
 }
+
+// For the examples in ../learn/: where a spot of the map or of a photo is on the screen, and what is set at the moment.
+if (LEARN) window.kitLearn = {
+  map, project: GeolocatorProject,
+  onMap(spot) { const box = map.getContainer().getBoundingClientRect(), p = map.latLngToContainerPoint(spot); return [box.left + p.x, box.top + p.y]; },
+  onPhoto([x, y], n = 0) { const box = imageCanvas.getBoundingClientRect(), p = layerCoordsToWorld({ x, y }, imageLayers[n]); return [box.left + p.x * imageZoom + imagePanX, box.top + p.y * imageZoom + imagePanY]; }, // x and y count in pixels of the photo
+  frame([x, y], zoom, n = 0) { const box = imageCanvas.getBoundingClientRect(), p = layerCoordsToWorld({ x, y }, imageLayers[n]); imageZoom = zoom; photoIsWhole = false; imagePanX = box.width / 2 - p.x * zoom; imagePanY = box.height / 2 - p.y * zoom; updateImageTransform(); }, // brings a spot of the photo to the middle
+  panel: (key) => drawingRouter.konvaManager.getPanel(key), // the drawings: 'image' or 'map-overlay'
+  get photos() { return imageLayers; }, get zoom() { return imageZoom; }, get tool() { return drawingRouter.state.tool; }, get mode() { return mapMode; }, get view() { return currentView; }, get los() { return LosState.get(); }, get sun() { return SunState.get(); }
+};

@@ -34,6 +34,8 @@ function hexToRgba(hex, opacity) {
 function updateDrawTarget() {
   const label = document.getElementById('drawTarget');
   if (label) label.textContent = mapMode === 'draw' ? 'Draws on the map and the photo' : 'Draws on the photo. Switch to Draw to use the map too.';
+  // The hint on the map is needed until a tool is chosen. After that it only covers the map.
+  if (mapMode === 'draw') document.getElementById('status').textContent = drawingRouter.isDrawingTool() || drawingRouter.state.tool === 'note' ? '' : MAP_MODES.draw.status;
 }
 
 const POINT_SHAPES = ['line', 'arrow', 'polygon', 'freehand'];
@@ -44,6 +46,7 @@ const TEXT_FONT = 'Inter, Arial, sans-serif';
 // A pin is a text item (so it is pinned, moved, recoloured, copied and saved like one) drawn as a
 // filled circle around its text. Each number takes the next colour, so a pair shares one.
 const PIN_COLOURS = ['#c8102e', '#1971c2', '#2f9e44', '#e8590c', '#7048e8', '#0c8599', '#a61e4d', '#5c940d'];
+const CAMERA_PIN = { label: 'C', colour: '#101820' }; // where the camera stood, on the map
 // The feature the Match tool marks. It stays the same until Next feature (or M) moves on, or a
 // pin is clicked with the tool, so one feature can be marked on several photos and the map.
 const matchState = { label: null, colour: null };
@@ -81,6 +84,7 @@ function updateMatchUI() {
   const badge = document.getElementById('matchBadge');
   badge.textContent = label;
   badge.style.background = colour;
+  document.getElementById('matchCamera').setAttribute('aria-pressed', label === CAMERA_PIN.label);
 }
 window.nextMatchFeature = nextMatchFeature;
 function drawPin(context, shape) {
@@ -1077,8 +1081,10 @@ class KonvaPanel {
 
     this.viewportTransform = next;
 
+    const zoomed = this.stage.scaleX() !== next.scaleX;
     this.stage.scale({ x: next.scaleX, y: next.scaleY });
     this.stage.position({ x: next.translateX, y: next.translateY });
+    if (zoomed) this.shapes.forEach((shape) => { if (shape.getAttr('shapeType') === 'arrow') { this.updateArrowMeasurement(shape); this.updateArrowIntersections(shape); } });
     this.stage.batchDraw();
   }
 
@@ -1533,11 +1539,17 @@ class KonvaPanel {
     if (!label) {
       label = new Konva.Text({
         text: '',
-        fontSize: 12,
+        fontSize: 13,
+        fontStyle: 'bold',
         fontFamily: 'Inter, Arial, sans-serif',
         fill: shape.stroke() || '#FF4444',
         padding: 2,
         align: 'center',
+        // A light edge, so that it can be read on any photo and any map.
+        stroke: 'rgba(255,255,255,.9)',
+        strokeWidth: 3,
+        fillAfterStrokeEnabled: true,
+        lineJoin: 'round',
         listening: false,
         name: 'arrow-measurement-label',
         visible: false
@@ -1769,6 +1781,7 @@ class KonvaPanel {
         rotation: 0,
         stroke: color,
         strokeWidth: 2,
+        strokeScaleEnabled: false,
         listening: false,
         fill: 'rgba(0,0,0,0)',
         name: 'arrow-angle-arc'
@@ -1818,7 +1831,10 @@ class KonvaPanel {
     arc.angle(geometry.sweep);
     arc.visible(true);
 
-    const labelRadius = arc.outerRadius() + 12;
+    const size = 1 / (this.stage.scaleX() || 1);
+    arc.scale({ x: size, y: size });
+    label.scale({ x: size, y: size });
+    const labelRadius = (arc.outerRadius() + 12) * size;
     const midRad = (geometry.midAngle * Math.PI) / 180;
     const text = this.formatAngleText(geometry.angle);
     const labelPos = {
@@ -1849,10 +1865,35 @@ class KonvaPanel {
     return `${rounded % 1 === 0 ? Math.round(rounded) : rounded.toFixed(1)}°`;
   }
 
+  // What an arrow on the map measures: its length on the ground and its compass bearing, as Line of sight gives them and Sun asks
+  // for them. An arrow that lies where it was pinned is measured by its pinned ends, so the numbers do not change with the zoom.
+  groundMeasure(shape, start, end) {
+    const map = this.router.map;
+    const pinned = shape.getAttr('geoGeometry');
+    const near = (latLng, point) => map.latLngToContainerPoint(latLng).distanceTo(L.point(point.x, point.y)) < 1.5;
+    const [from, to] = Array.isArray(pinned) && pinned.length > 1 && near(pinned[0], start) && near(pinned.at(-1), end)
+      ? [L.latLng(pinned[0]), L.latLng(pinned.at(-1))]
+      : [start, end].map((point) => map.containerPointToLatLng(L.point(point.x, point.y)));
+    const metres = from.distanceTo(to);
+    const length = metres >= 1000 ? `${(metres / 1000).toFixed(2)} km` : `${metres < 100 ? metres.toFixed(1) : Math.round(metres)} m`;
+    return `${length}, ${Math.round(calculateBearing(from, to)) % 360}°`;
+  }
+
+  // An arrow on a photo: its length in the photo's own pixels, the same at every zoom and in every window.
+  photoMeasure(shape, length) {
+    const [x, y] = shape.points(), start = shape.getTransform().point({ x, y });
+    const photo = imageLayers.find((layer) => layer.id === shape.getAttr('anchorLayerId')) || [...imageLayers].reverse().find((layer) => layer.visible && worldToLayerCoords(start.x, start.y, layer));
+    return photo ? `${Math.round(length / photo.scale)} px` : String(Math.round(length));
+  }
+
   updateArrowMeasurement(shape) {
     if (!shape || shape.getAttr('shapeType') !== 'arrow') return;
     const label = this.ensureArrowLabel(shape);
     if (!label) return;
+    // The head and the label keep their size on the screen, or they would cover what is measured in an enlarged photo.
+    const size = 1 / (this.stage.scaleX() || 1);
+    shape.setAttrs({ pointerLength: 14 * size, pointerWidth: 14 * size });
+    label.scale({ x: size, y: size });
 
     const points = shape.points();
     if (!points || points.length < 4) {
@@ -1886,21 +1927,20 @@ class KonvaPanel {
     shape.setAttr('pixelLength', length);
 
     const localLength = this.router && typeof this.router.getArrowLength === 'function' ? this.router.getArrowLength(shape) : length;
-    const text = Math.round(localLength || length).toString();
-    label.text(text);
+    label.text(this.shouldTrackGeo() ? this.groundMeasure(shape, startAbs, endAbs) : this.photoMeasure(shape, localLength || length));
     label.fill(shape.stroke() || '#FF4444');
     label.visible(true);
     label.moveToTop();
 
-    const midpoint = {
-      x: (startAbs.x + endAbs.x) / 2,
-      y: (startAbs.y + endAbs.y) / 2
-    };
+    // In the middle, or a little beside it when a Match pin stands there.
+    const along = (t) => ({ x: startAbs.x + dx * t, y: startAbs.y + dy * t });
+    const pins = [...this.shapes].filter((other) => other.getAttr('pin')).map((pin) => { const box = pin.getClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; });
+    const midpoint = along([0.5, 0.3, 0.7].find((t) => pins.every((pin) => distanceBetweenPoints(pin, along(t)) > 40)) || 0.5);
 
     let perpX = -dy;
     let perpY = dx;
     const perpLength = Math.sqrt(perpX * perpX + perpY * perpY);
-    const offsetDistance = 12;
+    const offsetDistance = 18;
     if (perpLength > 0) {
       perpX = (perpX / perpLength) * offsetDistance;
       perpY = (perpY / perpLength) * offsetDistance;
@@ -1964,8 +2004,9 @@ class KonvaPanel {
     }
     if (type === 'text') {
       // On the map a text is pinned by its corner and keeps its size on screen, like a label.
+      // A Match pin means the spot under its middle, so that comes second.
       // On a photo it scales and turns with the photo.
-      if (this.isMapOverlay()) return [apply({ x: 0, y: 0 })];
+      if (this.isMapOverlay()) return shape.getAttr('pin') ? [apply({ x: 0, y: 0 }), apply({ x: shape.width() / 2, y: shape.height() / 2 })] : [apply({ x: 0, y: 0 })];
       return [
         apply({ x: 0, y: 0 }),
         apply({ x: 1, y: 0 }),
@@ -1998,7 +2039,9 @@ class KonvaPanel {
     }
 
     if (type === 'text' && (geometry.length < 3 || this.isMapOverlay())) {
-      shape.position(geometry[0]);
+      // Older project files hold only the corner of a pin.
+      const middle = shape.getAttr('pin') && geometry[1];
+      shape.position(middle ? { x: middle.x - shape.width() / 2, y: middle.y - shape.height() / 2 } : geometry[0]);
       return;
     }
     if (geometry.length < 3) return;
@@ -3208,6 +3251,7 @@ function selectTool(tool) {
   }
   drawingRouter.selectTool(tool);
   updateMatchUI();
+  updateDrawTarget();
 }
 
 function selectColor(color) {
