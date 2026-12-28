@@ -31,7 +31,7 @@ h1,h2{margin:0}
 .nb{white-space:nowrap}
 #why{margin:6px 0 0;font-size:14.5px;line-height:1.5;color:var(--ink-2);text-wrap:pretty}
 #why b{color:var(--ink)}
-#why img{display:block;width:100%;height:auto;margin:2px 0 8px;border-radius:3px}
+#why :is(img,svg){display:block;width:100%;height:auto;margin:2px 0 8px;border-radius:3px}
 #hint{margin:8px 0 0;font-size:14px;font-weight:600;color:var(--ink)}#hint:empty{display:none}
 #acts{display:flex;flex-wrap:wrap;gap:8px}
 #acts .btn{height:36px;font-size:14px}
@@ -61,7 +61,7 @@ h1,h2{margin:0}
   .open #say,.open #acts{display:none}.open footer{display:flex!important;padding:8px 12px 14px;border-top:1px solid var(--line)}.open footer>*{min-height:36px!important}
   #say{flex:1;padding:8px 12px 4px}
   #what{font-size:16px}#why{margin-top:3px;font-size:14px;line-height:1.42}#count{margin:0 0 1px}
-  #guide:has(#why img){height:min(60dvh,404px)}#why img{width:min(100%,292px)} /* room for the picture and for what is said about it */
+  #guide:has(#why :is(img,svg)){height:min(60dvh,404px)}#why :is(img,svg){width:min(100%,292px)} /* room for the picture and for what is said about it */
   #acts{flex:none;padding:6px 12px max(10px,env(safe-area-inset-bottom));flex-wrap:nowrap}#acts .btn{height:40px;padding:0 11px}#acts .btn:first-child{flex:1}
 }
 
