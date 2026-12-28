@@ -14,6 +14,12 @@ Every answer is a place to look, not proof of where a photo was taken.
 
 Under *Add what you know* are also the camera data in the file, a mirror for reposts, a comparison with your own words, and the larger model.
 
+## The example
+
+`../learn/?autobolt` goes step by step through a photo of a damaged children’s dental clinic: first what the model makes of it, then what the signs on the wall say. It was taken in Chernihiv, Ukraine, on 3 April 2022: [Зруйнована дитяча поліклініка у Чернігові](https://commons.wikimedia.org/wiki/File:%D0%97%D1%80%D1%83%D0%B9%D0%BD%D0%BE%D0%B2%D0%B0%D0%BD%D0%B0_%D0%B4%D0%B8%D1%82%D1%8F%D1%87%D0%B0_%D0%BF%D0%BE%D0%BB%D1%96%D0%BA%D0%BB%D1%96%D0%BD%D1%96%D0%BA%D0%B0_%D1%83_%D0%A7%D0%B5%D1%80%D0%BD%D1%96%D0%B3%D0%BE%D0%B2%D1%96.jpg) by Star61, CC BY-SA 4.0, made smaller (`../jepajepa/samples/chernihiv-dental-1.jpg`). AutoBolt was not taught with it.
+
+The example needs no download. What the model made of this photo is in `samples/known.json`, unchanged, and is used only with `?learn` in the address. Any other photo goes to the model as usual.
+
 ## How it works
 
 1. StreetCLIP, an image model, turns the largest square in the middle of the photo into 768 numbers.
