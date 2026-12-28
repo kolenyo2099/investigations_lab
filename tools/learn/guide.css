@@ -41,28 +41,35 @@ h1,h2{margin:0}
 
 @media (min-width:640px) and (min-aspect-ratio:6/5){
   body:not(.all){grid-template:minmax(0,1fr)/minmax(0,1fr) clamp(280px,25vw,372px)}
-  #guide{border-left:2px solid var(--ink);padding:14px 18px 12px;overflow:auto}
+  #guide{border-left:2px solid var(--ink)}
+}
+@media (min-width:640px) and (min-aspect-ratio:6/5) and (min-height:521px){
+  #guide{padding:14px 18px 12px;overflow:auto}
   #open{display:none}
   #parts{flex:none;margin:12px 0 14px;padding-bottom:12px;border-bottom:1px solid var(--line)}
   #say{flex:none;min-height:182px;overflow:visible}
-  #acts{flex:none;margin-top:14px}
-  #guide footer{margin-top:auto;padding-top:24px}
+  #acts{flex:none;position:sticky;bottom:0;margin-top:4px;padding-block:10px;background:var(--surface)} /* in view, however long the text is */
+  #guide footer{margin-top:auto;padding-top:14px}
 }
-@media (max-width:639px),(max-aspect-ratio:6/5){
-  #guide{position:relative;height:clamp(196px,35dvh,300px);border-top:2px solid var(--ink)}
+@media (max-width:639px),(max-aspect-ratio:6/5),(max-height:520px){ /* little room: the list of parts waits behind a button */
+  #guide{position:relative}
   #guide header{display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--line)}
   #guide header .eyebrow,#name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   #open{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;height:36px;padding:0;border:0;background:none;font-size:13.5px;font-weight:700;text-align:left;cursor:pointer}
   #open::after{content:"All parts";flex:none;font-weight:400;color:var(--record);text-decoration:underline;text-underline-offset:2px}
   .open #open::after{content:"Close"}
   #parts,#guide footer{display:none}
-  .open{height:auto!important;max-height:80dvh}
   .open #parts{display:block;padding:6px 12px;overflow:auto}.open #parts button{min-height:40px}
   .open #say,.open #acts{display:none}.open footer{display:flex!important;padding:8px 12px 14px;border-top:1px solid var(--line)}.open footer>*{min-height:36px!important}
   #say{flex:1;padding:8px 12px 4px}
   #what{font-size:16px}#why{margin-top:3px;font-size:14px;line-height:1.42}#count{margin:0 0 1px}
-  #guide:has(#why :is(img,svg)){height:min(60dvh,404px)}#why :is(img,svg){width:min(100%,292px)} /* room for the picture and for what is said about it */
+  #why :is(img,svg){width:min(100%,292px)}
   #acts{flex:none;padding:6px 12px max(10px,env(safe-area-inset-bottom));flex-wrap:nowrap}#acts .btn{height:40px;padding:0 11px}#acts .btn:first-child{flex:1}
+}
+@media (max-width:639px),(max-aspect-ratio:6/5){
+  #guide{height:clamp(196px,35dvh,300px);border-top:2px solid var(--ink)}
+  #guide:has(#why :is(img,svg)){height:min(60dvh,404px)} /* room for the picture and for what is said about it */
+  .open{height:auto!important;max-height:80dvh}
 }
 
 /* What to press: a yellow ring with a dark edge, which can be seen on any ground */
