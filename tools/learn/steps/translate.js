@@ -25,7 +25,7 @@ const panel = (what) => ({ t: 'Click <b>Languages, names and history</b>.', h: '
 const translate = (h, n) => ({ t: 'Click <b>Translate</b>.', h, at: '#translateBtn', slow: 'The sentences arrive one after the other.', done: () => K().said.length === n && !K().busy });
 
 async function enter(n) { // brings the freshly opened tool to where part n begins
-  await until(() => K() && $('#testLang option:nth-child(3)'), 15000);
+  await until(() => K() && $('#testLang option:nth-child(3)'));
   if (n < 4) { put('#testLang', 'mya_Mymr'); $('#test').click(); } else K().useText(REC[1].text, NAME, { kind: 'Word document', file: await file(`samples/${NAME}`) });
   await until(() => K().ready, 10000); K().translate(); await until(() => !K().busy, 15000);
   if (n > 4) for (const k of ['council', 'number', 'date']) fix(of(k), RIGHT[k]); if (n > 5) { put($('#gloss'), `${TERM} = ${AS}`); fix(of('title'), RIGHT.title); swap(); fix(of('signed'), RIGHT.signed); } if (n > 6) fix(of('chapter'), RIGHT.chapter); out().setSelectionRange(0, 0);

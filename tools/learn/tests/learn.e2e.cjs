@@ -21,14 +21,15 @@ const { chromium, devices } = require('playwright'), [, , tool, part = '1', kind
   }
   async function still(w) { for (let k = 0; k < 60 && w.state === 'do' && !w.spot && !w.ring; k++) { await p.waitForTimeout(100); w = await state(); } for (let k = 0, o = ''; k < 25; k++) { const q = JSON.stringify([w.spot, w.ring]); if (q === o && (w.ring || w.spot || w.state !== 'do')) break; o = q; await p.waitForTimeout(110); w = await state(); } return w; } // until the ring rests
 
+  const cursor = () => p.evaluate(() => [...document.querySelectorAll('iframe')].some(f => { let a = f.contentDocument.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a?.matches('input,textarea,[contenteditable]'); })); // is somebody writing somewhere?
   await p.goto(`${BASE}/learn/?${tool}${how === 'odd' ? '' : `#${part}`}`); await p.waitForFunction(() => window.guide, null, { timeout: 20000 });
   if (how === 'odd') return odd().then(done);
   for (let last = -1; ;) {
-    const ok = await next(last, 45000); let w = await state(); if (!ok) { bad++; log('STUCK', JSON.stringify(w)); break; } last = w.at; if (w.at >= +until || process.env.ONE && await p.evaluate((n) => guide.steps.slice(0, n + 1).filter(s => s.part).length, w.at) > +part) break;
+    const ok = await next(last, 45000); if (last < 0) await p.waitForTimeout(500); /* the page still moves a little when its fonts arrive. Nobody presses that fast */ let w = await state(); if (!ok) { bad++; log('STUCK', JSON.stringify(w)); break; } last = w.at; if (w.at >= +until || process.env.ONE && await p.evaluate((n) => guide.steps.slice(0, n + 1).filter(s => s.part).length, w.at) > +part) break;
     w = await still(w); log(`${w.at}/${w.n} [${w.state}] ${w.t}${w.hint ? ` (${w.hint})` : ''}`); if (process.env.SHOTS) { await p.waitForTimeout(500); await p.screenshot({ path: `${process.env.SHOTS}/${tool}-${kind}-${String(w.at).padStart(3, '0')}.png` }); } if (w.at >= w.n) break;
     if (w.state === 'look') { await p.click('[data-act=next]'); continue; } if (w.state !== 'do') continue; if (how === 'own') { await p.click('[data-act=own]'); continue; }
     if (w.spot && w.goal) await pull(w.spot, w.goal);
-    else if (w.text !== undefined) { await press(w.ring); await p.waitForTimeout(100); await p.keyboard.press('ControlOrMeta+a'); await (w.text ? p.keyboard.type(w.text) : p.keyboard.press('Delete')); }
+    else if (w.text !== undefined) { await press(w.ring); await p.waitForTimeout(100); if (!await cursor()) { log('no cursor there, pressed again'); w = await still(await state()); await press(w.ring); await p.waitForTimeout(100); } await p.keyboard.press('ControlOrMeta+a'); await (w.text ? p.keyboard.type(w.text) : p.keyboard.press('Delete')); }
     else if (w.pick !== undefined) await (await p.frames()[1].evaluateHandle(([x, y]) => document.elementFromPoint(x, y).closest('select'), w.ring)).asElement().selectOption(String(w.pick));
     else if (w.spot || w.ring) { await press(w.spot || w.ring); for (let k = 0; w.many && k < 80; k++) { await p.waitForTimeout(250); const n = await state(); if (n.at !== w.at || !n.ready) break; if (n.spot || n.ring) await press(n.spot || n.ring); } }
     else { bad++; log('NOTHING TO PRESS'); break; }

@@ -14,7 +14,7 @@ async function quiet(press) { // the tool runs its search, only the tab with Goo
 const search = (e) => ({ at: e, instead: true, run: () => quiet(() => (typeof e === 'string' ? $(e) : e()).click()) });
 
 // What the parts before have done, for people who begin later
-const ready = async () => { await until(() => K(), 9000); await K().ready; };
+const ready = async () => { await until(() => K()); await K().ready; };
 async function asked() { await ready(); win.openProjects(true); put('#projectName', PROJECT); named('Create project')().click(); await until(() => !$('#projectDialog').open, 5000); put('#startTerms', 'Derna dam'); named('Build the query')().click(); calm(); }
 async function worded() { await asked(); $('#btnClear').click(); put('#termsOr', WORDS); put('#dateUntil', DAY); }
 async function looked() { await worded(); $('#opDetails').open = true; $('[data-op-id=filetype]').click(); $('#opAddBtn').click(); await quiet(() => $('#btnSearch').click()); $('#opChips .chip-x').click(); $('#opDetails').open = false; }

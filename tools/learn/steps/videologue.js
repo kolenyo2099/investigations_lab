@@ -13,7 +13,7 @@ const video = (name) => [...$('#f-video').options].find(o => o.textContent === n
 const megabytes = () => /(\d+) MB/.exec($('#dl-note')?.textContent)?.[1] || 150;
 
 // How the tool gets to where a part begins
-const ready = () => until(() => win.kitLearn, 20000), low = (v) => { $('#look [name=faces]').checked = false; put('#look [name=min]', v); }, answer = (ask, value, button) => { const own = win[ask]; win[ask] = () => value; $(button).click(); win[ask] = own; }; // the browser's own windows cannot be shown in a step, so the example answers this one question
+const ready = () => until(() => win.kitLearn), low = (v) => { $('#look [name=faces]').checked = false; put('#look [name=min]', v); }, answer = (ask, value, button) => { const own = win[ask]; win[ask] = () => value; $(button).click(); win[ask] = own; }; // the browser's own windows cannot be shown in a step, so the example answers this one question
 const read = async (films) => { give('#file', await Promise.all(films.map(n => file(`samples/${n}`, n, 'video/mp4')))); await until(() => shown('#scr-review'), 60000); }, list = () => $('#rev-go').click();
 const calm = async () => { await sleep(80); win.document.activeElement?.blur(); }; // the tool marks what has the focus, which somebody who clicks would not see
 const fresh = async () => { await ready(); answer('confirm', true, '#wipe'); await until(() => shown('#scr-import') && !things().length, 5000); };

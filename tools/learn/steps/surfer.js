@@ -8,7 +8,7 @@ const n = (x) => Math.round(x).toLocaleString('en-US'), found = () => K().found,
 const flip = () => $('.side-flip'), phone = () => seen(flip()), panel = (open) => { if (phone() && $('#scr-work').classList.contains('side-open') !== open) flip().click(); }; // on phones the settings are behind a button
 
 // The tool as it is at the beginning of a part
-const read = async () => { await until(() => K() && $('#file-input'), 15000); give($('#file-input'), await file('samples/thanksgiving-2015.csv', 'thanksgiving-2015.csv', 'text/csv')); await until(() => $('#csv-mapper-modal.active'), 15000); };
+const read = async () => { await until(() => K() && $('#file-input')); give($('#file-input'), await file('samples/thanksgiving-2015.csv', 'thanksgiving-2015.csv', 'text/csv')); await until(() => $('#csv-mapper-modal.active'), 15000); };
 const explore = async () => { await read(); put('#csv-date-format', 'us'); $('#csv-import').click(); await until(() => screen('scr-check'), 15000); $('#open-explorer-btn').click(); await idle(); };
 const check = async () => { await explore(); $('#cib-btn').click(); await until(found, 60000); await idle(); };
 

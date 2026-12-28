@@ -3,9 +3,11 @@
 import { win, $, until, sleep, named, drag, way, toCase } from '../tool.js';
 
 const J = await (await fetch('../standpoint/samples/hospital.standpoint.json')).json(), K = () => win.kitLearn, PIC = { id: '16062', date: '2018-08-23', fine: .31, within: 10.3, by: 'Maxar' };
-const open = async (change) => { await until(() => K()?.open, 15000); await K().open(new win.File([JSON.stringify({ ...J, ...change })], 'hospital.standpoint.json')); await until(() => !K().busy && K().map, 15000); };
+const open = async (change) => { await until(() => K()?.open); await K().open(new win.File([JSON.stringify({ ...J, ...change })], 'hospital.standpoint.json')); await until(() => !K().busy && K().map, 15000); };
 const from = (id, q) => { const r = $(id).getBoundingClientRect(); return [r.left + q[0], r.top + q[1]]; }, inPhoto = (p) => from('#pp', K().photo.at(p)), fromAbove = (m) => from('#mp', K().map.at(m)); // where a spot is on the screen
 const button = (d) => () => $(`#does [data-do="${d}"]`), idle = () => until(() => !K().busy, 20000), ring = () => { const a = K().A?.area; return a ? `${(2 * a.long).toFixed(1)} × ${(2 * a.short).toFixed(1)} m` : ''; };
+const clear = (m) => { const p = fromAbove(m), on = (e, d) => { const b = e?.getBoundingClientRect(); return !!b?.width && p[0] > b.left - d && p[0] < b.right + d && p[1] > b.top - d && p[1] < b.bottom + d; }; return on($('#mp'), -26) && !['.tl', '.br', '#cut'].some(q => on($(`#mp ${q}`), 14)); }; // whether a spot on the map can be pressed
+const reach = async (m) => { if (way.quick) return; const rest = () => until(() => !K().map.map.isMoving(), 3000); await rest(); if (!clear(m)) { K().map.fit([...K().S.pins.filter(q => q.m).map(q => q.m), m], false, undefined, 1.2, K().map.view().z); await sleep(100); await rest(); } }; // in a large window the tool goes so close that the next spot can lie outside
 const place = async () => { await until(() => K().map, 15000); if (K().S.sky !== PIC.id || K().S.base !== 'satellite') K().setBase('satellite', PIC); };
 const sure = (v) => J.pins.map(q => ({ ...q, sure: v }));
 
@@ -21,7 +23,7 @@ const MARKS = [
   ['the other corner of the bevelled end, nearer to you', 'It is the one to the right of the blue sign.', 'the same corner', 'Two metres beside the one before.', 'A roof again.'],
   ['the front corner of the middle roof, on its right', 'Left of the stairs, where the next low roof begins.', 'the right front corner of the middle roof', 'The stairs lie between the two low roofs.', 'A roof again.'],
   ['the corner behind it, beside the glass entrance', 'The same roof, but farther back.', 'the rear right corner of the middle roof', 'Close to the wall of the main building.', 'A roof again.'],
-  ['the front corner of the roof on the left, behind the tree', 'The third low roof. Its right corner can be seen through the branches.', 'the right front corner of the left roof', 'The third low roof, at the bottom left.', 'A roof again.'],
+  ['the front corner of the roof on the left, behind the tree', 'The third low roof. Its right corner can be seen through the branches.', 'the right front corner of the left roof', 'The third low roof, on the left.', 'A roof again.'],
   ['the highest corner of the main building, at the top right', 'Marks high up in the photo help as well.', 'the front corner of the main roof, beside the driveway', 'The big bluish roof.', 'It is a roof too.'],
   ['the right upper corner of the part with the gable', 'It stands out above the second entrance, left of the middle.', 'the same corner at the front edge of the main roof', 'Where the front of the building steps forward.', 'Higher up.'],
   ['its left upper corner', 'The last mark.', 'the left corner of the same part', 'A few metres farther left.', 'Higher up.']
@@ -33,7 +35,7 @@ const mark = (q, i) => {
   const [photo, why, above, look, high] = MARKS[i], n = q.n, count = `Mark ${n} of ${MARKS.length}`, mine = () => K().S.pins.find(o => o.n === n), to = (d) => ({ at: button(d), done: () => K().asked !== n || d === 'at:own' && K().up === n, count });
   return [
     { count, t: `Click the spot in the photo: <b>${photo}</b>.`, h: why, at: '#pp', also: ['#pp .br'], spot: () => inPhoto(q.p), before: place, run: () => K().onPhoto(...q.p, q.z), done: () => !!mine()?.p },
-    { count, t: `Now from above: <b>${above}</b>.`, h: look, at: '#mp', also: ['#mp .br'], spot: () => fromAbove(q.m), run: () => { K().onMap(q.m, false); mine().mz = q.mz; }, done: () => !!mine()?.m },
+    { count, t: `Now from above: <b>${above}</b>.`, h: look, at: '#mp', also: ['#mp .br'], before: () => reach(q.m), spot: () => fromAbove(q.m), run: () => { K().onMap(q.m, false); mine().mz = q.mz; }, done: () => !!mine()?.m },
     q.hidden ? { t: 'It is not on the ground. Click <b>No, higher up</b>.', h: high, ...to('at:own') } : { t: 'Click <b>Yes, on the ground</b>.', h: high, ...to('at:ground'), after: idle },
     q.hidden && n > 6 && { skip: () => K().asked !== n, ...(LEVEL[n] ? { t: `Click <b>Same as mark ${LEVEL[n]}</b>${n > 7 && n < 12 ? ' and its neighbours' : ''}.`, ...to(`at:${LEVEL[n]}`) } : { t: 'Click <b>No, or not sure</b>.', ...to('at:own'), done: () => K().asked !== n }), h: WHY[n], after: idle }
   ].filter(Boolean);

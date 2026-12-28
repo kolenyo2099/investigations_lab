@@ -96,11 +96,12 @@ async function lead(ex) {
   // ---------------------------------------------------------------- the steps
   async function step(n) {
     const me = ++turn; if (way.quick && n >= goal) way.quick = false; at = view = Math.min(n, steps.length); const s = now(); ready = pressed = typed = false; late = tries = 0; target = null; if (!way.quick) hint('');
-    if (!s) { playing = false; rest(); ready = true; draw(); el('what').focus({ preventScroll: true }); return; } if (!way.quick) history.replaceState(null, '', partOf(at) ? `#${partOf(at) + 1}` : location.pathname + location.search);
-    if (safe(s.skip)) return step(n + 1); draw(); if (s.page && win.location.href.split('#')[0] !== new URL(s.page, location.href).href) { await load(s.page); if (me !== turn) return; } try { await s.before?.(); } catch (e) { console.warn(`Step ${n}:`, e); } if (me !== turn) return; if (safe(s.skip)) return step(n + 1);
-    if (s.at && !await until(() => me !== turn || find(s.at), 20000)) { ready = true; late = 2; way.quick = playing = false; draw(); return hint('This is not where the example expected it.', 1e6); } if (me !== turn) return;
-    halo(); target = find(s.at); clips = clipping(target); bring(target); ready = true; draw(); if (!s.look) finishes(s, n, me); if (playing || way.quick) go();
+    if (!s) { playing = false; rest(); ready = true; slowly(false); draw(); el('what').focus({ preventScroll: true }); return; } if (!way.quick) history.replaceState(null, '', partOf(at) ? `#${partOf(at) + 1}` : location.pathname + location.search);
+    if (safe(s.skip)) return step(n + 1); draw(); slowly(true); if (s.page && win.location.href.split('#')[0] !== new URL(s.page, location.href).href) { await load(s.page); if (me !== turn) return; } try { await s.before?.(); } catch (e) { console.warn(`Step ${n}:`, e); } if (me !== turn) return; if (safe(s.skip)) return step(n + 1);
+    if (s.at && !await until(() => me !== turn || find(s.at), 20000)) { ready = true; late = 2; way.quick = playing = false; slowly(false); draw(); return hint('This is not where the example expected it.', 1e6); } if (me !== turn) return;
+    halo(); target = find(s.at); clips = clipping(target); bring(target); ready = true; slowly(false); draw(); if (!way.quick) hint(''); if (!s.look) finishes(s, n, me); if (playing || way.quick) go();
   }
+  let slow = []; const slowly = (on) => { slow.forEach(clearTimeout); slow = on ? [[5000, 'One moment, this is being prepared.'], [45000, 'This takes unusually long. If nothing happens, check your connection and load the page again.']].map(([ms, t]) => setTimeout(() => way.quick || hint(t, 1e6), ms)) : []; }; // what is said while a step is not ready yet
   const halo = () => { for (const { shadowRoot: r } of win.document.body.children) if (r && !r.calm) { r.calm = true; const c = new win.CSSStyleSheet(); c.replaceSync(':focus-visible{box-shadow:none}'); r.adoptedStyleSheets = [...r.adoptedStyleSheets, c]; } }; // the dialog of the case marks the focus in the same yellow
   async function finishes(s, n, me) { // goes on once the step is done
     const e = () => find(s.at), same = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase(), ok = s.done || (s.any ? () => (typed || performance.now() - edited > 1800) && (typeof s.any === 'function' ? s.any() : same(e()?.value).length > 2 && e().value !== was) : s.text !== undefined ? () => same(e()?.value) === same(s.text) : s.pick !== undefined ? () => e()?.value === String(s.pick) : () => pressed), t = performance.now(), was = s.any && e()?.value;
@@ -122,10 +123,10 @@ async function lead(ex) {
   frame.addEventListener('load', () => { win.document.documentElement.style.setProperty('--marker', 'color-mix(in srgb,var(--pri) 25%,transparent)'); /* the tools mark what has the focus in yellow, which would look like the ring */ for (const t of WATCH) win.addEventListener(t, guard, { capture: true, passive: false }); for (const t of ['wheel', 'touchmove', 'keydown']) win.addEventListener(t, (e) => { if (e.isTrusted) scrolled = at; }, { capture: true, passive: true }); win.addEventListener('beforeunload', e => e.stopImmediatePropagation(), true); }); // nobody loses work by leaving an example, so nothing has to ask
   const load = (page) => new Promise(ok => { frame.addEventListener('load', ok, { once: true }); win.location.replace(new URL(page, location.href)); });
   async function jump(k) { // to the beginning of a part
-    const p = parts[k], me = ++turn, was = playing; playing = free = false; rest(); hint(''); at = view = goal = p.i; way.quick = !p.enter && k > 0; ready = false; target = null; draw(); await load(p.enter && steps.slice(0, p.i + 1).findLast(s => s.page)?.page || url); if (me !== turn) return; if (k && !p.enter) return step(0);
+    const p = parts[k], me = ++turn, was = playing; playing = free = false; rest(); hint(''); at = view = goal = p.i; way.quick = !p.enter && k > 0; ready = false; target = null; draw(); slowly(true); await load(p.enter && steps.slice(0, p.i + 1).findLast(s => s.page)?.page || url); if (me !== turn) return; if (k && !p.enter) return step(0);
     try { await p.enter?.(); } catch (e) { console.warn(e); } if (me === turn) { playing = was; step(p.i); }
   }
-  el('alone').onclick = () => { turn++; free = true; playing = way.quick = false; ready = true; rest(); hint(''); menu(false); draw(); };
+  el('alone').onclick = () => { turn++; slowly(false); free = true; playing = way.quick = false; ready = true; rest(); hint(''); menu(false); draw(); };
 
   // ---------------------------------------------------------------- only what the step is about reacts
   const WATCH = ['pointerdown', 'mousedown', 'touchstart', 'click', 'dblclick', 'auxclick', 'contextmenu', 'keydown', 'dragenter', 'dragover', 'drop', 'pointerup', 'pointercancel', 'input'];

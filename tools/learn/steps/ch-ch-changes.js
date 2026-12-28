@@ -15,7 +15,7 @@ const esri = () => $('#imagery-esri').getAttribute('aria-pressed') === 'true' &&
 
 // What the parts before have done, for people who begin later
 const shut = () => { if (seen($('#inspection'))) press('#close-inspection'); };
-async function area(years = true) { await until(K, 15000); await K().ready; put('#map-place', PLACE); press('#place-search button'); await until(there, 9000); press('#use-view'); await until(chosen, 5000); if (years) { put('#start', '2017'); put('#end', '2023'); } }
+async function area(years = true) { await until(K); await K().ready; put('#map-place', PLACE); press('#place-search button'); await until(there, 9000); press('#use-view'); await until(chosen, 5000); if (years) { put('#start', '2017'); put('#end', '2023'); } }
 async function search(q, after) { K().quick = true; put('#before', ''); put('#after', after); press('#submit'); await until(searched(q), 20000); K().quick = false; }
 const prison = async () => { await area(); await search(PRISON, 'prison'); }, large = async () => { await area(); await search(LARGE, 'large buildings'); put('#threshold', .8); };
 
@@ -27,7 +27,7 @@ const go = (q, h = '') => ({ t: 'Click <b>Search this area</b>.', h, at: '#submi
 const [save, keep, kept] = toCase('The two pictures that are open are offered, with their dates and the place.');
 export default [
   // ------------------------------------------------------------------ 1
-  { part: 'Choose the area', before: async () => { await until(K, 15000); await K().ready; }, t: `Type <b>${PLACE}</b>.`, h: 'In October 2018 the BBC reported on a huge site behind walls near Dabancheng, a small town in Xinjiang, China. In July 2015 a satellite had seen only sand there. When was it built?', at: '#map-place', text: PLACE },
+  { part: 'Choose the area', before: async () => { await until(K); await K().ready; }, t: `Type <b>${PLACE}</b>.`, h: 'In October 2018 the BBC reported on a huge site behind walls near Dabancheng, a small town in Xinjiang, China. In July 2015 a satellite had seen only sand there. When was it built?', at: '#map-place', text: PLACE },
   { t: 'Click <b>Go</b>.', h: 'You can also type the name of a place. The name then goes to Open-Meteo, which looks it up. The map comes from Esri, so Esri can see which places you look at.', at: '#place-search button', done: there },
   { t: 'South of the pin there are rows of <b>large buildings</b>.', h: 'The map shows the newest sharp picture that Esri has, without a date. It cannot say when the buildings came. For that you need pictures of several years.', at: '#map', look: true, free: true },
   { t: 'Click <b>Use what the map shows</b>.', h: 'The app takes the middle of the map, at most 15 km from side to side. With <b>Draw a box instead</b> you can choose a smaller area. This example always takes the same one, because its search was recorded.', at: '#use-view', done: chosen },

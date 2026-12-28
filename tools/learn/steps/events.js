@@ -16,7 +16,7 @@ async function say(f, text) { // on the graphic people write into the text itsel
 
 // What the parts before have done, for people who begin later
 const press = (f) => (typeof f === 'string' ? $(f) : f()).click();
-async function opened() { await until(() => win.kitLearn, 9000); give('#file', new win.File([$('#sample-ucdp').textContent], 'gedevents_490_2025-2026.csv', { type: 'text/csv' })); await until(() => seen($('#rev .btn.pri')), 9000); }
+async function opened() { await until(() => win.kitLearn); give('#file', new win.File([$('#sample-ucdp').textContent], 'gedevents_490_2025-2026.csv', { type: 'text/csv' })); await until(() => seen($('#rev .btn.pri')), 9000); }
 async function read() { await opened(); press('#rev .btn.pri'); await until(() => big(1) && win.kitLearn.map, 9000); press(named('Deaths', '#measure button')); put('#t-bin', 'month'); press(named(/^Fatalities/, '#tbl th')); }
 async function mended() { await read(); win.edit([[row('588023').raw, 'latitude', '-3.1']]); await sleep(50); }
 async function asked() { await mended(); Object.assign(S().F, { from: Date.UTC(2025, 6, 1), to: Date.UTC(2025, 6, 31) }); S().F.ex.cat = new win.Set(['State-based', 'Non-state']); win.buildFilters(); press(named('Events', '#measure button')); win.fitData(); }

@@ -22,7 +22,7 @@ async function upTo(n) { // the case as it is at the beginning of a part, for pe
   await k.edit(f(1).id, x => { x.when = '2022-04-11'; }); await k.setStatus(f(1).id, 'checked', CHECKED, ME); await k.findings([{ title: HIT, text: '', when: '2022-03-03', source: b.id, subjects: [h.id] }], { who: ME }); if (n < 7) return;
   await k.edit('meta', m => { m.title = TITLE; m.writeup = `${ONE} [F:${f(3).id}].\n\n${TWO} [F:${f(1).id}].`; });
 }
-const finished = async () => { await until(() => win.kitLearn?.open, 15000); await win.kitLearn.open(new win.File([JSON.stringify(J)], 'hospital.standpoint.json')); await until(() => win.kitLearn.A && !win.kitLearn.busy, 30000); };
+const finished = async () => { await until(() => win.kitLearn?.open); await win.kitLearn.open(new win.File([JSON.stringify(J)], 'hospital.standpoint.json')); await until(() => win.kitLearn.A && !win.kitLearn.busy, 30000); };
 
 let copy = null;
 async function colleague() { // the other person: a second browser store in a hidden frame, which opens the case, works on it and sends it back

@@ -66,7 +66,7 @@ let typed = 0; const correct = (what, right, ok, t, h) => ({ // the wrong words 
 const find = (x, y, t, h) => ({ t, h, at: '#view', spot: () => { const [a, b, c, d] = near(x, y).w.b; return place([(a + c) / 2, (b + d) / 2]); }, run: () => K().select(near(x, y)), done: () => chosen()?.w === near(x, y).w });
 
 async function enter(n) { // brings the freshly opened tool to where part n begins
-  await until(() => K(), 15000); await K().bring(await Promise.all(FILES.map(f => file(f)))); const [a, b] = K().pages, take = (p, r, more) => { p.turn = r.turn; p.part = [...r.part]; K().take(p, r, more); p.turn = 0; };
+  await until(() => K()); await K().bring(await Promise.all(FILES.map(f => file(f)))); const [a, b] = K().pages, take = (p, r, more) => { p.turn = r.turn; p.part = [...r.part]; K().take(p, r, more); p.turn = 0; };
   if (n > 2) take(a, READ.body); if (n > 3) a.text = LETTER;
   if (n > 4) { take(a, READ.date, true); a.text = a.text.replace(READ.date.text, DATE); take(a, READ.number, true); a.text = a.text.replace(READ.number.text, NUMBER); }
   if (n > 5) { take(b, READ.second); await K().open(b); const q = curfew(); b.text = b.text.slice(0, q.from) + CURFEW + b.text.slice(q.to); } await K().open(n > 5 ? b : a);

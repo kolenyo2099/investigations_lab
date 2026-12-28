@@ -39,7 +39,7 @@ const say = (i, t) => { text(i).textContent = t; text(i).dispatchEvent(new win.E
 let brought = ''; // what to say when the text does not come from the model here and now
 async function show(model, rec) { brought = 'This is what the model wrote when the example was made. '; $(model).click(); K().setupWork(); K().reach('scr-work'); K().show('scr-work'); await K().replay(rec, 0); } // what one of the models wrote
 async function enter(n) { // brings the freshly opened tool to where part n begins
-  await until(() => K(), 15000); K().pickFile(await file(`samples/${NAME}`)); await until(() => !$('#go').disabled, 10000); $('#more').open = true;
+  await until(() => K()); K().pickFile(await file(`samples/${NAME}`)); await until(() => !$('#go').disabled, 10000); $('#more').open = true;
   await (n < 4 ? show(SMALL, REC.tiny) : show(BEST, REC.best)); if (n > 4) for (const [i, f] of [[at(AT.name), withName], [1, withStart]]) say(i, f(lines()[i].text));
   if (n > 5) for (const [i, t] of [[0, 'Chair'], [1, 'Mrs Ward']]) { put(who(i), t); who(i).dispatchEvent(new win.Event('change', { bubbles: true })); }
 }
