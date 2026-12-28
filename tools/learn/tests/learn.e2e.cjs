@@ -2,10 +2,12 @@
 //   BASE=http://localhost:8790 node learn/tests/learn.e2e.cjs <tool> [part] [c|p] [hand|own|odd] [until step]
 // hand: with real clicks, taps, typing and drags at the place that the ring shows. own: with "Do it for me".
 // odd: what people also do: press the wrong thing, go back, play and pause, jump, look around.
-// ONE=1 stops at the end of the part. SHOTS=<folder> saves a picture of every step.
+// ONE=1 stops at the end of the part. SHOTS=<folder> saves a picture of every step. HOOK=<module> prepares the browser first,
+// for example to take the libraries from disk.
 const { chromium, devices } = require('playwright'), [, , tool, part = '1', kind = 'c', how = 'hand', until = '999'] = process.argv, phone = kind === 'p', BASE = process.env.BASE || 'http://localhost:8790';
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), c = await b.newContext(phone ? devices['iPhone 13'] : { viewport: { width: 1366, height: 768 } }), p = await c.newPage(), cdp = await c.newCDPSession(p), T = Date.now(); let bad = 0;
+  if (process.env.HOOK) await require(process.env.HOOK)(c);
   const log = (...a) => console.log(((Date.now() - T) / 1000).toFixed(1).padStart(6), ...a), is = (v, t) => { if (!v) bad++; console.log(v ? 'ok  ' : 'NOT ', t); }, done = async () => { await b.close(); if (bad) { console.log(`${bad} NOT OK`); process.exitCode = 1; } };
   p.on('pageerror', e => { bad++; log('PAGE ERROR', e.message); }); p.on('console', m => { if (['error', 'warning'].includes(m.type()) && !/GPU stall|WebGL|GroupMarker|swiftshader/i.test(m.text())) log(m.type().toUpperCase(), m.text().slice(0, 300)); });
   const state = () => p.evaluate(() => {

@@ -191,8 +191,10 @@ export function chunkBlocks(blocks, { size = 1000, overlap = 150 } = {}) {
     if (units.length && units[units.length - 1].text !== '\n\n') units.push({ text: '\n\n', page: b.page });
     for (const s of sentences(b.text, size)) {
       if (len + s.length > size && units.some((u) => u.text !== '\n\n')) {
+        const gap = units[units.length - 1].text === '\n\n';
         while (units.length && units[units.length - 1].text === '\n\n') units.pop();
         emit(true);
+        if (gap && units.length) units.push({ text: '\n\n', page: b.page }); // what is repeated stays a paragraph of its own
       }
       units.push({ text: s, page: b.page, columns: b.columns });
       len += s.length + 1;
@@ -250,9 +252,10 @@ const idf = (lex, t) => Math.log(1 + (lex.N - (lex.df.get(t) || 0) + 0.5) / ((le
 // (weighted by rarity) that each passage contains. Words found in more than
 // half of the passages are too common to count toward that share, and a
 // question needs at least two distinctive words for the share to count.
+// Words that are nowhere in the library count too: a passage does not have them.
 export function lexScores(lex, question, { k1 = 1.2, b = 0.75 } = {}) {
-  const terms = [...new Set(tokenize(question))].filter((t) => lex.df.has(t));
-  const distinct = terms.filter((t) => lex.N < 4 || lex.df.get(t) <= lex.N / 2);
+  const all = [...new Set(tokenize(question))], terms = all.filter((t) => lex.df.has(t));
+  const distinct = all.filter((t) => lex.N < 4 || (lex.df.get(t) || 0) <= lex.N / 2);
   // One distinctive word is too little evidence on its own to admit a passage.
   const wsum = distinct.length >= 2 ? distinct.reduce((s, t) => s + idf(lex, t), 0) : 0;
   return lex.docs.map(({ tf, len }) => {

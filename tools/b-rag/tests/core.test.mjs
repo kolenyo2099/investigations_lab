@@ -1,4 +1,4 @@
-import test from 'node:test'; import assert from 'node:assert/strict';
+import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs'; import { createHash } from 'node:crypto'; import { createRequire } from 'node:module';
 import { textBlocks, chunkBlocks, contextual, buildLex, lexScores, fuse, around, mentions, allMentions, ROW } from '../prep.js';
 import { checkAnswer, numbers, split } from '../check.js';
 
@@ -52,4 +52,16 @@ test('sentences keep the citation that follows them', () => { assert.deepEqual(s
 test('a passage is relevant by meaning or by its distinctive words', () => {
   const lex = buildLex(['the red kiln at Oru', 'the blue river', 'the road', 'the sky', 'the sea']), l = lexScores(lex, 'kiln Oru');
   const r = fuse(l.map((x, i) => ({ i, score: i === 3 ? 0.5 : 0.1, ...x })), { minScore: 0.42 }); assert.deepEqual(r.filter((x) => x.relevant).map((x) => x.i).sort(), [0, 3]);
+});
+test('words that are nowhere in the library count against a passage', () => {
+  const lex = buildLex(['a dog in the yard', 'the blue river', 'people take the road', 'the sky', 'the sea']); assert.ok(lexScores(lex, 'people take')[2].cover > 0.9);
+  assert.ok(lexScores(lex, 'people take their passports to Lagos airport')[2].cover < 0.6);
+});
+test('a repeated sentence stays apart from the next paragraph', () => {
+  const c = chunkBlocks(textBlocks(`${'One long paragraph about the bridge over the river near the town. '.repeat(3)}The end of it.\n\nThe next paragraph ${'goes on about the road to the camp and '.repeat(4)}ends.`), { size: 220, overlap: 60 });
+  assert.ok(c.some((x) => /^The end of it\.\n\nThe next paragraph/.test(x.text)), JSON.stringify(c.map((x) => x.text)));
+});
+test('the example brings a vector for each of its passages', () => {
+  const at = (f) => readFileSync(new URL(`../samples/${f}`, import.meta.url), 'utf8'), j = JSON.parse(at('papers.json')), have = new Set(j.keys), { PAPERS } = createRequire(import.meta.url)('./record.cjs'); assert.equal(Buffer.from(j.vectors, 'base64').length, j.keys.length * j.dim * 4);
+  for (const [f, name] of Object.entries(PAPERS)) for (const c of chunkBlocks(textBlocks(at(f)))) assert.ok(have.has(createHash('sha256').update(contextual(c, name)).digest('hex').slice(0, 16)), `${name} has changed, or how it is read. Run tests/record.cjs again: ${c.text.slice(0, 60)}`);
 });

@@ -5,6 +5,29 @@ B-RAG searches your own documents inside the browser. You add PDF, DOCX, TXT, Ma
 - **Ask a question** finds the passages that match it, in any of about 100 languages. If you want, a small language model writes an answer from those passages, citing each one.
 - **Find every mention** lists and counts every place where a word, name or number appears, per document.
 
+## The example
+
+In 1942 the United States took some 120,000 people of Japanese ancestry from their homes and held them in camps. The example searches six official papers about it. “Learn it step by step” leads through everything in the tool itself: adding the papers, checking how they were read, asking in one's own words and in another language, reading a passage in its document, finding every mention of a name in all its spellings, leaving a document out, what to do when nothing is found, and what a written answer is worth. It lives in [`../learn/`](../learn/README.md).
+
+| File in `samples/` | What it is | Printed original |
+|---|---|---|
+| `1942-executive-order-9066.txt` | Order of President Roosevelt, 19 February 1942, whole | [National Archives](https://www.archives.gov/milestone-documents/executive-order-9066), 7 Fed. Reg. 1407 |
+| `1944-korematsu-v-united-states.txt` | Judgment of the Supreme Court, 18 December 1944, all five opinions, without footnotes | [Library of Congress](https://www.loc.gov/item/usrep323214/), 323 U.S. 214 |
+| `1949-acheson-v-murakami.txt` | Judgment of a Court of Appeals, 26 August 1949, parts A and B of the opinion, without footnotes | 176 F.2d 953, text from the [Caselaw Access Project](https://static.case.law/f2d/176/cases/0953-01.json) |
+| `1976-proclamation-4417.txt` | Proclamation of President Ford, “An American Promise”, 19 February 1976, whole | [American Presidency Project](https://www.presidency.ucsb.edu/documents/proclamation-4417-american-promise) |
+| `1988-civil-liberties-act.txt` | Public Law 100-383, sections 1 and 2 and title I, as they stand in the United States Code, title 50, sections 4201, 4202 and 4211 to 4220 | [Cornell Law School](https://www.law.cornell.edu/uscode/text/50/4211), 102 Stat. 903 |
+| `2022-day-of-remembrance.txt` | Proclamation 10341 of President Biden, 18 February 2022, whole | [Federal Register](https://www.govinfo.gov/content/pkg/FR-2022-02-24/pdf/2022-04103.pdf), 87 FR 10677 |
+
+**Licence.** Works of the United States government are in the public domain. The Caselaw Access Project gives its texts of the two judgments free under CC0.
+
+**How exact the texts are.** They are transcripts and machine readings, taken from public collections and not from the printed pages. The order was compared in five copies, the proclamation of 1976 in two, and the judgment of 1944 word by word with a second reading, which led to about 35 corrections. The judgment of 1949 exists here in one reading only. A fraction that could not be read stands in it as “1[?] square miles”. For a quotation the printed original counts.
+
+**What comes out.** “What did prisoners earn in a month?” finds “the prison wage of $12 a month to the unskilled and $16 to those skilled”, in which the word “earn” does not appear. “DeWitt” is found 12 times in one paper, with “De Witt” 15 times in two. The papers give four numbers for the people who were taken away: 112,000 (1944), 110,000 (1949), over one hundred thousand (1976) and some 120,000 (2022). The tool can't tell which one is right. Asked how many people were removed, the answer model wrote one sentence, nearly word for word from the proclamation of 1976. It left out the number of 2022, which was in a passage it had been given.
+
+**What comes with it.** The search model is a download of 165 MB and the answer model of 1.8 GB. So that nobody needs them for the example, `samples/papers.json` holds what the two models made of these texts and questions. `tests/record.cjs` makes it by running the tool itself; nothing in it is edited, and the page says so where it shows the answer. The page uses it only with `?learn` and only for exactly the same text. Any other text or question goes to the models as usual. The example has a library of its own (`lmp_rag_learn`) and does not touch yours.
+
+The second example on the start page, a field report about a flooded district, is invented.
+
 ## How documents are prepared
 
 `prep.js` holds this step, and `node --test tests/core.test.mjs` checks it.
@@ -20,7 +43,7 @@ B-RAG searches your own documents inside the browser. You add PDF, DOCX, TXT, Ma
 
 Each question is scored against every passage in two ways: embedding similarity and BM25 keyword matching. The two rankings are merged by reciprocal rank fusion. Keyword matching catches exact names, numbers, plates and case codes, which small embedding models often blur.
 
-A passage is shown and given to the model only if it passes a relevance test. Either its similarity reaches the threshold (0.42, adjustable under More options), or it contains most of the question's distinctive words, weighted by how rare they are in the library. Words found in more than half the passages don't count as distinctive, and a question needs at least two distinctive words for this second route. If no passage passes, the tool says so, shows the closest ones, and does not ask the model.
+A passage is shown and given to the model only if it passes a relevance test. Either its similarity reaches the threshold (0.40, adjustable under More options), or it contains most of the question's distinctive words, weighted by how rare they are in the library. Words found in more than half the passages don't count as distinctive, words found in none count as missing, and a question needs at least two distinctive words for this second route. If no passage passes, the tool says so, shows the closest ones, and does not ask the model.
 
 The model also gets up to 300 characters of the text around each passage. You can leave documents out of the search under Library.
 
@@ -28,16 +51,18 @@ Libraries made with the earlier search model are converted from the text already
 
 ### How well it finds them
 
-`tests/quality.mjs` asks 80 public questions (XQuAD, 240 short encyclopedia passages) in each of four settings, through the same code as the page. Measured on 26 December 2026:
+`tests/quality.mjs` asks 80 public questions (XQuAD, 240 short encyclopedia passages) in each of four settings, through the same code as the page. Measured on 27 December 2026:
 
 | Questions, passages | Right passage among those given to the model | Questions about another subject that still got passages |
 |---|---|---|
-| English, English | 78 of 80 (before: 79) | 4 of 80 (before: 17) |
-| Spanish, Spanish | 79 (80) | 5 (62) |
-| Arabic, Arabic | 76 (78) | 6 (52) |
-| English, Arabic | 57 (12) | 2 (0) |
+| English, English | 79 of 80 (before: 79) | 4 of 80 (before: 17) |
+| Spanish, Spanish | 80 (80) | 8 (62) |
+| Arabic, Arabic | 77 (78) | 4 (52) |
+| English, Arabic | 62 (12) | 4 (0) |
 
-"Before" is multilingual-e5-small with a threshold of 0.80. The new threshold was chosen on the English and Spanish questions. In the last setting the right passage is among the five most similar for 78 of 80 questions, so lowering the threshold helps when you ask in another language than the documents. Real files are messier than this test, so expect lower numbers.
+"Before" is multilingual-e5-small with a threshold of 0.80. In the last setting the right passage is among the five most similar for 78 of 80 questions, so lowering the threshold helps when you ask in another language than the documents.
+
+Real files are messier than this test. Of 32 questions about the six papers of the example, in everyday words, 16 brought the right passage. For 14 nothing counted as relevant, but in 12 of these the right passage was among the closest, which the page then shows. Of 16 questions about other subjects, none got passages.
 
 ## How answers are checked
 
@@ -92,3 +117,4 @@ Every search of a visit can be downloaded with its passages, its answer and what
     node --test tests/core.test.mjs      # reading, searching, counting, checking
     node tests/b-rag.e2e.cjs             # in a real browser; see the top of the file
     node tests/quality.mjs               # the table above; see the top of the file
+    node tests/record.cjs                # makes samples/papers.json for the example; see the top of the file

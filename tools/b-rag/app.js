@@ -13,7 +13,7 @@ const MAMMOTH_URL = 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.
 // Revisions are pinned so the same files are downloaded every time.
 // minScore: similarity below which no passage counts as relevant, measured by tests/quality.mjs.
 // This repository's default file, chosen by dtype fp32, has its large word table stored in 8 bits.
-const EMBED = { id: 'hotchpotch/bekko-embedding-v1-a8m', rev: 'c721113d59a1d91b447450324f51c4b3332c924a', dtype: 'fp32', minScore: 0.42, label: 'Bekko a8m' };
+const EMBED = { id: 'hotchpotch/bekko-embedding-v1-a8m', rev: 'c721113d59a1d91b447450324f51c4b3332c924a', dtype: 'fp32', minScore: 0.4, label: 'Bekko a8m' };
 const GRANITE = { id: 'onnx-community/granite-4.0-1b-ONNX-web', rev: 'd65b1a480bfab70bc828208d7903cf9de4bdfaa1', name: 'Granite 4.0 1B' };
 // Chrome's Prompt API asks pages to declare languages; it supports en, es, ja, de, fr.
 const LM_OPTS = { expectedInputs: [{ type: 'text', languages: ['en'] }], expectedOutputs: [{ type: 'text', languages: ['en'] }] };
@@ -34,8 +34,19 @@ function clampNum(v, min, max, fallback) {
 let tjsPromise = null;
 const tjs = () => (tjsPromise ||= import(TJS_URL));
 
+// The step-by-step example (../learn/) opens the page with ?learn. It has a library of its own and brings along what the
+// two models made of its texts, so that nothing has to be downloaded: samples/papers.json, by the hash of each text.
+const LEARN = new URLSearchParams(location.search).has('learn');
+let broughtP = null;
+const brought = () => (broughtP ||= fetch('./samples/papers.json').then((r) => r.json()).then((j) => {
+  const a = new Float32Array(Uint8Array.from(atob(j.vectors), (c) => c.charCodeAt(0)).buffer);
+  return { vec: new Map(j.keys.map((k, i) => [k, a.slice(i * j.dim, (i + 1) * j.dim)])), answers: j.answers };
+}).catch(() => ({ vec: new Map(), answers: {} })));
+const hex = (d) => [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const key = async (t) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))).slice(0, 16);
+
 // ---------- IndexedDB ----------
-const DB_NAME = 'lmp_rag_db';
+const DB_NAME = LEARN ? 'lmp_rag_learn' : 'lmp_rag_db';
 let dbP = null;
 function openDB() {
   return (dbP ||= new Promise((resolve, reject) => {
@@ -174,13 +185,18 @@ const loadMammoth = () => (mammothP ||= new Promise((resolve, reject) => {
 }));
 
 async function fileHash(file) {
-  const d = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return hex(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
 }
 
 // ---------- embeddings ----------
 let worker = null, jobs = new Map(), jobN = 0;
-function embed(texts) {
+async function embed(texts) {
+  if (!LEARN) return compute(texts);
+  const { vec } = await brought(), have = await Promise.all(texts.map(async (t) => vec.get(await key(t))));
+  const made = have.every(Boolean) ? [] : await compute(texts.filter((t, i) => !have[i]));
+  return have.map((v) => v || made.shift());
+}
+function compute(texts) {
   if (!worker) {
     worker = new Worker('./embed-worker.js', { type: 'module' });
     const fail = (why) => { worker = null; for (const j of jobs.values()) j.no(new Error(why)); jobs.clear(); };
@@ -309,7 +325,7 @@ function renderReview() {
   const dups = S.lastRun.filter((r) => r.dup);
   const okRun = S.lastRun.filter((r) => !r.error && !r.dup);
   if (okRun.length) items.push(ck('ok', `${pl(okRun.length, 'file was', 'files were')} just read: ${okRun.map((r) => `${r.name} (${r.isPdf ? pl(r.pages, 'page', 'pages') + ', ' : ''}${pl(r.chunks, 'passage', 'passages')})`).join('; ')}.`));
-  if (u.length) items.push(ck('ok', `The library holds ${pl(u.length, 'document', 'documents')}${pdfPages ? `, with ${pl(pdfPages, 'PDF page', 'PDF pages')}` : ''}${other ? ` and ${pl(other, 'file without pages', 'files without pages')}` : ''}.`));
+  if (u.length) items.push(ck('ok', `The library holds ${pl(u.length, 'document', 'documents')}${pdfPages ? `, with ${pl(pdfPages, 'PDF page', 'PDF pages')}${other ? ` and ${pl(other, 'file without pages', 'files without pages')}` : ''}` : ''}.`));
   for (const r of okRun.filter((r) => r.empty.length)) {
     items.push(ck('warn', `${r.name}: ${fN(r.empty.length)} of ${pl(r.pages, 'page', 'pages')} had no text and ${r.empty.length === 1 ? 'was' : 'were'} skipped (${r.empty.length > 12 ? 'including ' : ''}page ${r.empty.slice(0, 12).join(', ')}). Scanned pages need OCR first.`));
   }
@@ -438,7 +454,8 @@ function userPrompt(question, passages) {
 }
 
 async function generate(engine, question, passages, onText) {
-  const user = userPrompt(question, passages);
+  const user = userPrompt(question, passages), old = LEARN && engine === 'granite' && (await brought()).answers[await key(user)];
+  if (old) { onText(old.text); return old.who.replace('run in this page', `run in this page on ${new Date(old.on).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. The example brings the answer along`); }
   if (engine === 'chrome') {
     const ctrl = new AbortController();
     S.stop = () => ctrl.abort();
@@ -502,10 +519,12 @@ function renderAnswer(text, passages) {
 }
 
 // The words of the question worth marking: those that are not found all over the library.
-const keyWords = (q) => [...new Set(tokenize(q))].filter((t) => S.lex.df.has(t) && (t.length > 3 || /\d|[^\x00-\x7f]/.test(t)) && (S.lex.N < 8 || S.lex.df.get(t) <= S.lex.N / 3));
-// The part of a passage with most of those words, in whole sentences.
+const keyWords = (q) => [...new Set(tokenize(q))].filter((t) => S.lex.df.has(t) && (t.length > 3 || /\d|[^\x00-\x7f]/.test(t)) && (S.lex.N < 8 || S.lex.df.get(t) <= Math.max(3, S.lex.N / 5)));
+// The part of a passage with most of those words, in whole sentences. If it has none of them, as when the question is in
+// another language, nothing tells which part is meant, so more of it is shown.
 function excerpt(text, words, max = 340) {
   const parts = text.split('\n\n').flatMap((t) => sentences(t).map((x, i) => [x, i ? ' ' : '\n'])), ss = parts.map((x) => x[0]), n = ss.map((x) => new Set(mentions(x, words).map((m) => m.term)).size);
+  if (!n.some(Boolean)) max *= 2;
   let a = Math.max(0, n.indexOf(Math.max(...n))), b = a + 1, len = ss[a].length;
   while (b < ss.length && len + ss[b].length < max) len += ss[b++].length;
   while (a > 0 && len + ss[a - 1].length < max) len += ss[--a].length;
@@ -531,6 +550,7 @@ function renderSources(passages, used, note, words, low = false) {
 const asked = [];
 const now = () => new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 const flat = (t) => t.replace(/\s+/g, ' ').trim();
+const short = (t, n = 170) => (t.length > n ? `${t.slice(0, t.lastIndexOf(' ', n) + 1 || n)}…` : t);
 function logText() {
   return [`Searches in B-RAG, ${new Date().toISOString().slice(0, 10)}`, 'Answers were written by a language model from the passages listed. Check each against the document.', '',
     ...asked.flatMap((a, i) => [`${i + 1}. ${a.q}`, `${a.at}, ${a.scope}`, '', ...(a.text ? [a.text, '', a.who, ...a.notes.map((x) => `- ${x}`), ''] : []), ...a.passages.flatMap((p) => [`  ${p.cid}${a.used.has(p.cid) ? ' (cited)' : ''} ${where(p)}`, `      ${flat(p.text)}`]), '', ''])].join('\n');
@@ -541,7 +561,7 @@ const scopeText = () => { const n = inScope().length, all = usable().length; ret
 window.kitCase = {
   offer() {
     const src = (p) => { const d = S.docs.find((x) => x.docId === p.docId), sha = [d?.hash, d?.id].find((x) => /^[0-9a-f]{64}$/.test(x || '')); return sha ? { sha256: sha, name: p.docName, size: d.size } : { name: p.docName }; };
-    const row = (p, why, pick) => ({ key: `b-rag:${p.docName}:${p.page ?? ''}:${p.text.slice(0, 80)}`, title: `“${flat(p.text)}”`.slice(0, 180), text: `${p.text}\n\n${why}`, kind: 'passage', at: p.page != null ? { page: p.page } : null, source: src(p), made: { by: 'B-RAG search' }, pick });
+    const row = (p, why, pick) => ({ key: `b-rag:${p.docName}:${p.page ?? ''}:${p.text.slice(0, 80)}`, title: `“${short(flat(p.text))}”`, text: `${p.text}\n\n${why}`, kind: 'passage', at: p.page != null ? { page: p.page } : null, source: src(p), made: { by: 'B-RAG search' }, pick });
     if (!$('#find').hidden) {
       const seen = new Set(), list = (S.found?.hits || []).map((h) => h.c).filter((c) => !seen.has(c.id) && seen.add(c.id));
       return list.slice(0, 50).map((c) => row(c, `Found by looking for the words: ${S.found.q}`, false));
@@ -559,8 +579,8 @@ function renderCheck(r) {
   const notes = r.issues.map((i) => `${KIND[i.kind](i.what)}${i.other.length ? `, but it is in ${i.other.join(', ')}` : ''}: “${flat(i.sentence.replace(CITE, (m) => (idsIn(m).length ? '' : m))).replace(/ ([.,;:!?])/g, '$1')}”`);
   const head = `${pl(r.sentences, 'sentence', 'sentences')}, ${fN(r.cited)} with a passage cited. ${pl(r.checked, 'name, number or quote', 'names, numbers and quotes')} compared, ${fN(r.issues.filter((i) => ['number', 'name', 'quote'].includes(i.kind)).length)} not found.`;
   $('#check').hidden = !r.sentences; $('#check').classList.toggle('bad', !!notes.length);
-  $('#check').replaceChildren(el('p', { textContent: head }), notes.length ? el('ul', null, notes.map((n) => el('li', { textContent: n[0].toUpperCase() + n.slice(1) }))) : null,
-    ...[r.skippedNames ? el('p', { className: 'hint', textContent: `Names in ${pl(r.skippedNames, 'sentence', 'sentences')} were not compared, because the passage is in another script.` }) : null, el('p', { className: 'hint', textContent: 'This compares words. It cannot tell whether a sentence means what its passage says, or whether the document is right.' })].filter(Boolean));
+  $('#check').replaceChildren(...[el('p', { textContent: head }), notes.length ? el('ul', null, notes.map((n) => el('li', { textContent: n[0].toUpperCase() + n.slice(1) }))) : null,
+    r.skippedNames ? el('p', { className: 'hint', textContent: `Names in ${pl(r.skippedNames, 'sentence', 'sentences')} were not compared, because the passage is in another script.` }) : null, el('p', { className: 'hint', textContent: 'This compares words. It cannot tell whether a sentence means what its passage says, or whether the document is right.' })].filter(Boolean));
   return [head, ...notes];
 }
 
@@ -666,7 +686,9 @@ async function openPassage(p, spans = []) {
   $('#pg-meta').textContent = [where(p, false) || null, p.columns ? `columns: ${p.columns}` : null, p.score != null ? `relevance ${p.score.toFixed(2)}` : null].filter(Boolean).join(', ');
   const side = (c, before) => { if (!c) return null; const t = around(p, before ? c : null, before ? null : c, 1e4); return el('p', { className: 'near', dir: 'auto', textContent: (before ? t.before : t.after) }); };
   $('#pg-text').replaceChildren(...[side(near(S.chunks[n - 1]), true), el('p', { className: 'this', dir: 'auto' }, marked(p.text, spans)), side(near(S.chunks[n + 1]), false)].filter((x) => x?.textContent));
-  $('#passage').showModal(); $('#pg-text .this').scrollIntoView({ block: 'nearest' });
+  $('#passage').showModal();
+  // If the passage does not fit, it is shown from its beginning, under the last lines of what comes before.
+  const box = $('#pg-text'); box.scrollTop = 0; const a = box.getBoundingClientRect(), b = $('#pg-text .this').getBoundingClientRect(); if (b.bottom > a.bottom) box.scrollTop = b.top - a.top - 48;
 }
 
 // ---------- wiring ----------
@@ -730,3 +752,11 @@ addEventListener('drop', (e) => {
 
 refresh().catch((e) => console.error(e));
 chromeAvailable().then((ok) => { $('#eng-chrome').hidden = !ok; });
+
+// For the steps of the example, and for tests/record.cjs, which makes samples/papers.json.
+if (LEARN) window.kitLearn = {
+  S, asked, embed, key, prompt: async (q) => userPrompt(q, withContext((await retrieve(q, EMBED.minScore)).filter((p) => p.relevant).slice(0, 5))),
+  async fill(files) { // an empty library, then these files
+    Object.assign(S, { sessionFiles: [...files], sessionIds: new Set(), skip: new Set(), lastRun: [] }); await dbClearAll(); await refresh(); show('scr-import'); await indexFiles(files);
+  }
+};
