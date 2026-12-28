@@ -575,7 +575,7 @@
       "stage": "protect",
       "kind": "browser",
       "name": "HRC Share",
-      "summary": "Peer-to-peer file transfer between devices, with no server in the middle.",
+      "summary": "Peer-to-peer file transfer between devices, with no server in the middle. Opens with a password.",
       "launch": "hrcshare/",
       "image": "images/tools/hrcshare.jpg"
     }

@@ -21,5 +21,5 @@ export const EXAMPLES = [
   { id: 'surfer', name: 'Schuim Surfer', what: '6,463 real posts from Thanksgiving week 2015, by accounts that Twitter linked to Russia’s Internet Research Agency. Find the accounts that spread an invented food poisoning together.' },
   { id: 'events', name: 'Event Data Explorer', what: '1,031 events of violence in DR Congo in 2025, recorded by the Uppsala Conflict Data Program. Find out who attacked civilians in July, which dots are in the wrong place, and which number is not one attack.' },
   { id: 'censorama', name: 'Censorama', what: 'A newsreel from 1956 shows soldiers on a road and in smoke. Nobody is hurt in it. Watch it with the people covered, find those whom the tool misses, and write notes so that a colleague need not watch it.' },
-  { id: 'hrcshare', name: 'HRC Share', what: 'Send a photo to a colleague without a server in between, compare a code so that nobody can get in between, and receive a file back.' }
+  { id: 'hrcshare', name: 'HRC Share', what: 'Send a photo to a colleague without a server in between, compare a code so that nobody can get in between, and receive a file back. The example needs no password.' }
 ];

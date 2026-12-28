@@ -159,7 +159,7 @@ const TOOLS = [
     },
     {
         id: 'hrcshare', name: 'HRC Share', stage: 'protect', takes: [], url: './hrcshare/',
-        summary: 'Send a file directly from one browser to another, with no upload to a cloud service.',
+        summary: 'Send a file directly from one browser to another, with no upload to a cloud service. It opens with a password from the Lab.',
         files: 'Your file goes straight to the receiving browser, never to a cloud service.', custody: false,
         contacts: 'None on the same network. Across networks, a public Google server helps the two browsers find each other, which reveals both IP addresses to Google.',
         download: 'None'
