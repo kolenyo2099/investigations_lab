@@ -23,7 +23,9 @@
 #main .stats .stat .v { font-size: 24px; }
 
 /* Coordination signals */
-#cib-results { padding: 0 14px 14px; display: grid; gap: 14px; }
+#cib-results, #said-results { padding: 0 14px 14px; display: grid; gap: 14px; }
+#said-results > p { margin: 0; }
+#said-results .posts { margin-top: 8px; }
 .sig-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
 .sig { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); }
 .sig-n { display: grid; font-weight: 600; }

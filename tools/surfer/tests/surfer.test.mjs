@@ -6,12 +6,13 @@ import { readFileSync } from 'node:fs';
 globalThis.window = globalThis; globalThis.HTMLElement = globalThis.Node = class {}; globalThis.addEventListener ||= () => {};
 const at = (f) => new URL(`../assets/js/${f}.js`, import.meta.url);
 const { findCoAction, timePrecision, momentsOf, createdTogether, METHOD } = await import(at('co-action'));
-const { rowsFromPosts, groupEvidence, pairEvidence, sameWords, accountIndex, networkOf, packDetection, unpackDetection } = await import(at('evidence'));
+const { rowsFromPosts, groupEvidence, contextLines, pairEvidence, sameWords, accountIndex, networkOf, packDetection, unpackDetection } = await import(at('evidence'));
 const { normalizeRawData, dropRepeats } = await import(at('normalization'));
 const { parseTimestamp, convertCSVToUnified } = await import(at('data-loader'));
 const { generateInvestigationReport, generateCSVReport } = await import(at('report-generator'));
 const { generateCoordinatedCluster, buildDetectionReportCard } = await import(at('synthetic-injection'));
 const { mulberry32 } = await import(at('graph-algorithms'));
+const { said: says, saySame } = await import(at('cib-algorithms'));
 const { ProgressiveFileLoader } = await import(at('performance-utils'));
 const { extractUrlCoshareNetwork } = await import(at('network-extraction'));
 const { postMatchesNode } = await import(at('post-utils'));
@@ -153,6 +154,26 @@ test('the sample: its twelve planted accounts and nobody else', async () => {
   assert.equal(unpackDetection({ suspiciousUsers: ['1'], userScores: [['1', 80]] }), null, 'results of the older method are dropped'); assert.equal(METHOD, 2);
 });
 
+test('what a post says, without what surrounds it', () => {
+  assert.equal(says('#DogThanking Rotten #turkey for Thanksgiving_dinner. Enjoy your meal! #foodpoisoning, #USDA! https://t.co/abc'), 'Rotten turkey for Thanksgiving dinner. Enjoy your meal!');
+  assert.equal(says('.@someone @other_1 The bridge is closed until March'), '. The bridge is closed until March');
+  assert.equal(says('@someone so true, thank you https://t.co/abc #news'), '', 'four words'); assert.equal(says('#one #two #three #four #five #six'), ''); assert.equal(says(null), '');
+  for (const t of ['港口的大桥将关闭维修到三月', 'สะพานที่ท่าเรือจะปิดซ่อมจนถึงเดือนมีนาคม', 'جسر الميناء مغلق للإصلاح حتى آذار']) assert.equal(says(`#x ${t}`), t); // two of these languages have no spaces between words
+  assert.ok(says('word '.repeat(5000)).length <= 500);
+});
+
+test('posts that say nearly the same: every pair, and each post in one set', async () => {
+  const dims = 384, n = 400, r = mulberry32(3), m = new Float32Array(n * dims), users = Array.from({ length: n }, (_, i) => new Set(i % 50 ? [`u${i % 23}`] : [`u${i % 23}`, 'v']));
+  for (let i = 0; i < n; i++) { const c = mulberry32(100 + i % 40); let s = 0; for (let d = 0; d < dims; d++) { m[i * dims + d] = c() - 0.5 + 0.55 * (r() - 0.5); s += m[i * dims + d] ** 2; } for (let d = 0; d < dims; d++) m[i * dims + d] /= Math.sqrt(s); }
+  const near = (i, j) => { let s = 0; for (let d = 0; d < dims; d++) s += m[i * dims + d] * m[j * dims + d]; return s; }, LIMIT = 0.77, like = users.map(u => u.size - 1);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j && near(i, j) >= LIMIT && new Set([...users[i], ...users[j]]).size > 1) like[i]++;
+  const got = await saySame(m, users, dims, LIMIT), all = got.sets.flat();
+  assert.deepEqual([...got.like], like, 'the shortcut leaves nothing out'); assert.ok(like.some(x => x > 2) && like.some(x => x < 9), 'neither all nor none');
+  assert.equal(new Set(all).size, all.length); assert.ok(got.sets.length > 10);
+  for (const [first, ...rest] of got.sets) { assert.ok(rest.every(j => near(first, j) >= LIMIT)); assert.ok(new Set([first, ...rest].flatMap(k => [...users[k]])).size > 1); }
+  const own = await saySame(m, users.map(() => new Set(['only one'])), dims, LIMIT); assert.deepEqual([own.sets.length, Math.max(...own.like)], [0, 0], 'nobody agrees with themselves');
+});
+
 test('planted test posts are found', async () => {
   const { posts, accountIds } = generateCoordinatedCluster({ size: 6, postsPerAccount: 8, baseTime: 1772400000 });
   const card = buildDetectionReportCard(accountIds, await detect([...normalizeRawData(sample), ...posts]));
@@ -172,4 +193,18 @@ test('the report and CSV give counts, escape what platforms send, and pass no ju
   assert.equal(csv.length, 3); assert.ok(csv.some(l => l.includes(`"'${evil}"`))); assert.ok(csv.some(l => l.includes('"Cannot tell"')));
   const none = await detect(posts.slice(0, 2)); assert.equal(none.groups.length, 0);
   assert.ok(generateInvestigationReport(none, posts.slice(0, 2), { file: 'x', made: new Date(0) }).includes('not reached'), 'a report with no groups still opens');
+});
+
+test('posts that say nearly the same: nothing is left unsaid, in the report and in a saved project', async () => {
+  const posts = [0, 1, 2].flatMap(k => ['ann', 'bob'].map((u, i) => ({ platform: 'csv', data: { id: `${k}${u}`, createTime: T0 + k * 90000 + i * 9, desc: `The bridge <b>${k}</b> is closed until March, says ${u}`, urls: [], author: { id: u, uniqueId: u } } })));
+  const det = await detect(posts), report = () => generateInvestigationReport(det, posts, { file: 'x.csv', made: new Date(0) }); assert.equal(det.said, null);
+  assert.ok(report().includes('was not compared')); assert.ok(!contextLines(det.groups[0]).some(l => /meaning/.test(l)));
+  det.said = { failed: true, why: '' }; assert.ok(report().includes('was not compared'));
+  det.groups[0].context.meaning = 0; assert.ok(contextLines(det.groups[0]).some(l => /^No account posted text with nearly the same meaning/.test(l)));
+  det.said = { posts: 5, left: 1, accounts: 2, sets: [{ i: 1, posts: [0, 1, 3], accounts: 2, texts: 3 }] };
+  const kept = unpackDetection(JSON.parse(JSON.stringify(packDetection(det)))); assert.deepEqual(kept.said, det.said);
+  const html = report(), part = html.slice(html.indexOf('<h2>Posts that say nearly the same'), html.indexOf('<h2>How this was counted'));
+  assert.match(part, /<dt>posts read<\/dt><dd>5<\/dd>/); assert.match(part, /The bridge &lt;b&gt;0&lt;\/b&gt; is closed until March, says bob<details><summary>3 posts/); assert.equal(part.match(/@bob/g).length, 2);
+  assert.match(html, /read 5 posts for this and left out 1, which/); assert.ok(!html.includes('was not compared'));
+  assert.ok(!/score|risk|suspicious|coordinated|recommend|likely|finding/i.test(html.replace(/<style>[\s\S]*?<\/style>/, '')), 'no judgement words');
 });

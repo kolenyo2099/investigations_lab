@@ -30,7 +30,7 @@ export function rowsFromPosts(posts) {
       // A retweet carries the links of the post it repeats; counting both would count one act twice.
       links: retweet ? [] : (d.urls || []).map(u => u?.url).filter(Boolean),
       repost: d.repost?.postId ? String(d.repost.postId) : old ? `RT @${old[1]}: ${old[2].slice(0, 80)}` : null,
-      text: d.desc || '', created: Number(a.createTime) || 0, i,
+      text: d.desc || '', own: !retweet, created: Number(a.createTime) || 0, i,
     });
   });
   return rows;
@@ -117,10 +117,14 @@ export function contextLines(g) {
   if (c.created) out.push(`${fmt(c.created)} of ${fmt(c.createdKnown)} accounts with a creation date were created within 24 hours of each other`);
   if (c.names) out.push(`${fmt(c.names)} of ${fmt(n)} accounts have a username at least 80% the same as another's`);
   if (c.text) out.push(`${fmt(c.text)} of ${fmt(n)} accounts posted text with wording similar to another's`);
-  if (c.meaning) out.push(`${fmt(c.meaning)} of ${fmt(n)} accounts posted text with nearly the same meaning as another's`);
+  if (c.meaning !== undefined) out.push(c.meaning ? `${fmt(c.meaning)} of ${fmt(n)} accounts posted text with nearly the same meaning as another's` : 'No account posted text with nearly the same meaning as another\'s');
   if (c.bursts) out.push(`${fmt(c.bursts)} of ${fmt(n)} accounts posted 5 or more times within the time window`);
   return out;
 }
+
+/** Posts that say nearly the same: what was read, and what is in a set. */
+export const readLine = (s) => `${plural(s.posts, 'post')} for this${s.left ? ` and left out ${fmt(s.left)}, which are reposts or have fewer than five words of their own` : ''}`;
+export const setLine = (x) => `${plural(x.accounts, 'account')}, ${plural(x.posts.length, 'post')} ${x.texts > 1 ? `in ${fmt(x.texts)} wordings` : 'in the same words'}`;
 
 /** Whether any post has a time precise enough to compare. */
 export const canCompare = (det) => det.usable && det.precision.timed > det.precision.dateOnly;

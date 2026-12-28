@@ -1085,7 +1085,7 @@ async function resumeFromCheckpoint(checkpoint) {
 window.addEventListener('DOMContentLoaded', () => {
   setTimeout(async () => {
     const checkpoint = await getCheckpoint();
-    if (checkpoint) {
+    if (checkpoint && !rawData?.length) { // with a file open, what is stored belongs to the check that is running now
       const minutes = Math.round((Date.now() - checkpoint.timestamp) / 1000 / 60);
       const hours = Math.floor(minutes / 60);
       const remainingMinutes = minutes % 60;

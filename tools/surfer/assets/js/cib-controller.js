@@ -3,15 +3,15 @@
  */
 import { filteredData, cibDetection, nodes, vizManager, setCibDetection } from './state.js';
 import { saveCheckpoint, clearCheckpoint } from './data-loader.js';
-import { openAccount, renderLegend } from './ui-controller.js';
+import { openAccount, renderLegend, renderPostHTML } from './ui-controller.js';
 import { createWorkerManager } from './worker-utils.js';
 import { toast } from './notifications.js';
 import { escapeAttr, escapeHtml } from './utils.js';
 import { normalizeUserIdentifier } from './post-utils.js';
 import { SIGNALS } from './co-action.js';
-import { SIGNAL_INFO, accountIndex, contextLines, fmt, fmtWindow, plural, rowsFromPosts, signalLine, unpackDetection } from './evidence.js';
+import { SIGNAL_INFO, accountIndex, contextLines, fmt, fmtWindow, plural, readLine, rowsFromPosts, setLine, signalLine, unpackDetection } from './evidence.js';
 
-const TIMEOUT_MS = 15 * 60 * 1000;
+const TIMEOUT_MS = 15 * 60 * 1000; // without a sign of life; reading many posts by meaning can take longer than that in all
 const manager = createWorkerManager('assets/js/cib-worker.js');
 let running = null;
 const $ = (id) => document.getElementById(id);
@@ -31,7 +31,11 @@ async function run() {
     worker = await manager.ensureWorker();
     saveCheckpoint('CIB Detection', 0, { stage: 'Starting the check' }, { includeData: true });
     const result = await new Promise((resolve, reject) => {
+      // A browser can stop a worker in a background tab without saying so.
+      const wait = () => { clearTimeout(timer); timer = setTimeout(() => { manager.markUnhealthy(); reject(new Error('Nothing came back for 15 minutes. Try fewer dates or a shorter time window.')); }, TIMEOUT_MS); };
+      wait();
       onMessage = ({ data: m }) => {
+        wait();
         if (m.type === 'progress') text.textContent = m.message;
         else if (m.type === 'complete') resolve(m.result);
         else if (m.type === 'error') reject(new Error(m.error));
@@ -40,12 +44,11 @@ async function run() {
       worker.addEventListener('message', onMessage);
       cancel.style.display = 'inline-block';
       cancel.addEventListener('click', onCancel);
-      // A browser can stop a worker in a background tab without saying so.
-      timer = setTimeout(() => { manager.markUnhealthy(); reject(new Error('It took more than 15 minutes. Try fewer dates or a shorter time window.')); }, TIMEOUT_MS);
       worker.postMessage({ type: 'detect', rows: rowsFromPosts(filteredData), window: Number($('time-window').value), meaning: $('compare-meaning').checked });
     });
     clearCheckpoint().catch(() => {});
     if (!result) return 'cancelled';
+    if (result.said?.failed) manager.terminate(); // so that another try begins from nothing
     setCibDetection(unpackDetection(result));
     showDetection();
   } catch (err) {
@@ -69,7 +72,7 @@ export function showDetection() {
   const option = document.querySelector('#network-type option[value="coordinationNetwork"]');
   if (option) option.disabled = !cibDetection?.suspiciousUsers.size;
   $('stat-suspicious').textContent = has ? fmt(cibDetection.suspiciousUsers.size) : '0';
-  if (has) displayCIBResults(cibDetection); else $('cib-panel').style.display = 'none';
+  if (has) { displayCIBResults(cibDetection); displaySayings(cibDetection.said); } else $('cib-panel').style.display = $('said-panel').style.display = 'none';
   applyCibFlags();
   if (has && vizManager) {
     vizManager.setMode('risk');
@@ -114,7 +117,7 @@ function displayCIBResults(det) {
     html += '<div class="sig-foot"><button type="button" class="btn sm" id="view-coord-network-btn">Show these accounts as a network</button></div>';
   }
   const by = det.rounds ? `Chance is measured by moving every post by up to ${fmtWindow(det.shift)} at random and counting again, ${det.rounds} times.` : '';
-  html += `<p class="hint">Times are counted within ${fmtWindow(det.window)}. ${by} ${escapeHtml(det.notes || '')}</p>`;
+  html += `<p class="hint">Times are counted within ${fmtWindow(det.window)}. ${by}</p>`;
 
   $('cib-results').innerHTML = html;
   $('cib-panel').style.display = 'block';
@@ -124,4 +127,32 @@ function displayCIBResults(det) {
     sel.value = 'coordinationNetwork';
     sel.dispatchEvent(new Event('change'));
   });
+}
+
+const SETS_SHOWN = 20, POSTS_SHOWN = 100, TITLE = 140;
+/** Posts that say nearly the same, or why there are none to show. It never says nothing. */
+function displaySayings(said) {
+  const ask = (label) => `<div><button type="button" class="btn" id="compare-now">${label}</button></div>`;
+  let html;
+  if (!said) html = `<p>Surfer has not looked for these yet. A language model can read all the posts in view and find them for you. The first time, your browser has to download it, which is 135 MB. Your posts stay on your device.</p>${ask('Compare all posts by meaning')}`;
+  else if (said.failed) html = `<p>${said.why ? `The posts could not be compared. The browser said: ${escapeHtml(said.why)}` : 'The language model could not be loaded, so the posts were not compared. It comes from huggingface.co and cdn.jsdelivr.net, and an ad blocker, a VPN or a strict network can keep it out. Everything else on this page is complete.'}</p>${ask('Try again')}`;
+  else if (!said.posts) html = '<p>There was nothing to compare, because no post in view has five or more words of its own.</p>';
+  else {
+    const set = (x, k) => {
+      const text = filteredData[x.i]?.data?.desc || '', more = x.posts.length - POSTS_SHOWN;
+      return `<li><details${k ? '' : ' open'}><summary><b>“<bdi>${escapeHtml(text.slice(0, TITLE))}${text.length > TITLE ? '…' : ''}</bdi>”</b> ${setLine(x)}</summary>
+        <div class="posts">${x.posts.slice(0, POSTS_SHOWN).map(i => renderPostHTML(filteredData[i], true)).join('')}</div>${more > 0 ? `<p class="hint">The first ${POSTS_SHOWN} of ${fmt(x.posts.length)} are shown.</p>` : ''}</details></li>`;
+    };
+    html = `<p>${said.sets.length ? `<b>${plural(said.accounts, 'account')}</b> wrote nearly the same as somebody else, in ${plural(said.sets.length, 'set')} of posts.` : '<b>No two accounts</b> wrote nearly the same.'} Surfer read ${readLine(said)}.${said.sets.length ? ' The language model that compared them makes mistakes, so please read the posts before you rely on them.' : ''}</p>
+      ${said.sets.length ? `<ul class="sig-groups">${said.sets.slice(0, SETS_SHOWN).map(set).join('')}</ul>` : ''}${said.sets.length > SETS_SHOWN ? `<p class="hint">${fmt(said.sets.length - SETS_SHOWN)} more sets are in the report.</p>` : ''}`;
+  }
+  $('said-results').innerHTML = html;
+  $('said-panel').style.display = 'block';
+  $('said-results').onclick = async ({ target: b }) => {
+    if (b.dataset?.account) return openAccount(b.dataset.account);
+    if (b.id !== 'compare-now') return;
+    $('compare-meaning').checked = true;
+    $('cib-btn').click();
+    if (await detectCIB().catch(() => {}) === 'cancelled') $('compare-meaning').checked = false; else $('said-h').focus({ preventScroll: true }); // joins the check that the click began
+  };
 }

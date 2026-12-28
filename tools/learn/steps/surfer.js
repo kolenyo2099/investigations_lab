@@ -30,6 +30,8 @@ const chart = () => $('#timeline-body canvas'), day = (d) => () => { const r = c
 const WORDS = /This tradegy is on/, post = () => all('#modal-body .post').find(p => WORDS.test(p.textContent)), others = () => /\d+/.exec(post()?.querySelector('.same')?.textContent)?.[0];
 const WHY = 'Same sentence with the same typing mistake as 7 other accounts. Same 4 links as @PETER_DOWNS_UP, each within a minute. No ordinary reason found.';
 
+const judge = () => { K().account('RADEKESOFIA'); if (!$('.verdict input:checked')) { $('.verdict input[value=coordinated]').click(); put('.verdict textarea', WHY); } $('#modal-close').click(); }; // for those who left out part 4: without a verdict there is nothing to save to a case
+
 export default [
   { part: 'Open the file', t: 'Click <b>Choose a file</b> and open the table.', h: '6,463 posts on Twitter from Thanksgiving week 2015. Twitter later told the US Congress that the Internet Research Agency in Russia ran these accounts. Which of them acted together? The example puts the file in for you.', at: () => $('#file-input').closest('label'), instead: true, run: read, done: () => seen($('#csv-mapper-modal')) },
   { t: 'Look at the first rows: <b>one row for each post</b>.', h: 'Who wrote it, when, what, and its links. Move the table sideways to see all of it. Two accounts have the same headline in the same minute. Keep that in mind.', at: '#csv-preview', look: true, free: true },
@@ -51,6 +53,7 @@ export default [
   { t: () => `<b>${people()} accounts</b> in ${found().groups.length} groups acted together. By chance it would be about ${chance()}.`, h: 'So some of these accounts may be here by chance, and the number does not say which. A group is where your reading starts. It proves nothing.', at: '#headline', look: true },
   { t: () => `${n(found().signals.sync.accounts)} accounts posted <b>at the same time</b>, ${n(found().signals.links.accounts)} posted <b>the same links</b>.`, h: () => `At least ${found().signals.sync.need} times, and at least ${found().signals.links.need} different links. Surfer sets these limits itself, so high that chance explains at most 1 in 10 of the pairs.`, at: '.sig-list', look: true },
   { t: 'Below are the <b>groups</b>.', h: 'Accounts that are connected by such pairs form a group. Not everybody in a group acted together with everybody else in it.', at: '.sig-groups', look: true },
+  { t: 'Further down, Surfer can look for <b>posts that say nearly the same</b>.', h: 'A language model then reads all posts in view, also those of accounts in no group. It needs a download of 135 MB, so it is left out here. On these posts it takes about a minute.', at: '#said-panel', look: true, before: () => $('#said-panel').scrollIntoView({ block: 'center' }) },
   { t: 'One thing is <b>different</b> in your own data.', h: () => `There most accounts will be ordinary people. Here all ${n(found().accounts)} are on Twitter’s list, also the ${n(found().accounts - found().suspiciousUsers.size)} in no group. So this file cannot show how often Surfer names an ordinary account by mistake.`, at: '#stats', look: true },
 
   { part: 'Read the posts', enter: check, ...account('SCREAMYMONKEY', 'Click <b>@SCREAMYMONKEY</b>.', 'Numbers cannot say why accounts act together. The posts can help. Begin with the group of two.') },
@@ -74,7 +77,7 @@ export default [
   { t: 'The same accounts as a <b>list</b>.', h: 'Those that acted together most often are at the top. The head of a column sorts by it, a row opens the account. So you can go through all of them and write down a verdict for each.', at: '#table-view', look: true },
 
   { part: 'Change the settings', enter: check, ...settings },
-  { ...within('300', 'Under “Within how long of each other”, choose <b>5 minutes</b>.', 'Does the finding hold with another setting? The box below it also compares texts by their meaning. That needs a download of 135 MB, so it is left out here.'), before: () => { minute = found().suspiciousUsers; } },
+  { ...within('300', 'Under “Within how long of each other”, choose <b>5 minutes</b>.', 'Does the finding hold with another setting?'), before: () => { minute = found().suspiciousUsers; } },
   again(300),
   { t: () => `<b>${people()} accounts</b>, and about ${chance()} by chance.`, h: () => `${[...found().suspiciousUsers].filter(u => minute.has(u)).length} of them were there with 1 minute as well. So the finding does not hang on this one setting.`, at: '#headline', look: true },
   settings,
@@ -95,7 +98,7 @@ export default [
   { t: () => `<b>${$('#synthetic-report b')?.textContent}</b> planted accounts were found.`, h: () => (/^0 /.test($('#synthetic-report b')?.textContent) ? 'In a file this busy, 8 times together can be chance. So a small group can be in your file without being found. Raise the numbers in the fields above to see where the limit lies.' : 'So a group of this size would be found in this file. Lower the numbers in the fields above to see where the limit lies.'), at: '#synthetic-report', look: true },
   { t: 'Click <b>Remove them</b>.', h: 'Made-up posts must not get into your results. Surfer exports nothing until they are gone.', at: '#syn-remove-btn', done: () => !busy() && !seen($('#syn-remove-btn')) },
 
-  { part: 'Save it', async enter() { await explore(); K().account('RADEKESOFIA'); $('.verdict input[value=coordinated]').click(); put('.verdict textarea', WHY); $('#modal-close').click(); }, ...look('Click <b>Look for coordination</b> once more.', 'So that what you save is counted from the real posts only.') },
+  { part: 'Save it', enter: explore, ...look('Click <b>Look for coordination</b> once more.', 'So that what you save is counted from the real posts only.'), before: () => { panel(false); judge(); } },
   settings,
   { t: 'Click <b>Save and export</b>.', h: 'Nothing has left your device so far, and nothing is kept unless you save it.', at: '#section-export summary', done: () => $('#section-export').open },
   { t: 'Choose what you need. Each one is a <b>file</b>.', h: '<b>Project</b>: everything, to go on later. <b>Report</b>: the counts, how they were made, and the posts behind them. <b>Accounts</b>: a table with your verdicts. <b>Network</b>: for other programs.', at: '#section-export .side-stack', look: true, free: true },

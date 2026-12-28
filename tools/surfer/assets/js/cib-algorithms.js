@@ -313,43 +313,54 @@ export async function groupSimilarUsernames(usernameEntries, threshold, yieldFn 
 }
 
 // =========================
-// Embedding similarity helpers
+// What posts say
 // =========================
 
+const MIN_WORDS = 5, MOST = 500; // the model was made for short texts, so of a long one it gets the beginning
+const TAG = String.raw`[^\p{L}\p{M}\p{N}#]*#[\p{L}\p{M}\p{N}_…]+`, ASIDE = /https?:\/\/\S+|@[\p{L}\p{M}\p{N}_…]+/gu;
+const BEFORE = new RegExp(`^(?:${TAG})+`, 'u'), AFTER = new RegExp(String.raw`\s*#[\p{L}\p{M}\p{N}_…]+(?:${TAG})*[^\p{L}\p{M}\p{N}#]*$`, 'u');
+let words = null;
+/** What a post itself says: without links, names, and the hashtags before and after it, which make all posts on a topic look alike. Empty if fewer than five words are left. */
+export function said(text) {
+  const t = String(text || '').slice(0, 2000).replace(ASIDE, ' ').replace(BEFORE, ' ').replace(AFTER, ' ').replace(/[#_\s]+/g, ' ').trim().slice(0, MOST);
+  let n = 0;
+  words ||= new Intl.Segmenter('und', { granularity: 'word' }); // also counts words in languages that do not put spaces between them
+  for (const w of words.segment(t)) if (w.isWordLike && ++n === MIN_WORDS) return t;
+  return '';
+}
+
+const HEAD = 96; // of the 384 numbers of a text: enough to rule out 19 of 20 pairs
 /**
- * Find all pairs of embedding rows with cosine similarity >= threshold.
- * Embeddings are expected to be L2-normalized (cosine == dot product).
- * Exhaustive blocked pairwise comparison over a packed Float32Array —
- * every pair is compared, nothing is sampled.
- *
- * @param {Float32Array} matrix - rowCount × dims, row-major, normalized
- * @param {number} rowCount
- * @param {number} dims
- * @param {number} threshold
- * @param {Function} [shouldPair] - optional (i, j) => boolean pre-filter
- * @param {Function} [yieldFn]
- * @param {Function} [onProgress] - (done, total) over outer rows
- * @returns {Promise<Array<{i: number, j: number, similarity: number}>>}
+ * Which texts say nearly the same. Every pair is compared, and none is kept in memory: a large campaign has millions.
+ * @param {Float32Array} m a row of `dims` numbers for each text, each row of length 1, so that the product of two is their similarity
+ * @param {Set<string>[]} users the accounts that posted each text
+ * @returns {Promise<{like: Uint32Array, sets: number[][]}>} like: how many texts of other accounts agree with each one, and for
+ *   words that several accounts posted, those accounts. sets: a text and all that agree with it, beginning with the text that
+ *   agrees with the most. A text is in one set at most, and each set has two accounts or more.
  */
-export async function findSimilarEmbeddingPairs(matrix, rowCount, dims, threshold, shouldPair = null, yieldFn = null, onProgress = null) {
-  const results = [];
-
-  for (let i = 0; i < rowCount; i++) {
-    const offsetI = i * dims;
-    for (let j = i + 1; j < rowCount; j++) {
-      if (shouldPair && !shouldPair(i, j)) continue;
-      const offsetJ = j * dims;
-      let dot = 0;
-      for (let d = 0; d < dims; d++) {
-        dot += matrix[offsetI + d] * matrix[offsetJ + d];
-      }
-      if (dot >= threshold) {
-        results.push({ i, j, similarity: dot });
-      }
-    }
-    if (yieldFn && i % 64 === 0) await yieldFn();
-    if (onProgress && i % 128 === 0) onProgress(i, rowCount);
+export async function saySame(m, users, dims, limit, yieldFn = null, onProgress = null) {
+  const n = users.length, rest = new Float32Array(n), like = Uint32Array.from(users, u => u.size - 1), taken = new Uint8Array(n), sets = [];
+  for (let i = 0; i < n; i++) { let s = 0; for (let d = HEAD; d < dims; d++) s += m[i * dims + d] ** 2; rest[i] = Math.sqrt(s) + 1e-6; }
+  const agree = (i, j) => {
+    const x = i * dims, y = j * dims; let s = 0, d = 0;
+    for (; d < HEAD && d < dims; d++) s += m[x + d] * m[y + d];
+    if (s + rest[i] * rest[j] < limit) return false; // whatever the other numbers are, they cannot add enough
+    for (; d < dims; d++) s += m[x + d] * m[y + d];
+    return s >= limit;
+  };
+  const others = (i, j) => users[i].size > 1 || users[j].size > 1 || [...users[i]][0] !== [...users[j]][0];
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) if (agree(i, j) && others(i, j)) { like[i]++; like[j]++; }
+    if (i % 64 === 0) { onProgress?.(1 - (1 - i / n) ** 2); await yieldFn?.(); }
   }
-
-  return results;
+  for (const i of Array.from(like.keys()).filter(i => like[i]).sort((a, b) => like[b] - like[a] || a - b)) {
+    if (taken[i]) continue;
+    const set = [i];
+    for (let j = 0; j < n; j++) if (j !== i && !taken[j] && agree(i, j)) set.push(j);
+    if (new Set(set.flatMap(k => [...users[k]])).size < 2) continue;
+    set.forEach(k => { taken[k] = 1; });
+    sets.push(set);
+    if (sets.length % 64 === 0) await yieldFn?.();
+  }
+  return { like, sets };
 }

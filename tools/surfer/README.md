@@ -6,7 +6,7 @@ Surfer finds groups to investigate, not proof of coordination. Fan communities, 
 
 ## What happens to your data
 
-Your file is read in this browser and is never uploaded. Surfer is a static page with no server of its own. It contacts other servers only if you ask it to compare texts by meaning: the first time, the browser downloads a 135 MB language model from huggingface.co and the model runtime from cdn.jsdelivr.net, and keeps both in its cache. No posts or results are sent to either. Otherwise Surfer makes no network requests at all.
+Your file is read in this browser and is never uploaded. Surfer is a static page with no server of its own. It contacts other servers only if you ask it to find posts that say nearly the same: the first time, the browser downloads a 135 MB language model from huggingface.co and the model runtime from cdn.jsdelivr.net, and keeps both in its cache. No posts or results are sent to either. Otherwise Surfer makes no network requests at all.
 
 Exported reports are single HTML files with everything inside and no scripts, so they open offline and contact no server.
 
@@ -16,8 +16,9 @@ Exported reports are single HTML files with everything inside and no scripts, so
 2. The second screen says what Surfer understood: how many posts and accounts, the date range, and what the file can support. A file without links cannot show shared links, and only X/Twitter exports contain retweets.
 3. Choose "Open the explorer". The network appears, with a timeline of posts above it.
 4. Choose "Look for coordination". The headline says how many accounts act together and how many would by chance, and the card below lists the groups.
-5. Click a name in a group, a dot in the network or a row in the table to open the account: with whom it acts and how often, all its posts in the order of time, and which other accounts posted the same words. Choose one of the accounts it acts with to see the two side by side, with every time and every link they had in common.
-6. Switch "Connect accounts by" to "Accounts that act together" to see only those accounts and what links them.
+5. Below that card, choose "Compare all posts by meaning" to find posts that say nearly the same, also in other words or in another language. You can do this whether or not there is a group.
+6. Click a name in a group, a dot in the network or a row in the table to open the account: with whom it acts and how often, all its posts in the order of time, and which other accounts posted the same words. Choose one of the accounts it acts with to see the two side by side, with every time and every link they had in common.
+7. Switch "Connect accounts by" to "Accounts that act together" to see only those accounts and what links them.
 
 ## The example
 
@@ -51,7 +52,17 @@ Surfer looks at three things two accounts can do within a short time of each oth
 
 Surfer also counts, inside each group, how many accounts were created within a day of each other, have similar usernames, wrote similar texts, or posted in bursts. These never put an account in a group. Ordinary accounts share them all the time, and anyone can have a language model reword each post.
 
-Similar wording means that two texts have at least 30% of their five-word sequences in common. If you tick "Also compare what the groups wrote, by meaning", Surfer also compares them with `Xenova/paraphrase-multilingual-MiniLM-L12-v2`, pinned to one revision, which covers about 50 languages. Two texts count as the same from a similarity of 0.85. On 870 sentence pairs in English, Arabic and Spanish that people had scored ([STS17](https://huggingface.co/datasets/mteb/sts17-crosslingual-sts)), that limit found 62% of the pairs with the same meaning and wrongly matched 1% of the unlike ones. Newer compact models were compared in December 2026 and not adopted: at 1% wrong matches this model found 63%, Granite Embedding 97M R2 47% and multilingual E5 small 41%. EmbeddingGemma 2 found 74%, a difference within the margin of error, for a larger download and slower reading.
+Similar wording means that two texts have at least 30% of their five-word sequences in common. Reposts are left out, because they repeat somebody else's words. If all posts were compared by meaning, as described next, Surfer also says how many accounts of the group wrote nearly the same as another one in it.
+
+### Posts that say nearly the same
+
+"Compare all posts by meaning", on the card below the groups, has a language model read every post in view. Surfer then lists the posts of different accounts that say nearly the same, in the same words, in other words or in another language. The box "Also find posts that say nearly the same" in the settings does the same with every check. The list does not change who is in a group. People who react to the same news or wish each other a happy holiday also say nearly the same.
+
+**What is read.** What each post says by itself: without links, without the names of other accounts, and without the hashtags before and after the text, because those make all posts on one topic look alike. Of a long post the first 500 characters are read. Reposts are left out, and so are posts with fewer than five words of their own. The card says how many posts were read and how many were left out.
+
+**What a set is.** The model turns each text into 384 numbers, and two texts count as nearly the same when these numbers agree to 0.85 or more, where 1 is the same. Every text is compared with every other. The text with the most others like it becomes the middle of the first set, together with all that agree with it, then the next one, and so on. A post is in one set at most, and a set has posts of at least two accounts.
+
+**How well it works.** The model is `Xenova/paraphrase-multilingual-MiniLM-L12-v2`, pinned to one revision, which covers about 50 languages. In a test with the 30 articles of the Universal Declaration of Human Rights in six languages, 172 of the 180 texts came into a set with their own article in other languages, one into a wrong set and seven into none. In the example described above it puts posts of 119 accounts into 781 sets. Most of those posts repeat a sentence with another word or hashtag in front. 40 pairs with less than half of their words in common were drawn at random and read: 32 said the same, 6 did so partly, and 2 said something else, such as "Happy Thanksgiving and God bless" and "Happy Thanksgiving That's one hell of a Thanksgiving". On 870 sentence pairs in English, Arabic and Spanish that people had scored ([STS17](https://huggingface.co/datasets/mteb/sts17-crosslingual-sts)), that limit found 62% of the pairs with the same meaning and wrongly matched 1% of the unlike ones. Newer compact models were compared in December 2026 and not adopted: at 1% wrong matches this model found 63%, Granite Embedding 97M R2 47% and multilingual E5 small 41%. EmbeddingGemma 2 found 74%, a difference within the margin of error, for a larger download and slower reading.
 
 ### There is no score
 
@@ -82,13 +93,14 @@ Earlier versions gave each account a score from 0 to 100 and flagged accounts on
 
 ## Large datasets
 
-Reading, parsing and indexing a file run in a background worker, and so do the coordination check, community detection and network measures, so the page stays responsive and shows progress. In a test with an invented 50,000-post X export of about 8,700 accounts, reading took about a second, and the check about 2 seconds with a one-minute window and 6 seconds with a five-minute one. The page paused for up to 0.8 seconds while it stored a recovery copy. Comparing texts by meaning is slower, about 25 seconds per 1,500 texts, but it reads only the posts of the groups that were found. Very dense files with long windows can hold more pairs than a browser can keep; Surfer then asks for a shorter window or fewer dates.
+Reading, parsing and indexing a file run in a background worker, and so do the coordination check, community detection and network measures, so the page stays responsive and shows progress. In a test with an invented 50,000-post X export of about 8,700 accounts, reading took about a second, and the check about 2 seconds with a one-minute window and 6 seconds with a five-minute one. The page paused for up to 0.8 seconds while it stored a recovery copy. Reading what the posts say is slower. On the laptop used for the tests it took about 50 seconds for the 5,512 posts of the example, which is about 70 different texts a second; posts with the same words are read once. So 10,000 different texts take two to three minutes, and 50,000 about twelve, plus about two to compare them with one another. Surfer shows how much is left, you can cancel, and when you look again with other settings it does not read the same posts twice. Keep the page in front while it reads, because a browser can slow down or stop pages in the background. Very dense files with long windows can hold more pairs than a browser can keep; Surfer then asks for a shorter window or fewer dates.
 
 ## Limits
 
 - Surfer only sees what is in the file. A Zeeschuimer export is whatever the browser happened to load, not a sample of the platform.
 - The link and repost checks need links and reposts in the data. TikTok and Instagram exports rarely have reposts.
-- Posts with a date but no time of day are not compared. If times are recorded only to the minute, windows shorter than a minute mean "in the same minute".
+- The language model makes mistakes, mostly with short sentences that begin alike. It can also miss posts that a person would put together. Only the text of a post is read, not its pictures or videos.
+- Posts with a date but no time of day are not compared in time. If times are recorded only to the minute, windows shorter than a minute mean "in the same minute".
 - A group that takes turns, for example posting at a steady ten-minute offset, is missed by a shorter window.
 - Small or loose groups can be missed. In invented crowds of 1,000 accounts over two weeks, with a one-minute window, a group of 8 that posted together 6 times was found in 40 of 40 runs, and a group of 5 that did so 3 times in 29 of 40. During an invented news surge the group of 8 was found in 25 of 40 runs, and in 34 of 40 with a 30-second window.
 - A few unrelated accounts can be listed. With nobody coordinating, 4 of 40 runs listed any account, and 7 of 40 during a surge, usually a single pair. When a real group is present, one to four unrelated accounts were listed beside it on average, as small groups of their own.
@@ -97,9 +109,9 @@ Reading, parsing and indexing a file run in a background worker, and so do the c
 
 ## For developers
 
-There is no build step: serve the folder with any static server and open `index.html`. `node --test tests/surfer.test.mjs` runs the tests, including the check on the invented sample and on the posts of the example. The steps of the example are in `../learn/steps/surfer.js`. With `?learn` in the address Surfer keeps no recovery copy, and hands its parts to the example as `window.kitLearn`.
+There is no build step: serve the folder with any static server and open `index.html`. `node --test tests/surfer.test.mjs` runs the tests, including the check on the invented sample and on the posts of the example. `node tests/e2e.cjs` tests the comparison by meaning in the page itself, with a small stand-in for the language model or, with `ONLINE=1`, the first case with the real one. The steps of the example are in `../learn/steps/surfer.js`. With `?learn` in the address Surfer keeps no recovery copy, and hands its parts to the example as `window.kitLearn`.
 
-Main files in `assets/js/`: `app.js` wires the page; `import-worker.js` reads files; `co-action.js` holds the whole method, counting and chance check, and `cib-worker.js` runs it off the page; `evidence.js` turns a result into the numbers that the screen, report, CSV and case file show; `cib-algorithms.js` normalizes links and compares names and texts; `graph-worker.js` runs community detection and network measures from `graph-algorithms.js`; `visualization.js` draws the network with cosmos.gl 2.5.0, vendored in `vendor/`; `report-generator.js` writes the HTML and CSV reports. `transformers.min.js` is a vendored copy of `@xenova/transformers` 2.17.2. The page uses the toolkit's shared stylesheet, `../shared/toolkit.css`.
+Main files in `assets/js/`: `app.js` wires the page; `import-worker.js` reads files; `co-action.js` holds the whole method, counting and chance check, and `cib-worker.js` runs it off the page; `evidence.js` turns a result into the numbers that the screen, report, CSV and case file show; `cib-algorithms.js` normalizes links and compares names, wordings and meanings; `graph-worker.js` runs community detection and network measures from `graph-algorithms.js`; `visualization.js` draws the network with cosmos.gl 2.5.0, vendored in `vendor/`; `report-generator.js` writes the HTML and CSV reports. `transformers.min.js` is a vendored copy of `@xenova/transformers` 2.17.2. The page uses the toolkit's shared stylesheet, `../shared/toolkit.css`.
 
 ## With the rest of the kit
 

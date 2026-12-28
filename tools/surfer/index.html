@@ -61,7 +61,7 @@
               <div><dt>Saved projects</dt><dd>A .json.gz file saved from Surfer, with its results and settings.</dd></div>
               <div><dt>Size</dt><dd>Tested with 50,000 posts. Larger files work but the network view gets slow.</dd></div>
             </dl>
-            <details class="fmt-d"><summary>What gets downloaded, and what is kept</summary><p>Nothing, unless you ask Surfer to compare texts by meaning: that fetches a 135&nbsp;MB multilingual model from huggingface.co and the code that runs it from cdn.jsdelivr.net, once. No posts are sent to either.</p></details>
+            <details class="fmt-d"><summary>What gets downloaded, and what is kept</summary><p>Nothing, unless you ask Surfer to find posts that say nearly the same: that fetches a 135&nbsp;MB multilingual model from huggingface.co and the code that runs it from cdn.jsdelivr.net, once. No posts are sent to either.</p></details>
       </div>
 
           <aside class="imp-side" aria-label="Samples">
@@ -131,8 +131,8 @@
             </select>
           </label>
           <p class="hint">Two accounts must do so repeatedly. Surfer measures how often that happens by chance in your data and asks for more than that. On busy days a shorter time tells more apart.</p>
-          <label class="chk" style="margin-top:10px"><input type="checkbox" id="compare-meaning"> Also compare what the groups wrote, by meaning</label>
-          <p class="hint">Downloads a 135 MB language model once. It adds a count to each group and does not change who is in it.</p>
+          <label class="chk" style="margin-top:10px"><input type="checkbox" id="compare-meaning"> Also find posts that say nearly the same</label>
+          <p class="hint">With every check, a language model then also reads all the posts in view, in about 50 languages. Your browser downloads it once, 135 MB. It does not change who is in a group.</p>
         </section>
 
         <section class="fsec">
@@ -266,6 +266,17 @@
             </div>
           </div>
           <div id="cib-results"></div>
+        </section>
+
+        <section class="card" id="said-panel" style="display:none" aria-labelledby="said-h">
+          <div class="card-h">
+            <div>
+              <h3 id="said-h" tabindex="-1">Posts that say nearly the same</h3>
+              <p class="sub">In the same words, in other words, or in another language. People who react to the same news
+                say the same things too, so nobody is put in a group because of this.</p>
+            </div>
+          </div>
+          <div id="said-results"></div>
         </section>
 
         <section class="card" id="timeline-strip" aria-labelledby="tl-h">

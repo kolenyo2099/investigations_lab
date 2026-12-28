@@ -143,10 +143,11 @@ export function postsOf(node) {
   return [[...own], all.filter(p => !own.has(p))];
 }
 
-export function renderPostHTML(p) {
+/** @param {boolean} [open] whether the name opens the window of the account; not inside that window itself */
+export function renderPostHTML(p, open = false) {
   const d = p?.data || {}, name = d.author?.uniqueId, text = d.desc || '', url = safeExternalUrl(postUrl(p)), eng = postEngagement(p), place = d._instagram?.location?.name;
   const links = (d.urls || []).map(u => u?.url).filter(u => u && !text.includes(u)), same = sameWords(inView(), p);
-  return `<div class="post"><div class="post-h"><b>${name ? `@${escapeHtml(name)}` : '(unknown user)'}</b> <span class="hint">${when(d.createTime)}${eng ? ` · engagement ${fmt(eng)}` : ''}${place ? ` · ${escapeHtml(place)}` : ''}</span>${url ? ` <a href="${escapeAttr(url)}" target="_blank" rel="noopener">view post</a>` : ''}</div>
+  return `<div class="post"><div class="post-h">${open && name ? `<button type="button" class="lnk" data-account="${escapeAttr(name)}">@${escapeHtml(name)}</button>` : `<b>${name ? `@${escapeHtml(name)}` : '(unknown user)'}</b>`} <span class="hint">${when(d.createTime)}${eng ? ` · engagement ${fmt(eng)}` : ''}${place ? ` · ${escapeHtml(place)}` : ''}</span>${url ? ` <a href="${escapeAttr(url)}" target="_blank" rel="noopener">view post</a>` : ''}</div>
     <div>${escapeHtml(text.slice(0, 600))}${text.length > 600 ? '…' : ''}</div>
     ${links.length ? `<div class="hint">Link: ${links.map(escapeHtml).join(', ')}</div>` : ''}
     ${same.length ? `<div class="hint same">The same words from ${plural(same.length, 'other account')}: ${same.slice(0, 6).map(n => `@${escapeHtml(n)}`).join(', ')}${same.length > 6 ? ` and ${fmt(same.length - 6)} more` : ''}</div>` : ''}
