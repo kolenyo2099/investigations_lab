@@ -16,14 +16,14 @@ const small = () => map().getContainer().clientHeight < 400, close = (q) => asyn
 const marked = () => (txt('#probe-counts').match(/\d+/g) || [0, 0]).map(Number), loaded = (name) => all('.region-row').find(r => r.textContent.includes(name));
 
 // What the parts before have done, for people who begin later
-async function go(q) { put('#coord-input', q.join(', ')); press('#coord-go'); await until(there(q), 9000); press('#area-view-btn'); await sleep(300); await until(chosen, 9000); }
+async function go(q) { put('#coord-input', q.join(', ')); press('#coord-go'); await until(there(q), 20000); press('#area-view-btn'); await sleep(300); await until(chosen, 20000); }
 const there = ([lat, lon]) => () => { const c = map().getCenter(); return Math.abs(c.lat - lat) < .01 && Math.abs(c.lng - lon) < .01 && !map().isMoving(); }, chosen = () => !map().isMoving() && (seen($('#change-baseline-select')) ? $('#change-baseline-select').options.length > 1 : $('#period-select').options.length > 1 && seen($('#period-select')));
 const compared = () => view()?.kind === 'change' && seen(row(1)()) && !map().isMoving(), costs = () => /^Download/.test(txt('#change-compute-btn')) && !$('#change-compute-btn').disabled;
-async function compare() { await until(K, 15000); press('#mode-change-btn'); await go(HILLS); put('#change-baseline-select', '2017/01'); put('#change-compare-select', '2018/01'); press('#change-compute-btn'); await until(costs, 9000); press('#change-compute-btn'); await until(compared, 20000); }
-async function chose() { await compare(); press(row(1)); await until(opened(1), 9000); }
-async function one() { await compare(); press('#mode-similarity-btn'); press(() => loaded('January 2017').querySelector('button')); await until(() => !loaded('January 2017'), 5000); }
-async function taught() { await one(); press('#mode-probe-btn'); for (const q of YES) { await until(ready(q), 9000); clickAt(spot(q)()); } press('#probe-negative-btn'); for (const q of NO) { await until(ready(q), 9000); clickAt(spot(q)()); } press('#probe-train-btn'); await until(() => view()?.kind === 'concept', 9000); }
-async function tested() { await taught(); await go(SOUTH); put('#period-select', '2018/01'); press('#load-btn'); await until(() => loaded('Area 2') && !$('#probe-train-btn').disabled, 20000); press('#probe-train-btn'); await until(() => view()?.kind === 'concept', 9000); if (!$('#probe-exclude-training-chk').checked) press('#probe-exclude-training-chk'); await until(() => seen(row(1)()), 5000); }
+async function compare() { await until(K, 15000); press('#mode-change-btn'); await go(HILLS); put('#change-baseline-select', '2017/01'); put('#change-compare-select', '2018/01'); press('#change-compute-btn'); await until(costs, 20000); press('#change-compute-btn'); await until(compared, 20000); }
+async function chose() { await compare(); press(row(1)); await until(opened(1), 20000); }
+async function one() { await compare(); press('#mode-similarity-btn'); press(() => loaded('January 2017').querySelector('button')); await until(() => !loaded('January 2017'), 20000); }
+async function taught() { await one(); press('#mode-probe-btn'); for (const q of YES) { await until(ready(q), 20000); clickAt(spot(q)()); } press('#probe-negative-btn'); for (const q of NO) { await until(ready(q), 20000); clickAt(spot(q)()); } press('#probe-train-btn'); await until(() => view()?.kind === 'concept', 20000); }
+async function tested() { await taught(); await go(SOUTH); put('#period-select', '2018/01'); press('#load-btn'); await until(() => loaded('Area 2') && !$('#probe-train-btn').disabled, 20000); press('#probe-train-btn'); await until(() => view()?.kind === 'concept', 20000); if (!$('#probe-exclude-training-chk').checked) press('#probe-exclude-training-chk'); await until(() => seen(row(1)()), 20000); }
 
 const label = (q, i, l, yes, t, h) => ({ count: `${yes ? 'Camp' : 'Something else'} ${i + 1} of ${l.length}`, t, h, at: '#map', spot: spot(q), run: () => clickAt(spot(q)()), before: close(q), done: () => marked()[yes ? 0 : 1] > i });
 
