@@ -515,7 +515,7 @@
       "name": "HRC Transcribe",
       "summary": "Extract the audio from video and transcribe it with Whisper, entirely in the browser.",
       "launch": "transcribe/",
-      "needs": "Downloads a speech model of about 560 MB the first time, and is much faster on a computer with a recent graphics card.",
+      "needs": "Downloads a speech model the first time: about 560 MB with a recent graphics card, about 865 MB without one. Without one it is also much slower.",
       "image": "images/tools/transcriber.jpg"
     },
     {

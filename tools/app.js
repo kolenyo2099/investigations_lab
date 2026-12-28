@@ -117,7 +117,7 @@ const TOOLS = [
         summary: 'Transcribe audio and video in many languages. Machine transcripts can contain invented text, so check every quote against the audio.',
         files: 'Your recording stays on your computer.', custody: true,
         contacts: 'Hugging Face, once, for the Whisper model; jsDelivr for the code libraries.',
-        download: '560 MB'
+        download: '564 MB, or 865 MB without a graphics card'
     },
     {
         id: 'translate', name: 'HRC Translate', stage: 'analyze', takes: ['text'], url: './translate/',

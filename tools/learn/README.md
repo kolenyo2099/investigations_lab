@@ -2,7 +2,7 @@
 
 `learn/?standpoint` opens the real tool in a frame, with a guide beside it that leads through one example from beginning to end. A yellow ring shows what to press, and a short text says why. People do each step themselves, have it done for them, or press “Play” and watch. While the guide runs, only what the step is about reacts, so nobody gets lost. Each part can be opened on its own: `learn/?standpoint#5` starts with the fifth. `learn/` without a tool lists all examples.
 
-Nothing is rehearsed or filmed: the steps use the tool as a person would, so what they show is what the tool does today.
+Nothing is filmed: the steps use the tool as a person would, so what they show is what the tool does today. Where a model would be a large download, the example brings along what that model made of its material, unchanged, and the step says so.
 
 | File | What it is |
 | --- | --- |
