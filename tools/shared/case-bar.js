@@ -203,8 +203,8 @@ button.lnk{border:0;background:none;padding:0;height:24px;color:#1747a6;text-dec
   const ADAPT = {
     autobolt: {
       offer: () => [...document.querySelectorAll('.links a[href*="geolocator/#"]')].map((a, i) => {
-        const [lat, lng] = a.hash.slice(1).split(',').map(Number), row = a.closest('.links').parentElement, near = row.querySelector('.s')?.textContent || '', share = row.querySelector('.w')?.textContent || '';
-        return { title: `AutoBolt lead ${i + 1}${near ? ': ' + near.replace('Nearest listed city: ', 'near ') : ''}`, text: `${share ? `The model put ${share} of its weight on this area. ` : ''}A lead from the image alone, for the centre of a large cell, not a location.`, kind: 'place', place: { lat, lng }, made: { by: 'AutoBolt (StreetCLIP)' }, pick: i < 3 };
+        const [lat, lng] = a.hash.slice(1).split(',').map(Number), row = a.closest('.links').parentElement, $ = (s) => row.querySelector(s)?.textContent.trim() || '';
+        return { title: `AutoBolt place ${i + 1}: ${$('.t')}`, text: `The model put ${$('.w')} of its weight within 150 km of here, ${$('.s')}. This is where to look, not where the photo was taken.`, kind: 'place', place: { lat, lng }, made: { by: 'AutoBolt (StreetCLIP)' }, pick: i < 3 };
       })
     },
     'ch-ch-changes': {

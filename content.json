@@ -424,9 +424,9 @@
       "stage": "verify",
       "kind": "browser",
       "name": "AutoBolt",
-      "summary": "Suggest the likely region of a street-level photo as a lead to check in Geolocator. Half of its guesses on our test photos were more than 477 km off, so every lead needs verifying.",
+      "summary": "Give it a photo and it shades the part of the world to search first, then lists five places to check in Geolocator. Half of its first places on our outdoor test photos were more than 190 km off, so every one of them needs verifying.",
       "launch": "autobolt/",
-      "needs": "Downloads a 167 MB model the first time you open it.",
+      "needs": "Downloads a 167 MB model the first time you use it.",
       "image": "images/tools/autobolt.jpg"
     },
     {

@@ -48,10 +48,11 @@ const TOOLS = [
     },
     {
         id: 'autobolt', name: 'AutoBolt', stage: 'verify', takes: ['photo'], url: './autobolt/',
-        summary: 'Suggest the likely region of a street-level photo, as a lead to check in Geolocator. On our test set half of the guesses were more than 477 km away.',
+        summary: 'Shade the part of the world where a photo was most likely taken, and get five places to check in Geolocator. On our outdoor test photos half of its first places were more than 190 km off, so it tells you where to look and never where the photo was taken.',
         files: 'Your photo stays on your computer.', custody: true,
-        contacts: 'Hugging Face, once, for the StreetCLIP model (non-commercial licence).',
-        download: '167 MB + 29 MB'
+        contacts: 'Hugging Face, once, for the StreetCLIP model (non-commercial licence), and jsDelivr, once, for the program that runs it.',
+        download: '167 MB + 29 MB',
+        read: [['verification', 'Digital Verification']]
     },
     {
         id: 'skyline', name: 'Skyline Finder', stage: 'verify', takes: ['photo'], url: './skyline/',
