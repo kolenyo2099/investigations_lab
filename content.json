@@ -289,6 +289,7 @@
       "summary": "From a better browser history to the Internet Archive and scripted archiving: keep a research trail you can trace back.",
       "file": "sheets/archiving.docx",
       "tools": [
+        "keepsake",
         "hrc-archiver",
         "save-to-sheets"
       ],
@@ -328,7 +329,8 @@
       "summary": "Decide what counts as an event, collect events from existing data and web searches, and put them on a map and a timeline.",
       "file": "sheets/event-dataset.docx",
       "tools": [
-        "events"
+        "events",
+        "keepsake"
       ]
     }
   ],
@@ -360,6 +362,16 @@
       "store": "https://chromewebstore.google.com/detail/canary/pkkcfnnmfifdcgmmeedmocaddmaflnoc",
       "source": "https://github.com/kolenyo2099/canary-lite",
       "needs": "Needs Chrome on a laptop or desktop."
+    },
+    {
+      "id": "keepsake",
+      "stage": "preserve",
+      "kind": "browser",
+      "name": "Keepsake",
+      "summary": "Keep a web page as evidence, from your own browser: a picture from top to bottom, its code, images and videos, a fingerprint of every file, two independent time stamps, and a report with what the Berkeley Protocol asks for.",
+      "launch": "keepsake/",
+      "needs": "Works best in Chrome, Edge or Brave on a laptop or desktop.",
+      "image": "images/tools/keepsake.jpg"
     },
     {
       "id": "hrc-archiver",

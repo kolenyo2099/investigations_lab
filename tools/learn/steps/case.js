@@ -61,7 +61,7 @@ export default [
   { ...close },
   { t: 'Click <b>Add a link</b>.', h: 'The page asks for an address. The example gives the report of the attack by the news agency AP and Frontline.', at: '#view [data-act=add-link]', instead: true, run() { win.prompt = () => REPORT; $('#view [data-act=add-link]').click(); }, done: () => dlg().open && !!s(2) },
   { t: 'Give it a <b>name</b> that says what it is.', at: '#dlg [name=name]', text: PAPER, any: true },
-  { t: 'A link can break. <b>Archive</b> the page.', h: 'These buttons ask an archive to keep a public copy. The archive then knows that someone is interested in the page. Safer: save the page yourself and add it here as a file.', at: () => $('#dlg a[href*="web.archive.org/save"]')?.closest('.acts'), look: true },
+  { t: 'A link can break. <b>Keep</b> the page.', h: 'Keepsake copies the page from your own browser, and the copy stays with you. The buttons below it ask a public archive instead. The archive then knows that someone is interested in the page.', at: () => $('#dlg a[href*="keepsake"]')?.parentElement.parentElement, look: true },
   { ...save(), done: () => s(2).name !== REPORT },
   { ...close },
   { t: 'Two sources: a <b>file</b> and a <b>link</b>.', h: 'Of the photo there is a fingerprint and a copy. Of the link there is only the address, until someone saves the page. <b>Save the list of sources (.csv)</b> makes a table of them.', at: '#view .card', look: true },

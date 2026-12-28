@@ -195,7 +195,7 @@
       if (r.type === 'subject') for (const f of live('finding')) if (f.subjects?.includes(id)) out.push({ ...f, subjects: f.subjects.filter(x => x !== id), updated: t });
       await writeRows(out);
     }),
-    // A source is known by the hash of its file, or by its address when there is no file.
+    // A source is known by the hash of its file, or by its address when there is no file. A link that was saved before gets the file that was later made of it.
     async source(s, onPart) {
       if (s.id) return api.get(s.id);
       const sha256 = s.sha256 || (s.file ? await hash(s.file, onPart) : null), f = s.file;
@@ -203,7 +203,8 @@
         const all = live('source'), same = all.filter(x => x.name === s.name); // a name alone is only good enough when it can mean one source
         const had = sha256 ? all.find(x => x.sha256 === sha256) : s.url ? all.find(x => x.url === s.url) : same.length === 1 ? same[0] : same.find(x => !x.sha256 && !x.url);
         if (had) return structuredClone(had);
-        const r = { id: uid(), type: 'source', n: nextN('source'), kind: sha256 ? 'file' : s.url ? 'link' : 'other', name: s.name || f?.name || s.url || 'Unnamed source', url: s.url || '', sha256, size: s.size ?? f?.size ?? null, mime: s.mime ?? f?.type ?? '', modified: s.modified || (f?.lastModified ? new Date(f.lastModified).toISOString() : null), collected: s.collected || null, collector: s.collector || '', how: s.how || '', note: s.note || '', copy: null, created: now(), updated: now() };
+        const was = sha256 && s.url && all.find(x => x.url === s.url && !x.sha256) || null;
+        const r = { id: uid(), type: 'source', n: was?.n ?? nextN('source'), created: now(), copy: null, ...was, kind: sha256 ? 'file' : s.url ? 'link' : 'other', name: was && was.name !== was.url && was.name || s.name || f?.name || s.url || 'Unnamed source', url: s.url || '', sha256, size: s.size ?? f?.size ?? null, mime: s.mime ?? f?.type ?? '', modified: s.modified || (f?.lastModified ? new Date(f.lastModified).toISOString() : null), collected: s.collected || was?.collected || null, collector: s.collector || was?.collector || '', how: [was?.how, s.how].filter(Boolean).join(' '), note: [was?.note, s.note].filter(Boolean).join(' '), updated: now() };
         await writeRows([r]); return structuredClone(r);
       });
     },

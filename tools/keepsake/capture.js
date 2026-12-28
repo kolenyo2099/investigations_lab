@@ -1,0 +1,319 @@
+// The Keepsake button. The bookmark carries this whole file, and the browser runs it inside the page that is being kept.
+// Strict sites refuse outside scripts, innerHTML and style attributes, and may replace the browser's own functions, so
+// this uses none of the first three and takes the functions it needs from an empty frame of its own.
+// Comments may only stand on lines of their own: app.js drops those lines when it makes the bookmark.
+(async () => {
+  const TOOL = '__TOOL__', VERSION = 1, SCREENS = 60, BIGGEST = 1e9;
+  if (document.querySelector('keepsake-panel')) return;
+  const started = new Date(), notes = [], files = [], sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids); return e; };
+
+  // ---------------------------------------------------------------- the panel
+  const host = document.createElement('keepsake-panel'), root = host.attachShadow({ mode: 'closed' }), sheet = new CSSStyleSheet();
+  sheet.replaceSync(`:host{all:initial}*{box-sizing:border-box}iframe{display:none}
+section{position:fixed;z-index:2147483647;inset:16px 16px auto auto;margin:0;width:min(400px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;padding:18px 20px;border:1px solid #7a8491;border-radius:3px;background:#fff;color:#0f1720;font:15px/1.5 system-ui,sans-serif;box-shadow:0 8px 30px rgba(8,17,31,.35);color-scheme:light;text-align:left}
+h2{margin:0 0 8px;font-size:18px;line-height:1.25}p{margin:0 0 10px}ul{margin:0 0 10px;padding-left:18px}label{display:flex;gap:8px;margin:0 0 6px;align-items:baseline}
+div{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}button{font:600 14px/1 system-ui,sans-serif;min-height:36px;padding:0 14px;border-radius:3px;border:1px solid #7a8491;background:#fff;color:#0f1720;cursor:pointer}button.main{background:#1747a6;border-color:#1747a6;color:#fff}
+:focus-visible{outline:2px solid #0f1720;outline-offset:2px;box-shadow:0 0 0 5px #ffe26a}progress{width:100%;accent-color:#1747a6}`);
+  root.adoptedStyleSheets = [sheet];
+  // It floats beside the page, which stays usable: cookie notices can be closed and videos started while it is open.
+  const box = el('section', { popover: 'manual' }), spare = el('iframe', { title: '' });
+  box.setAttribute('role', 'dialog'); box.setAttribute('aria-labelledby', 't'); root.append(box, spare); (document.querySelector('dialog:modal') || document.documentElement).append(host);
+  for (const ev of ['keydown', 'keyup', 'keypress', 'click', 'mousedown', 'pointerdown', 'focusin']) host.addEventListener(ev, e => e.stopPropagation());
+  const own = spare.contentWindow, digest = own.crypto.subtle;
+  let onStop = null; const leave = [];
+  const close = () => { onStop?.(); leave.forEach(f => f()); host.remove(); };
+  box.addEventListener('keydown', e => { if (e.key === 'Escape') onStop ? onStop() : close(); });
+  // Shows a title, some text and buttons, and waits until one is pressed. Without buttons it shows and goes on.
+  const say = (title, body, ...buttons) => new Promise(done => {
+    box.replaceChildren(el('h2', { id: 't', textContent: title }), ...body.map(b => typeof b === 'string' ? el('p', { textContent: b }) : b),
+      el('div', {}, ...buttons.map(([text, value], i) => el('button', { type: 'button', textContent: text, className: i ? '' : 'main', onclick: () => done(value) }))));
+    if (!box.matches(':popover-open')) box.showPopover(); box.querySelector('button')?.focus({ preventScroll: true }); if (!buttons.length) done();
+  });
+  // A step that can be cut short: stopping keeps what there is so far.
+  let stopped = false; const step = (title, text, label = 'Stop here') => { stopped = false; const p = el('p', { textContent: text }); box.setAttribute('aria-live', 'polite'); say(title, [p], [label, 0]).then(() => { stopped = true; }); onStop = () => { stopped = true; }; return (t) => { p.textContent = t; }; };
+
+  // ---------------------------------------------------------------- how the page scrolls
+  const page = document.scrollingElement || document.documentElement;
+  let scroller = page;
+  // Some web apps scroll a box inside the page.
+  if (page.scrollHeight < innerHeight + 60) {
+    let best = innerWidth * innerHeight * .2;
+    for (const e of document.querySelectorAll('body *')) if (e.scrollHeight > e.clientHeight + 60 && e.clientWidth * e.clientHeight > best && /auto|scroll|overlay/.test(getComputedStyle(e).overflowY)) { best = e.clientWidth * e.clientHeight; scroller = e; }
+  }
+  const inner = scroller !== page, home = scroller.scrollTop;
+  const to = (y) => scroller.scrollTo({ top: y, behavior: 'instant' }), end = () => scroller.scrollHeight - (inner ? scroller.clientHeight : innerHeight);
+  const area = () => { if (!inner) return { x: 0, y: 0, w: document.documentElement.clientWidth || innerWidth, h: innerHeight }; const r = scroller.getBoundingClientRect(), x = Math.max(0, r.left + scroller.clientLeft), y = Math.max(0, r.top + scroller.clientTop); return { x, y, w: Math.min(scroller.clientWidth, innerWidth - x), h: Math.min(scroller.clientHeight, innerHeight - y) }; };
+
+  // ---------------------------------------------------------------- 1. ask
+  const deep = (sel) => { const out = []; for (const r of roots()) out.push(...r.querySelectorAll(sel)); return out; };
+  function roots(from = document, all = [from]) { for (const e of from.querySelectorAll('*')) if (e.shadowRoot && e !== host) { all.push(e.shadowRoot); roots(e.shadowRoot, all); } return all; }
+  const secure = !!navigator.mediaDevices?.getDisplayMedia, allowed = document.featurePolicy?.allowsFeature?.('display-capture') !== false, tabs = !!window.CaptureController && !!window.MediaStreamTrackProcessor;
+  const all = el('input', { type: 'radio', name: 'k', checked: true }), one = el('input', { type: 'radio', name: 'k' });
+  const go = await say('Keep this page as evidence', [
+    'First make the page look the way you want to keep it: close cookie notices, open the comments and unfold any text that has been cut off. You can do that while this box is open. If the page has a video that matters, Keepsake will offer to record it.',
+    ...(secure && tabs ? [allowed ? 'Your browser will then ask whether this tab may be seen. Please choose to allow it, because that is how the page is photographed. The pictures stay on your computer.' : 'This site does not allow its own tab to be photographed, so a small window will open and ask you to choose this tab from a list.'] : ['This browser cannot photograph the page from here, so you will be asked to add a picture of it afterwards.']),
+    el('label', {}, all, `The whole page, up to ${SCREENS} screens`), el('label', {}, one, 'Only what is on the screen now')], ['Keep this page', 1], ['Cancel', 0]);
+  if (!go) return close();
+  // Pages can change their address and title by themselves, while they scroll or when a video ends. These are the ones that count.
+  const whole = all.checked, address = location.href, title = document.title, here = address.split('#')[0];
+
+  // ---------------------------------------------------------------- the tab as a stream of pictures
+  let stream = null, track = null, last = null, lastAt = 0;
+  if (secure && tabs) {
+    let media = navigator.mediaDevices, pop = null; const ctl = new CaptureController();
+    try {
+      if (!allowed) {
+        pop = own.open('', '_blank', 'popup,width=460,height=320'); if (!pop) throw 0;
+        pop.document.title = 'Keepsake'; const b = pop.document.createElement('button'); b.textContent = `Choose the tab called “${document.title.slice(0, 80)}”`; b.style.cssText = 'font:600 16px system-ui;padding:14px;margin:24px'; pop.document.body.append(b);
+        say('Please go to the small window', ['Press the button in it, and choose this tab from the list that your browser shows.']);
+        await new Promise((ok, no) => { b.onclick = ok; const t = setInterval(() => { if (pop.closed) { clearInterval(t); no(0); } }, 300); leave.push(() => clearInterval(t)); });
+        media = pop.navigator.mediaDevices;
+      } else say('Waiting for your browser', ['Please allow this tab to be seen in the question your browser is showing.']);
+      const px = Math.max(1, devicePixelRatio);
+      stream = await media.getDisplayMedia({ video: { displaySurface: 'browser', width: { ideal: Math.ceil(innerWidth * px) }, height: { ideal: Math.ceil(innerHeight * px) }, frameRate: { ideal: 30 } }, audio: true, ...(allowed ? { preferCurrentTab: true, selfBrowserSurface: 'include', controller: ctl } : { selfBrowserSurface: 'exclude' }) });
+      track = stream.getVideoTracks()[0]; leave.push(() => { stream.getTracks().forEach(t => t.stop()); last?.close(); last = null; pop?.close(); });
+      if (track.getSettings().displaySurface !== 'browser') throw 0;
+      const reader = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable.getReader();
+      (async () => { for (;;) { const { value, done } = await reader.read(); if (done) break; last?.close(); last = value; lastAt = performance.now(); } })().catch(() => {});
+      await sleep(700);
+    } catch (e) { stream?.getTracks().forEach(t => t.stop()); track = null; pop?.close(); notes.push(e?.name === 'NotAllowedError' ? 'The page was not photographed, because the browser was not allowed to see the tab.' : `The page could not be photographed from here${e?.message ? ` (${e.message})` : ''}.`); }
+  } else notes.push(secure ? 'This browser cannot photograph a page from inside it.' : 'The page could not be photographed from here, because the site has no secure (https) connection.');
+
+  // ---------------------------------------------------------------- 2. let everything load
+  // Many sites load pictures and text only when they come into view, so go through the page once before photographing it.
+  const inView = () => deep('img').filter(i => { const r = i.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 2; });
+  const settle = async (most = 1500) => { const t = performance.now(); await sleep(180); while (performance.now() - t < most && !inView().every(i => i.complete)) await sleep(80); };
+  // Channels such as Telegram's load older messages whenever the top is reached, which pushes everything down. The top is
+  // then the place that stays put: what was first when the button was pressed.
+  let first = home;
+  const top0 = async () => { first = 0; for (let n = 0; n < 4; n++) { to(first); await settle(); if (Math.abs(scroller.scrollTop - first) < 3) break; first = scroller.scrollTop; } };
+  // A long list, such as the posts of an account, holds only what is near the screen and takes the rest out of the page as it
+  // goes by. What is taken out on the way down is kept too, with the height at which it stood, because some lists use their
+  // boxes again further down. Two parts are the same when their links and words are, whatever they count.
+  const gone = new Map(), origin = new WeakMap(), height = new WeakMap(), key = (n) => `${[n, ...n.querySelectorAll('a[href]')].map(a => a.href || '').join(' ')}|${n.textContent.replace(/[\d.,]+\w?/g, '')}`;
+  const stands = (e) => e.getBoundingClientRect().top + scroller.scrollTop, look = () => { for (const e of document.body.querySelectorAll('*')) height.set(e, stands(e)); };
+  const watch = new own.MutationObserver(all => { for (const m of all) for (const n of m.removedNodes) { origin.set(n, m.target); if (height.has(n) && gone.size < 5000 && !n.matches('script,style,link,template') && (n.textContent.trim().length > 20 || n.querySelector('a img,video'))) gone.set(key(n), n); } });
+  performance.setResourceTimingBufferSize(20000);
+  if (whole && end() > 0) {
+    const tell = step('Loading the whole page', 'Keepsake is scrolling down so that everything on the page loads.');
+    await top0(); watch.observe(document.body, { childList: true, subtree: true }); look(); const down = () => scroller.scrollTop - first, h = area().h;
+    for (let n = 2; n <= SCREENS && !stopped; n++) {
+      to(scroller.scrollTop + h * .9); tell(`Screen ${n} of ${(end() - first) / h > SCREENS ? `at most ${SCREENS}` : `about ${Math.max(n, Math.ceil((end() - first) / h) + 1)}`}. On a page without an end, press the button when you have seen enough.`);
+      await settle(); look(); if (scroller.scrollTop >= end() - 2) { await sleep(900); look(); if (scroller.scrollTop >= end() - 2) break; }
+    }
+    if (stopped) notes.push('The person keeping the page stopped the scrolling before the end of the page.');
+    else if (scroller.scrollTop < end() - 2) notes.push(`The page is longer than ${SCREENS} screens. What lies below that was not kept.`);
+  }
+  const deepest = whole ? Math.min(scroller.scrollTop, end()) : home;
+  if (whole && deepest > 0) { look(); to(first); await settle(); }
+  watch.disconnect();
+
+  // ---------------------------------------------------------------- 3. what the page is made of
+  await say('Copying the page', ['This takes a few seconds.']);
+  const EXT = { 'image/jpeg': 'jpg', 'image/svg+xml': 'svg', 'image/x-icon': 'ico', 'image/vnd.microsoft.icon': 'ico', 'text/css': 'css', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'video/quicktime': 'mov', 'video/mp2t': 'ts', 'text/vtt': 'vtt', 'application/font-woff2': 'woff2', 'application/font-woff': 'woff', 'application/pdf': 'pdf' };
+  const ending = (type, url) => EXT[type] || /^(?:image|audio|video|font)\/([a-z0-9]{2,5})$/.exec(type)?.[1] || /\.([a-z0-9]{2,5})$/i.exec(new URL(url).pathname)?.[1]?.toLowerCase() || 'bin';
+  const add = (name, blob, more = {}) => { files.push({ name, blob, ...more }); return name; };
+  const serial = (d) => {
+    const e = d.documentElement, tag = e.cloneNode(false).outerHTML.replace(/<\/[^>]*>$/, '');
+    let inside = e.getHTML ? e.getHTML({ shadowRoots: roots(d).slice(1) }) : e.innerHTML; if (d === document) inside = inside.replace(host.outerHTML, '');
+    return `${d.doctype ? new XMLSerializer().serializeToString(d.doctype) : ''}${tag}${inside}</html>`;
+  };
+  // Styles that scripts have put in do not show in the HTML, so they are kept beside it, in the order of the page.
+  const text = (s) => { try { return [...s.cssRules].map(r => r.cssText).join('\n'); } catch { return null; } };
+  const styles = (d) => roots(d).map(r => ({ tags: [...r.querySelectorAll('style')].map(s => s.textContent.trim() ? null : s.sheet && text(s.sheet)), adopted: [...(r.adoptedStyleSheets || [])].map(text) }));
+  const frames = [], outside = [];
+  for (const f of deep('iframe,frame')) {
+    const url = f.src || ''; let d = null; try { d = f.contentDocument; } catch {}
+    if (d?.documentElement && d.body && (d.body.childElementCount || d.body.textContent.trim())) { const name = `frame-${frames.length + 1}.html`; add(name, new own.Blob([serial(d)], { type: 'text/html' })); frames.push({ name, url: d.URL, src: f.getAttribute('src'), styles: styles(d) }); }
+    else if (/^https?:/.test(url) && f.offsetWidth > 60 && f.offsetHeight > 60) outside.push(url);
+  }
+  const clips = deep('video'); add('dom.html', new own.Blob([serial(document)], { type: 'text/html' }));
+  // The parts that are not in the page now, from top to bottom, each with the way to the list it was in: which child of <html>,
+  // which child of that, and so on. A box that was taken out later, was filled with something else or has moved leads to the
+  // list that box was in. The rows that are still there may stand in another order than they are written, and may
+  // each have a fixed place, one below the other. Both are noted too.
+  const lists = new Map(), way = (e) => { const w = []; for (; e.parentElement; e = e.parentElement) w.unshift([...e.parentElement.children].indexOf(e)); return w; };
+  const listOf = (n) => { let e = n; for (let i = 0; e && !e.isConnected && i < 30; i++) { while (e.parentElement) e = e.parentElement; e = origin.get(e); } if (!e?.isConnected) return null; if (e !== document.body && (e.childElementCount === 1 && e.textContent.trim() || !e.childElementCount && Math.abs(stands(e) - height.get(n)) > innerHeight / 2)) e = e.parentElement; if (!lists.has(e)) { const rows = [...e.children].map((c, i) => ({ i, r: c.getBoundingClientRect(), own: /absolute/.test(getComputedStyle(c).position) })).sort((a, b) => a.r.top - b.r.top); lists.set(e, { n: lists.size, way: way(e), tag: e.localName, kids: new Set([...e.children].map(key)), order: rows.map(c => c.i), fixed: rows.some(c => c.r.height > 9) && rows.every((c, i) => c.own && (!i || !c.r.height || c.r.top > rows[i - 1].r.bottom - 9)) }); } return lists.get(e); };
+  const parts = [...gone].filter(([, n]) => !n.isConnected).map(([k, n]) => ({ k, n, l: listOf(n) })).filter(p => !p.l?.kids.has(p.k)).sort((a, b) => height.get(a.n) - height.get(b.n)).map(({ n, l }) => ({ n, html: n.outerHTML, list: l ? l.n : -1 }));
+  if (parts.length) add('scrolled.html', new own.Blob(parts.map(p => p.html), { type: 'text/html' }));
+  // Their words, with a new line where one is likely: what is not on the screen has no lines of its own.
+  const flows = (c) => c && (c.nodeType === 3 ? c.data.trim() : /^(span|a|b|i|em|strong|time|img|button)$/.test(c.localName));
+  const words = (e) => { let s = ''; for (const c of e.childNodes) { if (c.nodeType === 3) s += c.data.replace(/\s+/g, ' '); if (c.nodeType !== 1 || /^(script|style|template|noscript|svg)$/.test(c.localName)) continue; const t = words(c); s += /^(p|li|h\d|article|section|header|footer|blockquote|tr|figure|br)$/.test(c.localName) || c.localName === 'div' && !flows(c.previousSibling) && !flows(c.nextSibling) ? `\n${t}\n` : (c.previousSibling?.nodeType === 1 && /\S$/.test(s) && /^\S/.test(t) ? ' ' : '') + t; } return s; };
+  add('text.txt', new own.Blob([document.body?.innerText || '', ...(parts.length ? ['\n\n\n---------- Further down. The page showed these parts while it was scrolled, and then took them out again. ----------\n'] : []), ...parts.map(p => `\n${words(p.n).replace(/\s*\n\s*/g, '\n').replace(/^(.+)(?:\n\1)+$/gm, '$1').trim()}\n`)], { type: 'text/plain' }));
+  const made = styles(document), nav = performance.getEntriesByType('navigation')[0], size = [scroller.scrollWidth, scroller.scrollHeight];
+  // The page as the server sends it. A second request, answered from the browser's own store when it can be.
+  const wait = (ms) => own.AbortSignal.timeout(ms); let sent = null;
+  for (const cache of ['force-cache', 'no-cache']) try {
+    const r = await own.fetch(here, { cache, credentials: 'include', signal: wait(20000) }), b = await r.blob(); if (!b.size) continue;
+    // A tab can also show a PDF, a picture or a video by itself: then this is the file.
+    sent = { file: add(/html|xml/.test(document.contentType) ? 'source.html' : `files/original.${ending(document.contentType, r.url)}`, b), url: r.url, status: r.status, headers: [...r.headers], at: new Date().toISOString() }; break;
+  } catch {}
+  if (!sent) notes.push('The site did not let the page ask for its own HTML again, so there is no copy of it as the server sent it. The HTML as the browser had it is kept.');
+
+  // ---------------------------------------------------------------- 4. photograph it, screen by screen
+  const shots = [];
+  if (track?.readyState === 'live' && last) {
+    await say('Photographing the page', ['The page scrolls by itself. Please leave this tab in front, and press the Escape key to stop.']); await sleep(1200);
+    const hidden = [], bars = []; let esc = false; const key = (e) => { if (e.key === 'Escape') esc = true; };
+    own.addEventListener.call(window, 'keydown', key, true); host.style.display = 'none';
+    const calm = new CSSStyleSheet(); calm.replaceSync('*{scroll-behavior:auto!important;scroll-snap-type:none!important;caret-color:transparent!important}'); const had = [...document.adoptedStyleSheets]; document.adoptedStyleSheets = [...had, calm];
+    // Bars that stay in place while the page moves would cover the text on every screen: they are shown once.
+    const set = (e, css) => { const was = e.getAttribute('style'); hidden.push(() => was == null ? e.removeAttribute('style') : e.setAttribute('style', was)); for (const [k, v] of Object.entries(css)) e.style.setProperty(k, v, 'important'); };
+    const hide = (e) => { bars.push(e); set(e, { visibility: 'hidden' }); for (const q of e.querySelectorAll('*')) if (getComputedStyle(q).visibility === 'visible') set(q, { visibility: 'hidden' }); };
+    const bar = () => {
+      const n = bars.length;
+      for (const e of deep('*')) { if (bars.includes(e) || e === host || e === flag || inner && e.contains(scroller)) continue; const p = getComputedStyle(e).position; if (p === 'fixed') hide(e); else if (p === 'sticky') { bars.push(e); set(e, { position: 'relative', inset: 'auto' }); } }
+      // In front of a box that scrolls there can also be things that are not fixed, such as a cookie notice.
+      if (inner) { const r = area(); for (let i = 1; i < 36; i++) for (let e of document.elementsFromPoint(r.x + r.w * (i % 6) / 6 + 1, r.y + r.h * Math.floor(i / 6) / 6 + 1)) { if (e === host || e === flag) continue; if (scroller.contains(e) || e.contains(scroller)) break; while (!e.parentElement.contains(scroller)) e = e.parentElement; if (!bars.includes(e)) hide(e); } }
+      return bars.length > n;
+    };
+    // On a busy computer the pictures of the tab arrive late, and a late one shows a part of the page that has gone by. So a
+    // small pink mark is put in the corner until a picture shows it, and taken away until one no longer does: that one is new.
+    // The mark is on a sheet of glass over the page, so that nothing lights up or opens under the mouse pointer. Now and then
+    // the browser loses a picture, and on a page that stands still no other one follows. The glass then changes its colour by
+    // less than a screen can show, until one comes.
+    const from = new Date(), canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.round(w), height: Math.round(h) }), eye = canvas(1, 1).getContext('2d', { willReadFrequently: true }), flag = el('i', { popover: 'manual' });
+    for (const [k, v] of Object.entries({ all: 'initial', position: 'fixed', inset: '0', width: '100vw', height: '100vh', background: 'linear-gradient(#f0f, #f0f) 0 0 / 0 0 no-repeat', 'z-index': 2147483647 })) flag.style.setProperty(k, v, 'important');
+    host.before(flag); flag.showPopover();
+    const pink = () => { eye.drawImage(last, 8 * last.displayWidth / innerWidth, 8 * last.displayWidth / innerWidth, 1, 1, 0, 0, 1, 1); const [r, g, b] = eye.getImageData(0, 0, 1, 1).data; return r > 200 && g < 90 && b > 200; };
+    const fresh = async () => {
+      for (const on of [true, false]) {
+        flag.style.setProperty('background-size', on ? '16px 16px' : '0 0', 'important');
+        for (let t = performance.now(), n = 0; pink() !== on; await sleep(20)) {
+          const ms = performance.now() - t; if (track.readyState !== 'live' || ms > 10000) throw new Error('the browser stopped showing it');
+          if (ms > 250 * (n + 1)) flag.style.setProperty('background-color', `color(srgb 1 0 1 / ${n++ % 2 ? 0 : .001})`, 'important');
+        }
+      }
+      for (const t = performance.now(); performance.now() - lastAt < 120 && performance.now() - t < 600;) await sleep(20);
+      return last;
+    };
+    const A = area(), k = last.displayWidth / innerWidth, W = Math.round((inner ? innerWidth : A.w) * k), foot = inner ? innerHeight - A.y - A.h : 0, total = deepest - scroller.scrollTop + A.y + A.h + foot;
+    const most = Math.floor(Math.min(30000, 8e7 / W) / k), band = 58; let c = null, x = null, top = 0, off = 0, covered = 0, broke = '';
+    const open = () => {
+      c = canvas(W, (Math.min(most, total - top + A.h) + band) * k); x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+      x.fillStyle = '#0f1720'; x.font = `600 ${13 * k}px system-ui,sans-serif`; let u = address; while (u.length > 20 && x.measureText(u).width > W - 24 * k) u = `${u.slice(0, -9)}…`; x.fillText(u, 12 * k, 22 * k);
+      x.font = `${13 * k}px system-ui,sans-serif`; x.fillText(`Photographed ${from.toISOString().slice(0, 19).replace('T', ' ')} UTC by this computer's clock${total > most ? `, part ${shots.length + 1}` : ''}`, 12 * k, 43 * k, W - 24 * k); x.fillRect(0, (band - 1) * k, W, k);
+    };
+    const finish = async (h) => {
+      let d = c; if (h < most) { d = canvas(W, Math.min(c.height, (h + band) * k)); d.getContext('2d').drawImage(c, 0, 0); }
+      const b = await new Promise(r => d.toBlob(r, 'image/png')); if (!b) throw new Error('the browser could not make the picture'); shots.push({ name: add(`screenshot-${shots.length + 1}.png`, b), width: d.width, height: d.height, from: top }); c.width = d.width = 0;
+    };
+    const put = (f, sx, sy, w, h, dy) => x.drawImage(f, sx * k, sy * k, w * k, h * k, Math.round(sx * k), Math.round((dy - top + band) * k), Math.round(w * k), Math.round(h * k));
+    // Pages shift while they scroll. So each screen is lined up by things that were on the one before, not by how far it scrolled.
+    const stays = (e) => { for (; e && e !== scroller; e = e.parentElement) if (/fixed|sticky/.test(getComputedStyle(e).position)) return true; return false; };
+    const marks = () => [.15, .3, .5, .7, .85].flatMap(q => [20, 70].map(up => document.elementsFromPoint(A.x + A.w * q, A.y + A.h - up).find(e => scroller.contains(e) && e !== scroller && e !== document.body && e !== document.documentElement && e.getBoundingClientRect().height < A.h && !stays(e)))).filter(Boolean).map(e => ({ e, at: e.getBoundingClientRect().top }));
+    try {
+      open(); put(await fresh(), 0, 0, innerWidth, innerHeight, 0);
+      // A bar at the bottom, such as a cookie notice, covers a part of the page: the next screen starts above it.
+      covered = Math.min(A.y + A.h, ...deep('*').filter(e => e !== flag && e !== host && /fixed|sticky/.test(getComputedStyle(e).position)).map(e => e.getBoundingClientRect()).filter(r => r.height && r.bottom > A.y + A.h - 62 && r.top > A.y + A.h * .4).map(r => r.top));
+      for (let n = 1; whole && !esc && track.readyState === 'live' && n < SCREENS + 10 && scroller.scrollTop < Math.min(deepest, end()) - 1; n++) {
+        document.title = `${Math.min(99, Math.round(covered / total * 100))}% photographed`;
+        const m = marks(), was = scroller.scrollTop, had = off; let aim = was + covered - A.y - off - 60, f = null;
+        for (let tries = 0; tries < 4; tries++) {
+          to(aim); bar(); await settle(600); bar(); f = await fresh();
+          const by = m.filter(q => q.e.isConnected && q.e.getClientRects().length).map(q => q.at - q.e.getBoundingClientRect().top).sort((a, b) => a - b); off = had + (by[by.length >> 1] || scroller.scrollTop - was);
+          if (A.y + off <= covered) break; aim = scroller.scrollTop - (A.y + off - covered) - 30;
+        }
+        if (Math.abs(f.displayWidth / innerWidth - k) > .02) throw new Error('the window changed size'); if (off <= had) break;
+        const draw = () => put(f, A.x, A.y, A.w, A.h, A.y + off); draw(); covered = A.y + off + A.h;
+        while (covered > top + most) { await finish(most); top += most; open(); draw(); }
+      }
+    } catch (e) { broke = e.message; }
+    try { if (covered) await finish(covered + foot - top); } catch (e) { broke ||= e.message; }
+    if (broke) notes.push(`The picture of the page is not complete, because ${broke}.`);
+    if (shots.length) {
+      if (esc) notes.push('The photographing was stopped with the Escape key, so the picture is not complete.');
+      if (bars.length) notes.push('Bars and boxes that stay in place while the page scrolls are shown once, at the top of the picture, or left out where they covered the page.');
+    }
+    flag.remove(); shots.taken = { from: from.toISOString(), to: new Date().toISOString(), scale: k };
+    hidden.reverse().forEach(f => f()); document.adoptedStyleSheets = had; document.title = title; window.removeEventListener('keydown', key, true); host.style.display = ''; to(home);
+  }
+
+  // ---------------------------------------------------------------- 5. pictures, sound, video, style sheets
+  const want = new Map(), used = (u, what, aside) => { try { u = new URL(u, document.baseURI).href.split('#')[0]; } catch { return; } if (/^(https?|blob):/.test(u) && u !== here && !want.has(u)) want.set(u, { what, ...(aside ? { aside } : {}) }); };
+  const inside = (sel) => [...deep(sel), ...parts.flatMap(({ n }) => [...n.querySelectorAll(sel)])];
+  for (const v of inside('video,audio')) { if (v.currentSrc) used(v.currentSrc, v.localName); if (v.poster) used(v.poster, 'image'); v.querySelectorAll('track[src]').forEach(t => used(t.src, 'captions')); }
+  for (const i of inside('img')) if (i.naturalWidth > 2 || !i.complete) used(i.currentSrc || i.src, 'image');
+  for (const i of deep('image,input[type=image],embed[src],object[data],link[rel~=icon]')) used(i.href?.baseVal || i.href || i.src || i.data, 'image');
+  for (const l of deep('link[rel~=stylesheet]')) used(l.href, 'style');
+  for (const e of deep('*')) for (const p of [null, '::before', '::after']) { const s = getComputedStyle(e, p); if (s.backgroundImage !== 'none' || s.maskImage && s.maskImage !== 'none') for (const m of `${s.backgroundImage} ${s.maskImage}`.matchAll(/url\("([^"]+)"\)/g)) used(m[1], 'image'); }
+  const seen = performance.getEntriesByType('resource');
+  for (const r of seen) if (/^(css|img|image|video|audio|track|input)$/.test(r.initiatorType) || r.initiatorType === 'link' && /\.(css|woff2?|png|jpe?g|webp|avif|gif|svg)(\?|$)/i.test(r.name)) used(r.name, r.initiatorType === 'css' ? 'style part' : 'image', true);
+  const list = [...want].map(([url, how]) => ({ url, ...how })), tell = step('Copying pictures and files', `0 of ${list.length}`, 'Skip the rest'); let done = 0;
+  const get = async (item) => {
+    if (stopped) { item.why = 'skipped'; return; }
+    for (const cache of ['force-cache', 'reload']) try {
+      const r = await own.fetch(item.url, { cache, signal: wait(/video|audio/.test(item.what) ? 600000 : 12000) }); if (!r.ok) { item.why = `the site answered ${r.status}`; continue; }
+      if (+r.headers.get('content-length') > BIGGEST) { item.why = 'larger than 1 GB'; return; }
+      const b = await r.blob(), type = (r.headers.get('content-type') || b.type).split(';')[0].trim().toLowerCase(); if (!b.size) { item.why = 'empty'; continue; } if (/^text\/html|javascript|json/.test(type)) { item.why = 'not a picture, sound, video or style sheet'; return; }
+      item.type = type; item.blob = b; delete item.why; return;
+    } catch (e) { if (e.name === 'TimeoutError') { item.why = 'the site did not answer in time'; return; } item.why ||= item.url.startsWith('blob:') ? 'the site only streams it' : 'the site does not let the page read it'; }
+  };
+  // Aside is what the site asked for without showing it, such as previews. It is kept if it can be, and not missed if not.
+  let next = 0; await Promise.all(Array.from({ length: 8 }, async () => { while (next < list.length) { await get(list[next++]); tell(`${++done} of ${list.length}`); } }));
+  list.forEach((i, n) => { if (!i.blob) return; i.file = add(`files/${String(n + 1).padStart(3, '0')}.${ending(i.type, i.url)}`, i.blob); i.size = i.blob.size; delete i.blob; });
+
+  // ---------------------------------------------------------------- 6. video that the site only streams
+  // It cannot be fetched as a file, so it is recorded while it plays. The first is the one that was on the screen when the button was pressed.
+  to(home); await settle(600); const far = (v) => Math.abs(stands(v) + v.offsetHeight / 2 - home - innerHeight / 2);
+  const rest = deep('video').filter(v => !/^https?:/.test(v.currentSrc) && v.getBoundingClientRect().width > 100).sort((a, b) => far(a) - far(b)), recorded = [];
+  const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; onStop = null;
+  if (rest.length > 5) notes.push(`The page has ${rest.length - 5} more videos that were not recorded.`);
+  for (const [n, v] of rest.slice(0, 5).entries()) {
+    const long = Number.isFinite(v.duration) ? v.duration : 0; v.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const more = Math.min(5, rest.length) - n, want = await say(more > 1 ? `This page has ${more} ${n ? 'more ' : ''}videos` : `This page has ${n ? 'one more' : 'a'} video`, [`${more > 1 ? 'The site only streams them, so they cannot be copied as files. This question is about the one that you see now, and the others follow.' : 'The site only streams it, so it cannot be copied as a file.'} Keepsake can record it while it plays${long ? `, which takes ${mmss(long)} minutes` : ''}. The recording is a new file, and the report says so.`], [more > 1 ? 'Record this video' : 'Record the video', 1], ['Leave it out', 0], ...(more > 1 ? [['Leave them all out', 2]] : []));
+    if (want !== 1) { notes.push(want ? `${more} videos on the page were left out by the person who kept it.` : 'A video on the page was left out by the person who kept it.'); if (want) break; continue; }
+    const was = [v.loop, v.playbackRate]; let mixer = null;
+    try {
+      const tell = step('Recording the video', 'Please leave this tab in front.', 'Stop the recording'), chunks = [], t0 = new Date();
+      v.loop = false; v.playbackRate = 1; if (long) v.currentTime = 0; await Promise.race([v.play(), sleep(4000)]).catch(() => {});
+      while ((v.paused || v.seeking || v.readyState < 3) && !stopped) { tell(v.paused ? 'Please press play on the video. The recording starts as soon as it plays.' : 'The video is loading.'); await sleep(100); }
+      // When a video stalls, Chrome's recorder loses the step between picture and sound, unless the sound comes from its mixer.
+      let live = v.captureStream(); const sound = live.getAudioTracks();
+      if (sound.length) { mixer = new AudioContext(); await Promise.race([mixer.resume(), sleep(1000)]); if (mixer.state === 'running') { const to = mixer.createMediaStreamDestination(); mixer.createMediaStreamSource(new MediaStream(sound)).connect(to); live = new MediaStream([...live.getVideoTracks(), ...to.stream.getAudioTracks()]); } }
+      const type = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)), rec = new MediaRecorder(live, { mimeType: type, videoBitsPerSecond: Math.max(25e5, Math.min(12e6, v.videoWidth * v.videoHeight * 4)) });
+      rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); }; const over = new Promise(r => { rec.onstop = r; }); rec.start(1000);
+      // While the video waits for the internet or stands still, the recording does too.
+      const still = () => { if (rec.state === 'recording') rec.pause(); }, plays = () => { if (rec.state === 'paused') rec.resume(); }; v.addEventListener('waiting', still); v.addEventListener('pause', still); v.addEventListener('playing', plays);
+      while (!stopped && !v.ended && rec.state !== 'inactive' && !(long && v.currentTime > long - .1)) { await sleep(200); tell(`${mmss(v.currentTime)}${long ? ` of ${mmss(long)}` : ''}. Please leave this tab in front.`); }
+      const complete = !stopped; v.removeEventListener('waiting', still); v.removeEventListener('pause', still); v.removeEventListener('playing', plays); if (rec.state !== 'inactive') rec.stop(); await Promise.race([over, sleep(5000)]); v.pause(); if (!chunks.length) throw 0;
+      recorded.push({ file: add(`files/recording-${recorded.length + 1}.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`, new own.Blob(chunks, { type: type.split(';')[0] })), src: v.currentSrc, at: clips.indexOf(v), from: t0.toISOString(), to: new Date().toISOString(), width: v.videoWidth, height: v.videoHeight, duration: long, complete });
+    } catch { notes.push('A video on the page could not be recorded, because the site protects it.'); }
+    mixer?.close(); [v.loop, v.playbackRate] = was; onStop = null;
+  }
+  leave.splice(0).forEach(f => f());
+
+  // ---------------------------------------------------------------- 7. pack it and hand it over
+  await say('Packing', ['Nearly there.']);
+  const hex = (b) => [...new Uint8Array(b)].map(n => n.toString(16).padStart(2, '0')).join('');
+  for (const f of files) if (digest && f.blob.size < 2e8) f.sha256 = hex(await digest.digest('SHA-256', await f.blob.arrayBuffer()));
+  if (location.href.split('#')[0] !== here) notes.push(`While it was being kept, the page changed its own address to ${location.href}.`);
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone, ua = navigator.userAgentData;
+  const info = {
+    format: 'keepsake', version: VERSION, url: address, title, referrer: document.referrer, started: started.toISOString(), ended: new Date().toISOString(), zone, offset: -started.getTimezoneOffset(),
+    page: { width: size[0], height: size[1], window: [innerWidth, innerHeight], density: devicePixelRatio, charset: document.characterSet, type: document.contentType, modified: document.lastModified, language: document.documentElement.lang, box: inner, whole },
+    browser: { agent: navigator.userAgent, brands: ua?.brands?.map(b => `${b.brand} ${b.version}`), platform: ua?.platform || navigator.platform, languages: navigator.languages },
+    sent, loaded: nav && { url: nav.name, at: new Date(performance.timeOrigin).toISOString(), status: nav.responseStatus, protocol: nav.nextHopProtocol, how: nav.type }, photographed: shots.taken || null, shots: [...shots], styles: made, frames, gone: parts.map(p => [p.list, p.html.length]), lists: [...lists.values()].map(({ way, tag, order, fixed }) => ({ way, tag, order, fixed })), outside: [...new Set(outside)], list, recorded, notes: [...new Set(notes)],
+    asked: seen.map(r => ({ url: r.name, by: r.initiatorType, status: r.responseStatus, bytes: r.encodedBodySize })),
+    files: files.map(({ name, blob, sha256 }) => ({ name, size: blob.size, type: blob.type, sha256 }))
+  };
+  const head = new own.TextEncoder().encode(own.JSON.stringify(info)), pack = new own.Blob(['KEEPSAKE', new Uint32Array([head.length]), head, ...files.map(f => f.blob)], { type: 'application/x-keepsake' });
+  const its = list.filter(i => i.file || !i.aside), copied = `${its.filter(i => i.file).length} of its ${its.length} files are copied`, missing = its.filter(i => !i.file && /image|video|audio/.test(i.what)).length - recorded.length, summary = [shots.length ? `The page is photographed${missing > 0 ? `, and ${copied}` : ' and its pictures are copied'}.` : `${copied}, but there is no picture of the page yet.`, 'Next, Keepsake opens in a new tab, where you can look at everything, add your name and save the archive.'];
+  const save = () => { const a = el('a', { href: own.URL.createObjectURL(pack), download: `${location.hostname} ${started.toISOString().slice(0, 16).replace(/[T:]/g, '-')}.keepsake` }); root.append(a); a.click(); };
+  for (;;) {
+    const w = await say('The page is copied', summary, ['Open it in Keepsake', 1], ['Save it as a file instead', 2], ['Throw it away', 0]);
+    if (!w) return close();
+    if (w === 1) {
+      // The tool answers to the empty frame that opened it, where the site's own scripts do not hear it.
+      const tab = own.open(`${TOOL}#from-page`, '_blank'), ok = await new Promise(r => {
+        const hear = (e) => { if (e.origin !== new URL(TOOL).origin || e.source !== tab) return; if (e.data === 'keepsake-ready') tab.postMessage({ keepsake: pack }, e.origin); if (e.data === 'keepsake-got') { clearTimeout(t); say('Handing over the copy', ['Please leave this tab open for a moment.']); } if (e.data === 'keepsake-done') { stop(); r(true); } };
+        const stop = () => { own.removeEventListener('message', hear); clearTimeout(t); }, t = setTimeout(() => { stop(); r(false); }, 20000); own.addEventListener('message', hear);
+        if (!tab || tab.closed) { stop(); r(false); }
+      });
+      if (ok) { await say('Handed over', ['Keepsake has the page now, in its own tab. You can close this one.'], ['Close this message', 1]); return close(); }
+      summary.splice(0, 9, 'This site does not let its pages talk to another tab. Please save the copy as a file, and drop that file in Keepsake.');
+      if (await say('One more step', summary, ['Save the file', 1], ['Back', 0])) { save(); summary.splice(0, 9, 'The file is in your downloads folder. Drop it in Keepsake to finish the archive.'); }
+    } else { save(); summary.splice(0, 9, 'The file is in your downloads folder. Drop it in Keepsake to finish the archive.'); }
+  }
+})();

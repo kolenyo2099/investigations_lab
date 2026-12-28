@@ -23,6 +23,14 @@ const TOOLS = [
         read: [['archiving', 'Archiving Basics']]
     },
     {
+        id: 'keepsake', name: 'Keepsake', stage: 'preserve', takes: ['page', 'posts'], url: './keepsake/',
+        summary: 'Keep a web page as evidence, from your own browser: a picture from top to bottom, its code, images and videos, a fingerprint of every file, two independent time stamps, and a report with what the Berkeley Protocol asks for.',
+        files: 'The page is copied inside your browser, and you save the archive on your computer.', custody: true,
+        contacts: 'When you seal an archive, and only as far as you agree: two time services, which get the fingerprint and nothing else; Cloudflare, for the internet addresses of your computer and the site; and the public register of domain names.',
+        download: 'None',
+        read: [['archiving', 'Archiving Basics']]
+    },
+    {
         id: 'geolocator', name: 'Geolocator', stage: 'verify', takes: ['photo', 'video', 'place'], url: './geolocator/',
         summary: 'Check where and when a photo or video was taken by overlaying it on maps, satellite imagery, street-level photos and sun angles.',
         files: 'Your image stays on your computer; projects are saved as a file you keep.', custody: true,
@@ -159,7 +167,7 @@ const TOOLS = [
 ];
 
 const STAGES = { frame: [1, 'Frame'], find: [2, 'Find'], preserve: [3, 'Preserve'], verify: [4, 'Verify'], analyze: [5, 'Analyze'], protect: [6, 'Protect'] };
-const HAVE = { photo: 'A photo', video: 'A video', audio: 'A recording', text: 'Documents or text', posts: 'Social media posts', events: 'A list of events', place: 'A place', topic: 'A topic' };
+const HAVE = { page: 'A web page', photo: 'A photo', video: 'A video', audio: 'A recording', text: 'Documents or text', posts: 'Social media posts', events: 'A list of events', place: 'A place', topic: 'A topic' };
 const SHIELD = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2 2.5 3.2v4.2c0 3.4 2.3 6.1 5.5 7.4 3.2-1.3 5.5-4 5.5-7.4V3.2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m5.4 8.1 1.8 1.8 3.4-3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 const rows = document.getElementById('rows');

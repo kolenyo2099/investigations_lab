@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self' https:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Keepsake | Investigations Lab</title>
+<meta name="description" content="Keep a web page as evidence, from your own browser: its picture, its code, its files, their fingerprints and an independent time stamp in one archive.">
+<script src="../shared/case-core.js" defer></script>
+<script src="../shared/kit-context.js" data-tool="keepsake" defer></script>
+<link rel="stylesheet" href="../shared/toolkit.css">
+<link rel="icon" href="data:,">
+<style>
+.steps{list-style:none;margin:28px 0 0;padding:0;display:grid;gap:22px;counter-reset:s}
+.steps>li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:0 12px;counter-increment:s}
+.steps>li::before{content:counter(s);font:700 20px/28px var(--mono);color:var(--lab);border-top:2px solid var(--ink);padding-top:6px}
+.steps>li>div{border-top:2px solid var(--ink);padding-top:6px;display:grid;gap:8px;justify-items:start}
+.steps h2{margin:0;font-size:18px;line-height:28px}.steps p{margin:0;max-width:60ch}
+#button{cursor:grab}#button:active{cursor:grabbing}
+.go{display:flex;flex-wrap:wrap;gap:8px;width:100%}.go input{flex:1 1 260px;height:36px}.go .btn{height:36px}
+kbd{font:600 13px var(--mono);border:1px solid var(--line-2);border-radius:3px;padding:1px 6px;background:var(--surface-2)}
+.rev .eyebrow+h2{margin-top:4px}.rev h3{margin:26px 0 0;font-size:16px}
+.addr{margin:0;font:13px/1.5 var(--mono);overflow-wrap:anywhere;color:var(--ink-2)}
+.pic{margin-top:16px;border:1px solid var(--line-2);max-height:62vh;overflow:auto;background:var(--surface-2)}.pic img{display:block;width:100%}.tape{display:block;width:100%;max-height:56vh;margin-top:14px;background:#000}
+.ck>div{min-width:0;overflow-wrap:anywhere}.ck .hint{margin-top:2px}
+.rev-side{gap:14px}.rev-side h2{margin:0;font-size:21px}.rev-side .fld>span:first-child{color:var(--ink);white-space:normal;font-size:14px}.rev-side input:not([type=checkbox]),.rev-side textarea{width:100%;height:36px;border:1px solid var(--line-2);border-radius:3px;padding:6px 9px;font:14px/1.45 var(--sans);background:var(--surface)}.rev-side textarea{height:auto;min-height:62px;resize:vertical}
+.rev-side fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:12px 0 0;display:grid;gap:10px;min-width:0}.rev-side legend{float:left;font-weight:700;font-size:14px;padding:0}.rev-side legend+*{clear:both}
+.tick{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px;font-weight:600;cursor:pointer}.tick .hint{font-weight:400;display:block}
+.rev-side details{border-top:1px solid var(--line);padding-top:10px}.rev-side details[open]{display:grid;gap:12px}.rev-side summary{cursor:pointer;font-weight:700}
+.acts{display:flex;flex-wrap:wrap;gap:8px}.app .acts .btn{margin:0}.print{font:12.5px/1.5 var(--mono);overflow-wrap:anywhere}
+.t{width:100%;margin-top:12px;font-size:14px;table-layout:fixed}.t th{position:static;width:32%;white-space:normal;cursor:auto;border-bottom:1px solid var(--line);color:var(--ink);padding-left:0;vertical-align:top;user-select:auto}.t td{overflow-wrap:anywhere}.t tr{cursor:auto}.t tr:hover td{background:none}
+#say{margin:16px 0 0}#say:empty{display:none}
+@media (max-width:860px){.rev{grid-template-columns:minmax(0,1fr);gap:28px}.pic{max-height:46vh}}
+.phone{display:none;margin:14px 0 0}@media (hover:none) and (pointer:coarse){.phone{display:block}}
+</style>
+</head>
+<body>
+<div class="app">
+  <a class="skip" href="#main">Skip to the tool</a>
+  <header class="bar">
+    <a class="brand" href="./"><span class="labmark" aria-hidden="true"></span><b>Investigations Lab</b><span>Keepsake</span></a>
+    <div class="sp"></div>
+    <button class="btn sm ghost" type="button" id="again" hidden>Keep another page</button>
+  </header>
+  <main class="screen wrap" id="main" tabindex="-1">
+    <p class="imp-msg" id="say" role="status"></p>
+    <section class="imp" id="start">
+      <div>
+        <h1>Keep a web page as evidence</h1>
+        <p class="lede">Pages disappear, and archiving sites are often turned away. Keepsake works from your own browser instead, so it can keep the page exactly as you see it: a picture from top to bottom, its text and code, its photos and videos. It then writes down how and when that was done and seals everything, so that anyone can check later that nothing was changed.</p>
+        <p class="imp-msg phone">The button needs a browser on a computer. On a phone you can still check an archive here, or seal a screenshot that you made yourself.</p>
+        <ol class="steps">
+          <li><div>
+            <h2>Put the button in your bookmarks bar</h2>
+            <p>Drag this button to the bar at the top of your browser. You only have to do this once.</p>
+            <a class="btn pri lg" id="button" href="#">Keepsake</a>
+            <p class="hint">If you do not see a bookmarks bar, press <span id="keys"></span> and it will appear.</p>
+            <details><summary>Dragging does not work for me</summary><p class="hint">You can also do it by hand. Press the button below and bookmark any page. Then choose to edit that bookmark, call it Keepsake, and paste what you copied where its address stands.</p><p><button class="btn" type="button" id="copy">Copy the button</button></p></details>
+          </div></li>
+          <li><div>
+            <h2>Go to the page you want to keep</h2>
+            <form class="go" id="go"><label class="sr" for="url">Address of the page</label><input type="url" id="url" placeholder="https://" autocomplete="off" spellcheck="false"><button class="btn">Open it in a new tab</button></form>
+            <p class="hint">You can also go there yourself. If the page needs an account, please sign in with a research account and not with your own.</p>
+          </div></li>
+          <li><div>
+            <h2>Press the button there</h2>
+            <p>Press Keepsake in your bookmarks bar and follow the box that appears on the page. When it is done, the copy opens here, and you can look at it before you save it.</p>
+          </div></li>
+        </ol>
+      </div>
+      <aside class="imp-side">
+        <div class="drop" id="drop" style="margin-top:10px">
+          <strong>Do you already have a file?</strong>
+          <span class="muted">Drop it here to continue with a saved copy, to check a Keepsake archive, or to seal a page, picture or PDF that you saved yourself.</span>
+          <button class="btn" type="button" id="pick">Choose files</button>
+          <input type="file" id="file" multiple hidden>
+        </div>
+        <button class="sample" type="button" id="sample"><span class="badge">Sample</span><strong>A notice about a closed bridge</strong><span class="muted">See what a copy looks like before you put the button in your browser. The page is invented.</span><span class="go-on lnk">Open the sample</span></button>
+        <details class="fmt-d"><summary>What it keeps, and for whom</summary>
+          <p>Keepsake follows the list in the <a href="https://www.ohchr.org/en/publications/policy-and-methodological-publications/berkeley-protocol-digital-open-source" target="_blank" rel="noopener">Berkeley Protocol</a> of what to collect from a web page: the address, the HTML, a picture of the whole page with its date and time, the media in it, what the page says about itself, who collected it and how, and a fingerprint of every file. The report fills in the protocol’s own collection form.</p>
+          <p>The <a href="https://leiden-guidelines.com" target="_blank" rel="noopener">Leiden Guidelines</a> describe what international courts have asked of photos, videos and other digital evidence. They say nothing yet about web pages or posts. Courts want to know when, where and by whom something was made, and only you can find that out, so there is room for it in the record.</p>
+          <p>No tool can promise that a court will accept a page. It can make sure that nobody has to doubt how it was kept.</p></details>
+        <details class="fmt-d"><summary>Where it goes wrong</summary>
+          <p>It works best in Chrome, Edge and Brave on a computer. Firefox and Safari keep everything except the picture, and Keepsake then shows you how to add one. Phones have no bookmarks bar.</p>
+          <p>Some sites do not allow their pictures to be copied. If you then save the page with your browser as “Webpage, Single File” and drop that file on the copy, Keepsake takes the missing pictures out of it. Video that a site only streams is recorded while it plays, and video with copy protection cannot be kept at all.</p>
+          <p>A page without an end is kept up to 60 screens. Anything that you have not unfolded or opened is not in the picture.</p></details>
+        <details class="fmt-d"><summary>Who can see what you do</summary>
+          <p>The copy stays on your computer. The site sees one ordinary visitor, who loads the page and may load its files a second time.</p>
+          <p>When you save, and only if you leave the boxes ticked, Keepsake asks outside services for the time, your internet address and who runs the site. Next to each box you can read what that service gets to see.</p></details>
+      </aside>
+    </section>
+    <section class="rev" id="copy-of" hidden></section>
+    <section class="rev" id="checked" hidden></section>
+  </main>
+</div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

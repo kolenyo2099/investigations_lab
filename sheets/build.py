@@ -58,6 +58,7 @@ def clean(body, title):
     body = re.sub(r"<(/?)h(\d)", lambda m: f"<{m.group(1)}h{min(int(m.group(2)) + 1, 6)}", body)  # the page's title is the only h1
     for doc, sid in GDOCS.items():
         body = re.sub(rf'https://docs\.google\.com/document/d/{doc}[^"]*', f"{sid}.html", body)
+    body = body.replace('href="https://kolenyo2099.github.io/investigations_lab/', 'href="../')  # the kit's own tools, wherever it is served
     body = re.sub(r'<a href="http', '<a target="_blank" rel="noopener" href="http', body)
     body = re.sub(r"<table>", '<div class="table"><table>', body).replace("</table>", "</table></div>")
     return body.strip()

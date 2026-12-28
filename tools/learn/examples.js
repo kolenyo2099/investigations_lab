@@ -3,6 +3,7 @@
 export const EXAMPLES = [
   { id: 'queryforge', name: 'QueryForge', what: 'Two dams above Derna, Libya, broke in September 2023. Build a search for those who had warned about them: in English and Arabic, in the country’s own news outlets, month by month, with a record that others can check.' },
   { id: 'case', name: 'Case file', what: 'A small case about the hospital in Chernihiv, from the question to the write-up. Record the sources, save what a tool found, check it, and work on it together with a colleague.' },
+  { id: 'keepsake', name: 'Keepsake', what: 'On an invented page, a council writes that it had known for months about the soft wood in a bridge. Keep the page with its picture, code and time, then find out what somebody changed in an archive.' },
   { id: 'geolocator', name: 'Geolocator', what: 'A photo taken above the Plaza de Mayo in Buenos Aires, where mothers of people who were made to disappear have marched since 1977. Find the building it was taken from, then check the hour by a shadow. Then search the map by what the photo shows, and join frames of an old film into one picture.' },
   { id: 'same-same', name: 'Same Same', what: 'A newsreel from 1956 about the war in Algeria comes back in three posts: cropped, mirrored, and with its sound on another film. Find out which files belong together and what was changed, then line up two cameras at one event.' },
   { id: 'standpoint', name: 'Standpoint', what: 'A photo of the damaged hospital in Chernihiv, Ukraine. Find out where the camera stood, then rebuild the hospital in 3D.' },

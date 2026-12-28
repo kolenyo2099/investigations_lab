@@ -17,6 +17,7 @@
   // folder, name, what its file input takes, and where that input is
   const IMG = /^image\//, VID = /^video\/|\.(mp4|m4v|mov|webm|mkv)$/i, AUD = /^audio\/|\.(mp3|m4a|wav|ogg|opus|flac)$/i, DOC = /\.(pdf|docx|txt|md|html?)$/i;
   const TOOLS = {
+    keepsake: ['keepsake', 'Keepsake', [/\.(keepsake|mhtml?|html?|zip)$/i], '#file'],
     ocr: ['ocr', 'Text Reader', [IMG, /\.pdf$/i], '#file'], autobolt: ['autobolt', 'AutoBolt', [IMG], 'input[type=file][accept="image/*"]'], geolocator: ['geolocator', 'Geolocator', [IMG], '#imageUpload'],
     'same-same': ['same-same', 'Same Same', [IMG, VID, AUD], '#file'], standpoint: ['standpoint', 'Standpoint', [IMG, VID], '#file'],
     skyline: ['skyline', 'Skyline Finder', [IMG], '#file'], videologue: ['videologue', 'Videologue', [VID], '#file'], transcriber: ['transcribe', 'HRC Transcribe', [AUD, VID], '#file'],
