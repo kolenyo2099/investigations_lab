@@ -51,7 +51,7 @@ div{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}button{font:600 14px/1 s
   const secure = !!navigator.mediaDevices?.getDisplayMedia, allowed = document.featurePolicy?.allowsFeature?.('display-capture') !== false, tabs = !!window.CaptureController && !!window.MediaStreamTrackProcessor;
   const all = el('input', { type: 'radio', name: 'k', checked: true }), one = el('input', { type: 'radio', name: 'k' });
   const go = await say('Keep this page as evidence', [
-    'First make the page look the way you want to keep it: close cookie notices, open the comments and unfold any text that has been cut off. You can do that while this box is open. If the page has a video that matters, Keepsake will offer to record it.',
+    'First make the page look the way you want to keep it: close cookie notices, open the comments and unfold any text that has been cut off. You can do that while this box is open. If the page has a video that matters, please start it, so that Keepsake can keep it as well.',
     ...(secure && tabs ? [allowed ? 'Your browser will then ask whether this tab may be seen. Please choose to allow it, because that is how the page is photographed. The pictures stay on your computer.' : 'This site does not allow its own tab to be photographed, so a small window will open and ask you to choose this tab from a list.'] : ['This browser cannot photograph the page from here, so you will be asked to add a picture of it afterwards.']),
     el('label', {}, all, `The whole page, up to ${SCREENS} screens`), el('label', {}, one, 'Only what is on the screen now')], ['Keep this page', 1], ['Cancel', 0]);
   if (!go) return close();
@@ -241,28 +241,90 @@ div{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}button{font:600 14px/1 s
   const seen = performance.getEntriesByType('resource');
   for (const r of seen) if (/^(css|img|image|video|audio|track|input)$/.test(r.initiatorType) || r.initiatorType === 'link' && /\.(css|woff2?|png|jpe?g|webp|avif|gif|svg)(\?|$)/i.test(r.name)) used(r.name, r.initiatorType === 'css' ? 'style part' : 'image', true);
   const list = [...want].map(([url, how]) => ({ url, ...how })), tell = step('Copying pictures and files', `0 of ${list.length}`, 'Skip the rest'); let done = 0;
-  const get = async (item) => {
+  const STREAMED = 'the site only streams it', get = async (item) => {
     if (stopped) { item.why = 'skipped'; return; }
     for (const cache of ['force-cache', 'reload']) try {
       const r = await own.fetch(item.url, { cache, signal: wait(/video|audio/.test(item.what) ? 600000 : 12000) }); if (!r.ok) { item.why = `the site answered ${r.status}`; continue; }
       if (+r.headers.get('content-length') > BIGGEST) { item.why = 'larger than 1 GB'; return; }
-      const b = await r.blob(), type = (r.headers.get('content-type') || b.type).split(';')[0].trim().toLowerCase(); if (!b.size) { item.why = 'empty'; continue; } if (/^text\/html|javascript|json/.test(type)) { item.why = 'not a picture, sound, video or style sheet'; return; }
+      const b = await r.blob(), type = (r.headers.get('content-type') || b.type).split(';')[0].trim().toLowerCase(); if (!b.size) { item.why = 'empty'; continue; } if (/mpegurl|dash\+xml/.test(type)) { item.why = STREAMED; return; } if (/^text\/html|javascript|json/.test(type)) { item.why = 'not a picture, sound, video or style sheet'; return; }
       item.type = type; item.blob = b; delete item.why; return;
-    } catch (e) { if (e.name === 'TimeoutError') { item.why = 'the site did not answer in time'; return; } item.why ||= item.url.startsWith('blob:') ? 'the site only streams it' : 'the site does not let the page read it'; }
+    } catch (e) { if (e.name === 'TimeoutError') { item.why = 'the site did not answer in time'; return; } item.why ||= item.url.startsWith('blob:') ? STREAMED : 'the site does not let the page read it'; }
   };
   // Aside is what the site asked for without showing it, such as previews. It is kept if it can be, and not missed if not.
   let next = 0; await Promise.all(Array.from({ length: 8 }, async () => { while (next < list.length) { await get(list[next++]); tell(`${++done} of ${list.length}`); } }));
   list.forEach((i, n) => { if (!i.blob) return; i.file = add(`files/${String(n + 1).padStart(3, '0')}.${ending(i.type, i.url)}`, i.blob); i.size = i.blob.size; delete i.blob; });
 
   // ---------------------------------------------------------------- 6. video that the site only streams
-  // It cannot be fetched as a file, so it is recorded while it plays. The first is the one that was on the screen when the button was pressed.
-  to(home); await settle(600); const far = (v) => Math.abs(stands(v) + v.offsetHeight / 2 - home - innerHeight / 2);
-  const rest = deep('video').filter(v => !/^https?:/.test(v.currentSrc) && v.getBoundingClientRect().width > 100).sort((a, b) => far(a) - far(b)), recorded = [];
-  const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; onStop = null;
-  if (rest.length > 5) notes.push(`The page has ${rest.length - 5} more videos that were not recorded.`);
-  for (const [n, v] of rest.slice(0, 5).entries()) {
+  // The player gets it in small parts. But the site has often told its player, or written in the code of the page, where the
+  // whole file is, and asking for that file is much quicker than playing it. Sites that are made with React keep what a player
+  // was told beside the player. What is found nearest to the video comes first.
+  const told = async (v) => {
+    const all = [], known = new Set(), been = new WeakSet(); let left = 2e5, e = v, key;
+    const dig = (o, deep) => {
+      if (typeof o === 'string') {
+        if (/mp4/.test(o)) for (const [u] of o.replace(/\\+u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\+\//g, '/').replace(/&amp;/g, '&').matchAll(/https?:\/\/[^\s"'<>\\]+/g)) if (/\.mp4(?:[?#]|$)|mime_type=video/.test(u) && !known.has(u)) { known.add(u); all.at(-1).push(u); }
+      } else if (o && typeof o === 'object' && deep && !o.nodeType && o !== window && !been.has(o) && left-- > 0) {
+        been.add(o); for (const k of Object.keys(o)) if (!/^(return|child|sibling|alternate|stateNode|_owner)$/.test(k)) try { dig(o[k], deep - 1); } catch {}
+      }
+    };
+    while (e && !(key = Object.keys(e).find(k => k.startsWith('__reactFiber$')))) e = e.parentElement;
+    for (let f = e?.[key], n = 0; f && n < 60; f = f.return, n++) { all.push([]); dig(f.memoizedProps, 8); }
+    all.push([]); for (const s of document.scripts) dig(s.textContent);
+    all.push([]); dig(await files.find(f => f.name === 'source.html')?.blob.text());
+    return all.filter(a => a.length);
+  };
+  // Safari only knows whether a file has sound once it has loaded a part of it.
+  const late = 'audioTracks' in HTMLVideoElement.prototype, film = (src, crossOrigin) => new Promise(ok => { const w = el('video', { muted: true, preload: late ? 'auto' : 'metadata', crossOrigin, [late ? 'onloadeddata' : 'onloadedmetadata']: () => ok(w), onerror: () => ok(), src }); setTimeout(ok, 8000); });
+  const loud = (x) => x.mozHasAudio ?? !!(x.audioTracks || x.captureStream().getAudioTracks()).length, mean = (a) => a.reduce((n, x) => n + x, 0) / a.length;
+  // A file is only kept when it is as long as the video on the page and shows the same picture, at two or more of three moments
+  // that the player has loaded. A picture without contrast, such as a black one, proves nothing.
+  const alike = async (v, w) => {
+    const eye = el('canvas', { width: 32, height: 32 }).getContext('2d', { willReadFrequently: true }), [a, b] = Array.from({ length: v.buffered.length }, (_, i) => [v.buffered.start(i), v.buffered.end(i)]).sort((a, b) => b[1] - b[0] - a[1] + a[0])[0]; let same = 0;
+    const glance = async (x, t) => { x.currentTime = t; await Promise.race([new Promise(r => x.addEventListener('seeked', r, { once: true })), sleep(5000)]); eye.clearRect(0, 0, 32, 32); eye.drawImage(x, 0, 0, 32, 32); return [...eye.getImageData(0, 0, 32, 32).data].filter((_, i) => i % 4 < 3); };
+    for (const q of [.15, .5, .85]) { const t = a + (b - a) * q, x = await glance(v, t), y = await glance(w, t), m = mean(x); if (mean(x.map((c, i) => Math.abs(c - y[i]))) < mean(x.map(c => Math.abs(c - m))) / 2) same++; }
+    return same > 1;
+  };
+  const entire = async (v, tell) => {
+    const long = v.duration, sound = loud(v), got = [], fit = [], area = (f) => f.width * f.height;
+    for (const some of await told(v)) {
+      const films = []; let next = 0;
+      await Promise.all(Array.from({ length: 12 }, async () => { while (next < some.length && next < 200 && !stopped) { const n = next++; for (const mode of ['anonymous', 'use-credentials']) { const w = await film(some[n], mode); if (!w) continue; films[n] = { url: some[n], credentials: mode === 'anonymous' ? 'omit' : 'include', width: w.videoWidth, height: w.videoHeight, long: w.duration, sound: loud(w) }; w.removeAttribute('src'); w.load(); break; } } }));
+      fit.push(...films.filter(f => f.width && Math.abs(f.long - long) < 1)); fit.sort((a, b) => area(b) - area(a));
+      const keep = async (f) => {
+        f.tried = true; const r = await own.fetch(f.url, { credentials: f.credentials, cache: 'no-store', signal: wait(600000) }), size = +r.headers.get('content-length'), type = (r.headers.get('content-type') || '').split(';')[0], bits = []; let n = 0; if (!r.ok || size > BIGGEST) return;
+        for (const from = r.body.getReader(); ;) { const { value, done } = await from.read(); if (done) break; if (stopped) return void from.cancel(); bits.push(new own.Blob([value])); const was = n; n += value.length; if (n > BIGGEST) return void from.cancel(); if (n / 1e6 >> 0 > was / 1e6 >> 0) tell(`Keepsake found the whole file, and has copied ${n / 1e6 >> 0}${size ? ` of ${Math.ceil(size / 1e6)}` : ''} MB of it.`); }
+        const blob = new own.Blob(bits, { type: /^video\//.test(type) ? type : 'video/mp4' }), src = own.URL.createObjectURL(blob), w = await film(src), fits = w && await alike(v, w); own.URL.revokeObjectURL(src); if (fits) got.push({ ...f, blob }); return fits;
+      };
+      for (const f of fit) if ((f.sound || !sound) && !f.tried && !stopped && await keep(f).catch(() => {})) break;
+      if (!got.length) continue;
+      // Some sites have a sharper picture in a file without sound. That one is kept as well.
+      for (const f of fit) if (!f.sound && area(f) > area(got[0]) && !stopped && await keep(f).catch(() => {})) break;
+      break;
+    }
+    return got;
+  };
+  // Those that have been started, up to five. The first is the one that was on the screen when the button was pressed.
+  to(home); await settle(600); const far = (v) => Math.abs(stands(v) + v.offsetHeight / 2 - home - innerHeight / 2), slot = (v) => list.findIndex(i => i.url === v.currentSrc.split('#')[0]);
+  const streams = () => deep('video').filter(v => v.getBoundingClientRect().width > 100 && (!/^https?:/.test(v.currentSrc) || list[slot(v)]?.why === STREAMED)).sort((a, b) => far(a) - far(b)), did = new Set(), going = () => streams().filter(v => v.played.length && v.readyState > 1 && !did.has(v));
+  const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`, rest = [], recorded = [], idle = streams().length;
+  if (idle && !going().length) {
+    step(idle > 1 ? `This page has ${idle} videos` : 'This page has a video', 'Keepsake can copy a video once it plays. If you would like to keep one, please press play on it now.', idle > 1 ? 'Leave them out' : 'Leave it out');
+    while (!stopped && !going().length) await sleep(200);
+    if (stopped) notes.push(idle > 1 ? `${idle} videos on the page were left out by the person who kept it.` : 'A video on the page was left out by the person who kept it.');
+  }
+  for (let v; did.size < 5 && ([v] = going(), v);) {
+    did.add(v); const tell = step(did.size > 1 ? 'Copying the next video' : 'Copying the video', 'Keepsake is looking for the whole file of the video, because that is much quicker than recording it.', 'Leave it out'), at = v.currentTime; v.pause();
+    const got = await entire(v, tell).catch(() => []); v.currentTime = at;
+    got.forEach((f, k) => { let n = k ? -1 : slot(v); if (n < 0) n = list.length; list[n] = { url: f.url, what: k ? 'video without sound' : 'video', file: add(`files/${String(n + 1).padStart(3, '0')}.${ending(f.blob.type, f.url)}`, f.blob), size: f.blob.size, type: f.blob.type, width: f.width, height: f.height, sound: f.sound, ...(k ? {} : { src: v.currentSrc, at: clips.indexOf(v) }) }; });
+    if (!got.length) stopped ? notes.push('A video on the page was left out by the person who kept it.') : rest.push(v);
+  }
+  const others = streams().filter(v => !did.has(v) && slot(v) < 0).length; onStop = null;
+  if (did.size && others) notes.push(`${others === 1 ? 'One more video on the page is' : `${others} more videos on the page are`} not in this copy. Keepsake copies up to five videos that have been started.`);
+  // What cannot be copied is recorded while it plays. Safari and Firefox have no way to do that.
+  if (rest.length && !rest[0].captureStream) { notes.push(`${rest.length > 1 ? `${rest.length} videos` : 'A video'} on the page could not be copied, and this browser cannot record ${rest.length > 1 ? 'them' : 'it'}. Chrome, Edge and Brave can.`); rest.length = 0; }
+  for (const [n, v] of rest.entries()) {
     const long = Number.isFinite(v.duration) ? v.duration : 0; v.scrollIntoView({ block: 'center', behavior: 'instant' });
-    const more = Math.min(5, rest.length) - n, want = await say(more > 1 ? `This page has ${more} ${n ? 'more ' : ''}videos` : `This page has ${n ? 'one more' : 'a'} video`, [`${more > 1 ? 'The site only streams them, so they cannot be copied as files. This question is about the one that you see now, and the others follow.' : 'The site only streams it, so it cannot be copied as a file.'} Keepsake can record it while it plays${long ? `, which takes ${mmss(long)} minutes` : ''}. The recording is a new file, and the report says so.`], [more > 1 ? 'Record this video' : 'Record the video', 1], ['Leave it out', 0], ...(more > 1 ? [['Leave them all out', 2]] : []));
+    const more = rest.length - n, want = await say(more > 1 ? `This page has ${more} ${n ? 'more ' : ''}videos` : `This page has ${n ? 'one more' : 'a'} video`, [`${more > 1 ? 'The site only streams them, so they cannot be copied as files. This question is about the one that you see now, and the others follow.' : 'The site only streams it, so it cannot be copied as a file.'} Keepsake can record it while it plays${long ? `, which takes ${mmss(long)} minutes` : ''}. The recording is a new file, and the report says so.`], [more > 1 ? 'Record this video' : 'Record the video', 1], ['Leave it out', 0], ...(more > 1 ? [['Leave them all out', 2]] : []));
     if (want !== 1) { notes.push(want ? `${more} videos on the page were left out by the person who kept it.` : 'A video on the page was left out by the person who kept it.'); if (want) break; continue; }
     const was = [v.loop, v.playbackRate]; let mixer = null;
     try {
@@ -276,7 +338,7 @@ div{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}button{font:600 14px/1 s
       rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); }; const over = new Promise(r => { rec.onstop = r; }); rec.start(1000);
       // While the video waits for the internet or stands still, the recording does too.
       const still = () => { if (rec.state === 'recording') rec.pause(); }, plays = () => { if (rec.state === 'paused') rec.resume(); }; v.addEventListener('waiting', still); v.addEventListener('pause', still); v.addEventListener('playing', plays);
-      while (!stopped && !v.ended && rec.state !== 'inactive' && !(long && v.currentTime > long - .1)) { await sleep(200); tell(`${mmss(v.currentTime)}${long ? ` of ${mmss(long)}` : ''}. Please leave this tab in front.`); }
+      while (!stopped && !v.ended && rec.state !== 'inactive' && !(long && v.currentTime > long - .1)) { await sleep(200); tell(`${mmss(v.currentTime)}${long ? ` of ${mmss(long)}` : ''}. ${v.paused ? 'The video stands still. Please press play on it to go on.' : 'Please leave this tab in front.'}`); }
       const complete = !stopped; v.removeEventListener('waiting', still); v.removeEventListener('pause', still); v.removeEventListener('playing', plays); if (rec.state !== 'inactive') rec.stop(); await Promise.race([over, sleep(5000)]); v.pause(); if (!chunks.length) throw 0;
       recorded.push({ file: add(`files/recording-${recorded.length + 1}.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`, new own.Blob(chunks, { type: type.split(';')[0] })), src: v.currentSrc, at: clips.indexOf(v), from: t0.toISOString(), to: new Date().toISOString(), width: v.videoWidth, height: v.videoHeight, duration: long, complete });
     } catch { notes.push('A video on the page could not be recorded, because the site protects it.'); }

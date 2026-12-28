@@ -173,7 +173,7 @@ export async function viewable({ html, base, styles, frame = null, info, text })
   const written = (u) => { const m = /^data:text\/css([^,]*),([^]*)$/i.exec(u); try { return !m ? '' : /;base64/i.test(m[1]) ? new TextDecoder().decode(Uint8Array.from(atob(m[2]), c => c.charCodeAt(0))) : decodeURIComponent(m[2]); } catch { return ''; } };
   const nodes = (r) => { const all = [r]; for (const t of r.querySelectorAll('template[shadowrootmode]')) all.push(...nodes(t.content)); return all; };
   d.querySelectorAll('noscript').forEach(e => e.remove());
-  const tape = new Map(), clips = nodes(d.documentElement).flatMap(r => [...r.querySelectorAll('video')]); if (!frame) for (const x of info.recorded) if (clips[x.at]) tape.set(clips[x.at], x.file);
+  const films = [...info.recorded, ...info.list.filter(i => i.file)], tape = new Map(), clips = nodes(d.documentElement).flatMap(r => [...r.querySelectorAll('video')]); if (!frame) for (const x of films) if (clips[x.at]) tape.set(clips[x.at], x.file);
   // What a long list had taken out of the page goes back into that list, so that all of it can be read. Many lists give
   // every row a fixed place and themselves a fixed height; here the rows simply follow each other. Others keep an empty box.
   if (!frame && info.gone?.length) {
@@ -198,7 +198,7 @@ export async function viewable({ html, base, styles, frame = null, info, text })
       if (e.matches('img,source,video,audio,track,input[type=image]')) {
         const set = (e.getAttribute('srcset') || '').split(/,\s+|\s+[\d.]+[wx]\s*,?\s*/).map(x => x.trim()).filter(Boolean), was = e.getAttribute('src'), f = [was, ...set].map(u => find(u)).find(Boolean); e.removeAttribute('srcset'); e.removeAttribute('sizes'); e.removeAttribute('loading'); e.removeAttribute('crossorigin');
         if (e.localName === 'source' && e.parentNode?.localName === 'picture') { f ? e.setAttribute('srcset', f) : e.remove(); continue; }
-        const rec = tape.get(e) || e.localName === 'video' && /^blob:/.test(was || '') && info.recorded.find(x => x.src === was)?.file; if (rec || f) e.setAttribute('src', rec || f); else if (was) { e.removeAttribute('src'); e.title = `Not in this copy: ${abs(was)}`; }
+        const rec = tape.get(e) || e.localName === 'video' && /^blob:/.test(was || '') && films.find(x => x.src === was)?.file; if (rec || f) e.setAttribute('src', rec || f); else if (was) { e.removeAttribute('src'); e.title = `Not in this copy: ${abs(was)}`; }
         if (e.poster) { const p = find(e.getAttribute('poster')); p ? e.setAttribute('poster', p) : e.removeAttribute('poster'); } if (e.localName === 'video' || e.localName === 'audio') e.setAttribute('controls', '');
       }
       if (e.localName === 'image' || e.localName === 'use') for (const k of ['href', 'xlink:href']) { const u = e.getAttribute(k); if (u && !u.startsWith('#')) { const f = find(u); f ? e.setAttribute(k, f) : e.removeAttribute(k); } }
@@ -222,7 +222,7 @@ export const sums = (list) => list.map(f => `${f.sha256}  ${f.name}\n`).join('')
 export const missing = (info) => { const by = new Map(), got = new Set(info.recorded.map(r => r.src)); for (const i of info.list) if (!i.file && !i.aside && !got.has(i.url) && /image|video|audio|captions/.test(i.what)) { const k = `${i.what === 'image' ? 'picture' : i.what === 'audio' ? 'sound file' : i.what === 'captions' ? 'set of captions' : 'video'}|${i.why || 'unknown'}`; by.set(k, (by.get(k) || 0) + 1); } return [...by].map(([k, n]) => { const [what, why] = k.split('|'); return { n, what: count(n, what, what === 'set of captions' ? 'sets of captions' : undefined), why }; }); };
 export function kept(info) { // counts of what the button copied, for the screen and the report
   const n = (re) => { const all = info.list.filter(i => re.test(i.what) && (i.file || !i.aside)); return [all.filter(i => i.file).length, all.length]; };
-  return [['Pictures', n(/^image$/)], ['Videos copied as files', n(/^video$/)], ['Sound files', n(/^audio$/)], ['Captions', n(/^captions$/)], ['Style sheets and their parts', n(/^style/)]].filter(([, [, all]]) => all);
+  return [['Pictures', n(/^image$/)], ['Videos copied as files', n(/^video$/)], ['Sharper versions of these, without sound', n(/^video without/)], ['Sound files', n(/^audio$/)], ['Captions', n(/^captions$/)], ['Style sheets and their parts', n(/^style/)]].filter(([, [, all]]) => all);
 }
 export function report(r, preview = '') {
   const c = r.collection, b = r.button, row = (k, v) => v == null || v === '' || Array.isArray(v) && !v.length ? '' : `<tr><th scope="row">${esc(k)}</th><td>${[v].flat().map(x => x?.html ?? esc(x)).join('<br>')}</td></tr>`, link = (n) => ({ html: `<a href="${esc(encodeURI(n))}">${esc(n)}</a>` }), table = (...rows) => `<table>${rows.join('')}</table>`, when = (t) => t ? `${stamp(t)}` : '';
