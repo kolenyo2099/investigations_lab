@@ -15,6 +15,7 @@
 .opts input[type=number]{width:90px}
 .dl{margin:10px 0 0;font-size:13.5px;color:var(--ink-2);max-width:64ch}
 #saved{display:grid}#saved:empty{display:none}
+.by{margin:0}.by summary{font-weight:400;font-size:13.5px;color:var(--muted)}
 .peek{display:flex;gap:4px}.peek img{width:52px;height:52px;object-fit:cover;border-radius:2px}
 /* work screen: search on top, then the pictures */
 .work{height:100%;display:flex;flex-direction:column;min-height:0}
@@ -75,13 +76,14 @@ body.dragging #scr-work:not([hidden]) #sform{position:relative;z-index:5001;back
 .view{position:relative;line-height:0}.view img{max-width:100cqw;max-height:100cqh;display:block}
 #dlg-vid{max-width:100%;max-height:100cqh}
 .bx{position:absolute;border:2px solid #ffe26a;box-shadow:0 0 0 1px #0f1720;pointer-events:none}
+.bx span{position:absolute;left:-2px;bottom:100%;padding:0 4px;background:#ffe26a;color:#0f1720;font-size:12px;line-height:1.35;white-space:nowrap}.bx:nth-child(odd) span{bottom:auto;top:100%} /* every other word below, for two boxes in one place */
 .nav{position:absolute;top:50%;translate:0 -50%;width:42px;height:64px;border:0;border-radius:3px;background:rgba(255,255,255,.14);color:#fff;font-size:26px;line-height:1;cursor:pointer}.nav:hover{background:rgba(255,255,255,.28)}.nav:disabled{opacity:.25;cursor:default}
 #dlg-prev{left:10px}#dlg-next{right:10px}
 .info{overflow:auto;padding:14px 16px 18px;display:flex;flex-direction:column;gap:14px}
 .info-h{display:flex;align-items:center;justify-content:space-between}
 .info h2{margin:0;font-size:19px;line-height:1.25;overflow-wrap:anywhere}
 .info dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:13.5px}.info dt{color:var(--muted)}.info dd{margin:0;overflow-wrap:anywhere}
-.info h3{margin:0 0 6px;font-size:13.5px}
+.info h3{margin:0 0 6px;font-size:13.5px}#dlg-qi{display:block;max-width:100%;max-height:240px;border-radius:2px}
 .acts{display:flex;flex-wrap:wrap;gap:8px}
 .star.lbl{display:inline-flex;gap:6px;height:32px;padding:0 12px;font-weight:600;font-size:13px}
 .star.lbl .on,.star.lbl[aria-pressed=true] .off{display:none}.star.lbl[aria-pressed=true] .on{display:inline}
@@ -146,6 +148,20 @@ body.dragging #scr-work:not([hidden]) #sform{position:relative;z-index:5001;back
       </div>
       <aside class="imp-side">
         <div id="saved"></div>
+        <a class="sample" href="../learn/?jepajepa" target="_top">
+          <span class="badge">12 photos, 1 film · Example</span>
+          <strong>Damaged hospitals in Ukraine</strong>
+          <span class="muted">Photos from three towns, and an old newsreel. Which look alike, where does a gray copy come from, and what does a search miss?</span>
+          <span class="go">Learn it step by step</span>
+        </a>
+        <details class="fmt-d by">
+          <summary>Who made these pictures</summary>
+          <p>Chernihiv, April 2022: <a href="https://commons.wikimedia.org/wiki/File:Chernihiv_cardiology_hospital_1.jpg" target="_blank" rel="noopener">heart hospital</a>, <a href="https://commons.wikimedia.org/wiki/File:Chernihiv_regional_hospital.jpg" target="_blank" rel="noopener">regional hospital</a>, dental clinic from <a href="https://commons.wikimedia.org/wiki/File:%D0%97%D1%80%D1%83%D0%B9%D0%BD%D0%BE%D0%B2%D0%B0%D0%BD%D0%B0_%D0%B4%D0%B8%D1%82%D1%8F%D1%87%D0%B0_%D0%BF%D0%BE%D0%BB%D1%96%D0%BA%D0%BB%D1%96%D0%BD%D1%96%D0%BA%D0%B0_%D1%83_%D0%A7%D0%B5%D1%80%D0%BD%D1%96%D0%B3%D0%BE%D0%B2%D1%96.jpg" target="_blank" rel="noopener">one side</a> and <a href="https://commons.wikimedia.org/wiki/File:%D0%97%D1%80%D1%83%D0%B9%D0%BD%D0%BE%D0%B2%D0%B0%D0%BD%D0%B0_%D0%B4%D0%B8%D1%82%D1%8F%D1%87%D0%B0_%D1%81%D1%82%D0%BE%D0%BC%D0%B0%D1%82%D0%BF%D0%BE%D0%BB%D1%96%D0%BA%D0%BB%D1%96%D0%BD%D1%96%D0%BA%D0%B0.jpg" target="_blank" rel="noopener">the other</a>. Star61, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>
+          <p>Balakliia, November 2022: <a href="https://commons.wikimedia.org/wiki/File:Balakliia_Central_District_Hospital_after_fighting_(2022-11-12)_01.jpg" target="_blank" rel="noopener">photo 1</a>, <a href="https://commons.wikimedia.org/wiki/File:Balakliia_Central_District_Hospital_after_fighting_(2022-11-12)_02.jpg" target="_blank" rel="noopener">photo 2</a>, <a href="https://commons.wikimedia.org/wiki/File:Balakliia_Central_District_Hospital_after_fighting_(2022-11-12)_03.jpg" target="_blank" rel="noopener">photo 3</a>, <a href="https://commons.wikimedia.org/wiki/File:Balakliia_Central_District_Hospital_after_fighting_(2022-11-12)_10.jpg" target="_blank" rel="noopener">photo 4</a>. Kharkiv Regional State Administration, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>
+          <p>Izium, June 2023: <a href="https://commons.wikimedia.org/wiki/File:Izium_Central_City_Hospital_after_Russian_shelling_(2023-06-04)_01.jpg" target="_blank" rel="noopener">photo 1</a>, <a href="https://commons.wikimedia.org/wiki/File:Izium_Central_City_Hospital_after_Russian_shelling_(2023-06-04)_02.jpg" target="_blank" rel="noopener">photo 2</a>, <a href="https://commons.wikimedia.org/wiki/File:Izium_Central_City_Hospital_after_Russian_shelling_(2023-06-04)_03.jpg" target="_blank" rel="noopener">photo 3</a>. Дмитро Зубков (Dmytro Zubkov) / Kharkiv Regional State Administration, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. July 2023: <a href="https://commons.wikimedia.org/wiki/File:Izium_Central_City_Hospital_after_Russian_shelling_(2023-07-11)_01.jpg" target="_blank" rel="noopener">photo 4</a>. Kharkiv Regional State Administration, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>
+          <p>Film: <a href="https://commons.wikimedia.org/wiki/File:1956-05-21_France_Digs_in_For_Total_War_in_Algeria.ogv" target="_blank" rel="noopener">Universal Newsreel, 1956</a>, public domain</p>
+          <p>All were made smaller, and the film was cut. The gray copy was made for this example from the photo of the regional hospital, under the same licence.</p>
+        </details>
         <button class="sample" type="button" id="import-btn">
           <span class="badge">Collection file</span>
           <strong>Open a saved collection</strong>
@@ -218,6 +234,7 @@ body.dragging #scr-work:not([hidden]) #sform{position:relative;z-index:5001;back
       <h2 id="dlg-t"></h2>
       <div class="acts"><button class="star lbl" type="button" id="dlg-keep"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M10 2.2l2.4 5 5.4.7-4 3.8 1 5.4L10 14.5l-4.8 2.6 1-5.4-4-3.8 5.4-.7z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><span class="off">Keep</span><span class="on">Kept</span></button><button class="btn" type="button" data-kit-save>Save to case</button><button class="btn" type="button" id="dlg-watch" hidden>Watch from here</button></div>
       <label class="fld"><span>Your note</span><textarea id="dlg-note" rows="2" maxlength="600"></textarea></label>
+      <section id="dlg-q" hidden><h3>The picture you searched with</h3><img id="dlg-qi" alt="The picture you searched with"></section>
       <dl id="dlg-dl"></dl>
       <p class="hint" id="dlg-nov" hidden>To watch this moment, add the video again. It is not read a second time.</p>
       <section id="dlg-same"><h3>Around this moment</h3><div class="strip" id="dlg-same-l"></div></section>
