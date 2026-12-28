@@ -21,12 +21,12 @@ What the examples save goes to a practice case. `?learn` gives the tools a case 
 1. Write `steps/<tool>.js` and add a line to `examples.js`. `<tool>` is the folder of the tool.
 2. If the tool keeps something in the browser, it has to keep that of the example apart. `?learn` in its address tells it that it runs in here.
 3. If clicks on a map or a picture have to be exact, let the tool hand out what the steps need when it sees `?learn`, as the last lines of `standpoint/app.js` do.
-4. Run the test for every part, on both devices:
+4. Run the test on both devices, for every part and once from the first to the last step. A step can depend on how the part before left the tool, and only the whole run shows that:
 
 ```sh
 cd tools && python3 -m http.server 8790 &
-BASE=http://localhost:8790 node learn/tests/learn.e2e.cjs standpoint 1 c        # part 1 on a computer, with real clicks
-BASE=http://localhost:8790 node learn/tests/learn.e2e.cjs standpoint 5 p        # part 5 on a phone, with real taps
+BASE=http://localhost:8790 node learn/tests/learn.e2e.cjs standpoint 1 c        # the whole example on a computer, with real clicks
+BASE=http://localhost:8790 ONE=1 node learn/tests/learn.e2e.cjs standpoint 5 p  # only part 5, on a phone, with real taps
 BASE=http://localhost:8790 node learn/tests/learn.e2e.cjs standpoint 1 c own    # with “Do it for me”
 BASE=http://localhost:8790 node learn/tests/learn.e2e.cjs standpoint 1 c odd    # wrong presses, back, play, pause, jumping, looking around
 ```
