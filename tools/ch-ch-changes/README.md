@@ -15,9 +15,17 @@ Every result is a place to check, not a finding.
 
 Under *More options* are the lowest strength to show and three other ways of ordering the results. Searches are saved in the browser, and one that you stopped can be continued.
 
+## The example
+
+“Learn it step by step” looks for the time at which a detention center near Dabancheng, in Xinjiang, China, was built. In October 2018 the BBC reported on [a huge site behind walls](https://bbc.in/2ytNBMY) there, on ground that had been empty sand in July 2015. In 2021 the Associated Press [was shown the place from inside](https://religionnews.com/2021/07/22/room-for-10000-inside-chinas-largest-detention-center/).
+
+The area has 48 squares, and the years are 2017 to 2023. With the words *large buildings* the first four results are all parts of the site. With *prison* the third is the town and the fourth is a village where nothing was built, and the example uses that to show how to find false results.
+
+The search was recorded with the app itself on 28 December 2026, so nobody has to download the model to learn. `samples/pictures.bin` holds the pictures (contains modified Copernicus Sentinel data, 2017 to 2023) and `samples/search.json` says how well each of them fits 24 words. The list is worked out from that in the browser, in the same way as after a real search. Words that were not recorded start a real one. The example keeps its searches apart from your own.
+
 ## How it works
 
-The area is divided into squares of up to 1.28 km. For each square and year the app reads one picture of 144 by 144 pixels, at about 9 metres per pixel, from the public Sentinel-2 archive, and skips pictures in which more than 8% is cloud, shadow, snow or missing.
+The area is divided into squares of up to 1.28 km. For each square and year the app reads one picture of 144 by 144 pixels, at about 9 metres per pixel, from the public Sentinel-2 archive, and skips pictures in which more than 8% is cloud, shadow or snow, or in which a part is missing.
 
 A compressed GeoRSCLIP model (ViT-B/32) compares every picture with your words, as a whole and in nine parts. The app then follows both descriptions through the years with the formulas of [ChangeScan](https://arxiv.org/abs/2612.13564), ported from the authors' code and tested against it.
 
@@ -39,7 +47,7 @@ We tested the ready-made changes on 33 areas of 12.7 by 12.7 km in 13 countries,
 - **Changes that did not happen.** In 99 searches for a change that had not happened in that area, the list was empty or came with the warning in 70. The warning never appeared where the change was real.
 - **ChangeScan's own orders.** They put 50% and 55% right among the first ten, and the first result was right in 20 and 25 of the 33 areas.
 
-The words, the order and the limits of the warning were chosen on these same areas, so expect somewhat less elsewhere. Other words have not been measured. The solar farms were picked at random in the United States, the forests in ten regions where much forest is cleared, and the houses around large cities; the reservoirs lie behind dams known to have been closed in those years, because there are few. What changed there comes from the US Large-Scale Solar Photovoltaic Database, Hansen Global Forest Change, and the yearly land cover of Impact Observatory and Esri.
+The words, the order and the limits of the warning were chosen on these same areas, so expect somewhat less elsewhere. Other words have not been measured. The check was made before the app began to skip every picture with a missing part. Until then, up to 8% could be missing. The solar farms were picked at random in the United States, the forests in ten regions where much forest is cleared, and the houses around large cities; the reservoirs lie behind dams known to have been closed in those years, because there are few. What changed there comes from the US Large-Scale Solar Photovoltaic Database, Hansen Global Forest Change, and the yearly land cover of Impact Observatory and Esri.
 
 ## Limits
 
@@ -47,7 +55,8 @@ The words, the order and the limits of the warning were chosen on these same are
 - One picture a year says between which two dates something changed, not on which day.
 - Haze, light and seasons can still look like change.
 - An area of more than 144 squares is searched in parts and needs a browser that can use the graphics card. On a fast computer, 180 squares with three pictures each took half a minute, but a slower computer or connection can need many times as long.
-- Without a graphics card a search still works, but it is many times slower.
+- Without a graphics card a search still works, but it takes ten minutes to an hour, or more for a large area.
+- Esri's sharper pictures carry the date on which they were taken. If Esri's date service does not answer within 15 seconds, the app only knows when a picture was published, and says for example “before 27 Feb 2017”.
 
 ## What it contacts
 
@@ -64,7 +73,7 @@ Google Maps, the Copernicus Browser and the other maps under *Open in* are conta
 
 ## Source and build
 
-This folder is build output. The source is a Vite and TypeScript project in the private repository kolenyo2099/ch-ch-changes, which also holds the accuracy check. Replace `index.html` and `assets/` with those of `npm run build:lab`.
+This folder is build output. The source is a Vite and TypeScript project in the private repository kolenyo2099/ch-ch-changes, which also holds the accuracy check. Replace `index.html`, `assets/` and `samples/` with those of `npm run build:lab`.
 
 ## Credits
 
