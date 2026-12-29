@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Censorama 2 | Investigations Lab</title>
+<script src="../shared/kit-context.js" data-tool="censorama" defer></script>
+  <meta name="description" content="Watch distressing video with the people who are hurt covered. The video never leaves the device.">
+  <link rel="stylesheet" href="../shared/toolkit.css">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="importmap">{"imports": {
+    "onnxruntime-web/webgpu": "./vendor/ort.webgpu.min.mjs",
+    "onnxruntime-common": "./vendor/ort.webgpu.min.mjs",
+    "@huggingface/transformers": "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.web.min.js"
+  }, "integrity": {
+    "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.web.min.js": "sha384-6i8i6zdOxHY7p3SVZB9OM5JcsTqDG1PkYY9//uJ3KtgeIul4fSIoZYsQPwaUR93q"
+  }}</script>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <button class="brand" id="brand" type="button" title="Start again with another video">
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="3.5" width="17" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="10" cy="8" r="2.2" fill="currentColor"/><path d="M5.5 16.5c.6-3 2.4-4.5 4.5-4.5s3.9 1.5 4.5 4.5z" fill="currentColor"/></svg>
+      <b>Investigations Lab</b><span>Censorama 2</span>
+    </button>
+    <div class="hdr-ds"><span class="ds-name" id="dsName"></span></div>
+    <nav class="seg" id="nav" aria-label="Screens" hidden>
+      <button type="button" data-go="in">Bring in</button>
+      <button type="button" data-go="check">Check</button>
+      <button type="button" data-go="work">Watch</button>
+    </nav>
+    <div class="sp"></div>
+    <p class="hint" id="status" role="status" aria-live="polite"></p>
+  </header>
+
+  <!-- 1. Bring in -->
+  <section class="screen wrap" id="scr-in">
+    <div class="imp">
+      <div>
+        <h1>Watch distressing video with hurt people covered</h1>
+        <p class="lede">Open a video and this page will look for anyone who seems to be hurt or dead and cover them, while the rest of the picture stays visible. You can still see the place, the vehicles and the people around, and follow what happens, with less exposure to the parts that are hardest to look at.</p>
+        <p class="hint mk-custody stays"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2 2.5 3.2v4.2c0 3.4 2.3 6.1 5.5 7.4 3.2-1.3 5.5-4 5.5-7.4V3.2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m5.4 8.1 1.8 1.8 3.4-3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Your video stays on this device and is never uploaded. The first visit downloads about 260 MB of models from Hugging Face, and a small code library from jsDelivr, and this browser then keeps them for the next time. Those two services can see that your computer asked for these files, but they never see your video.</span></p>
+        <div class="drop" id="drop">
+          <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="4" y="7" width="26" height="20" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M14 13v8l7-4z" fill="currentColor"/></svg>
+          <strong>Drop a video here</strong>
+          <span class="muted">or</span>
+          <button class="btn pri" type="button" id="pick">Choose a video</button>
+          <input type="file" id="file" accept="video/*" hidden>
+        </div>
+        <p class="imp-msg err" id="impMsg" role="alert" hidden></p>
+      </div>
+      <aside class="imp-side">
+        <p class="eyebrow">Before you start</p>
+        <p class="note">This lowers what you are exposed to, but it cannot promise that you will see nothing. In our tests it covered 127 of 135 hurt people, most of whom had fallen to the ground, so you should expect it to miss someone now and then, especially people who are partly hidden, very small in the picture or in poor light. It does not look for blood, injuries or remains on their own. The whole picture therefore starts out blurred, and you can turn the blur off once you feel comfortable doing so.</p>
+        <p class="note">You will also see covers on some people who are perfectly fine, because the page would rather cover someone by mistake than show you someone who is hurt. On the next screen you can ask it to be more careful still and cover almost everyone, or to cover only the people who clearly look hurt.</p>
+        <p class="note">Censorama is here to help you watch. It is not a way to anonymise footage, since most faces stay visible, and it cannot save a covered copy.</p>
+        <p class="hint">For habits that protect you when you review this kind of material, read <a href="https://www.bellingcat.com/resources/2022/11/23/how-to-maintain-mental-hygiene-as-an-open-source-researcher/" target="_blank" rel="noopener">Bellingcat's guide to mental hygiene for open-source researchers</a>.</p>
+        <p class="hint">Censorama 2 is free software under the AGPL 3.0 licence. You are welcome to read <a href="https://github.com/hrcberkeley/investigations_lab/tree/main/tools/censorama-2" target="_blank" rel="noopener">its source code</a>, and to see <a href="https://huggingface.co/kolenyo/censorama-2" target="_blank" rel="noopener">how its models were made and how well they work</a>.</p>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 2. Check -->
+  <section class="screen wrap" id="scr-check" hidden>
+    <div class="rev">
+      <div>
+        <p class="eyebrow">Check the video and choose who to cover</p>
+        <h2 id="ckTitle"></h2>
+        <ul class="checks" id="checks"></ul>
+        <p class="note">The page works through the video ahead of you and only ever shows a picture once the people in it have been covered. If you catch up with it, the video waits for a moment and then carries on by itself.</p>
+      </div>
+      <div class="rev-side">
+        <fieldset class="who" id="who">
+          <legend class="fsec-h">Who should be covered?</legend>
+          <label class="mode"><input type="radio" name="who" value="hurt" checked><strong>Only people who look hurt or dead</strong><span>Everyone else stays visible, which makes it easier to follow what is happening.</span></label>
+          <label class="mode"><input type="radio" name="who" value="most"><strong>Everyone, apart from some postures</strong><span>This is the more careful choice. People stay covered unless the page is very sure that they are, for example, simply standing.</span></label>
+        </fieldset>
+        <div class="live-slot">
+          <fieldset class="fsec poses" id="care">
+            <legend class="fsec-h">How careful should the covering be?</legend>
+            <label class="chk"><input type="radio" name="care" value="careful" checked> Cover anyone who might be hurt</label>
+            <label class="chk"><input type="radio" name="care" value="lighter"> Cover only the people who clearly look hurt</label>
+            <p class="hint">The first choice is the safer one. In our tests it covered 127 of the 135 people who were hurt, and it also covered something in about two of every five pictures where nobody was hurt. The second leaves more of the picture visible: it covered 122 of those 135 people, and something in about one of every seven harmless pictures. You can switch between them at any time while you watch.</p>
+          </fieldset>
+          <fieldset class="fsec poses" id="poses">
+            <legend class="fsec-h">Which postures should stay covered?</legend>
+            <label class="chk"><input type="checkbox" value="lying" checked> Lying on the ground</label>
+            <label class="chk"><input type="checkbox" value="kneeling" checked> Kneeling or crouching</label>
+            <label class="chk"><input type="checkbox" value="fighting" checked> Fighting, being restrained or beaten</label>
+            <label class="chk"><input type="checkbox" value="sitting" checked> Sitting</label>
+            <label class="chk"><input type="checkbox" value="standing"> Standing or walking</label>
+            <p class="hint">Someone is only left visible when the model is very sure that their posture is one you have unticked, so you will still see many standing people covered. You can change this at any time while you watch.</p>
+          </fieldset>
+        </div>
+        <details class="fsec" id="moreOpts">
+          <summary class="fsec-h">More options</summary>
+          <label class="fld"><span>Pictures checked each second</span>
+            <select id="fps"><option>2</option><option selected>4</option><option>8</option></select></label>
+          <p class="hint">The video always plays at its own speed. Checking more pictures keeps the covers closer to people who move fast, and takes proportionally longer to prepare.</p>
+          <label class="fld"><span>Shape of the covers</span>
+            <select id="trace"><option value="1" selected>Follow each person’s outline</option><option value="">Plain boxes, which cover more than needed</option></select></label>
+          <div id="mostOpts">
+          <label class="fld"><span>How sure the detector must be <span class="val" id="thV">0.15</span></span>
+            <input type="range" id="th" min="0.05" max="0.6" step="0.05" value="0.15"></label>
+          <p class="hint">Lower values cover more people, along with more things that are not people.</p>
+          </div>
+          <p class="hint">Changing any of these options starts the preparation again.</p>
+        </details>
+        <button class="btn pri lg" type="button" id="watchBtn" disabled>Start watching</button>
+        <p class="hint" id="watchHint">The models are getting ready.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Watch -->
+  <section class="screen" id="scr-work" hidden>
+    <div class="exp">
+      <aside class="side">
+        <div class="fsec">
+          <h3 class="fsec-h">Viewing</h3>
+          <label class="chk"><input type="checkbox" id="blurAll" checked> Blur the whole picture</label>
+          <p class="hint">This softens everything, including anyone the models have missed. You can press B at any moment to turn it on or off.</p>
+          <label class="chk"><input type="checkbox" id="gray"> Show in greyscale</label>
+          <label class="chk"><input type="checkbox" id="mute"> Mute the sound</label>
+        </div>
+        <div class="fsec">
+          <h3 class="fsec-h">Who is covered</h3>
+          <p class="hint" id="whoText"></p>
+          <button class="lnk" type="button" id="changeWho">Change who is covered</button>
+        </div>
+        <div class="live-slot"></div>
+      </aside>
+      <main class="main">
+        <p class="headline" id="headline"></p>
+        <section class="card">
+          <div class="stage">
+            <canvas id="out" aria-label="Covered video"></canvas>
+            <p class="veil" id="veil">Covering this part of the video</p>
+          </div>
+          <div class="ctl2 transport">
+            <button class="btn" type="button" id="play" title="Play or pause (space bar)">Play</button>
+            <input type="range" id="seek" min="0" max="0" step="0.04" value="0" aria-label="Position in the video">
+            <span class="time" id="time">0:00 / 0:00</span>
+          </div>
+          <progress id="prog" max="1" value="0" aria-label="How much of the video has been prepared"></progress>
+        </section>
+        <p class="hint" id="progText"></p>
+      </main>
+    </div>
+  </section>
+</div>
+<video id="src" class="hid" playsinline preload="auto" aria-hidden="true" tabindex="-1"></video>
+<video id="scan" class="hid" muted playsinline preload="auto" aria-hidden="true" tabindex="-1"></video>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
