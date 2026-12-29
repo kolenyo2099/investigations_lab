@@ -1,4 +1,3 @@
-import { load, findPeople, isCovered, device } from "./models.js";
 import { addTo, dilate, countAreas, isReady, nextSample, unlike } from "./masks.js";
 
 /* How it fits together
@@ -9,12 +8,15 @@ import { addTo, dilate, countAreas, isReady, nextSample, unlike } from "./masks.
    much since the last check, the nearest checked picture. Without those checked pictures nothing is drawn. */
 
 const $ = (s) => document.querySelector(s);
+// The step-by-step example shows what the models found in its own film. Everywhere else the models themselves run.
+const LEARN = new URLSearchParams(location.search).has("learn");
+const M = await import(LEARN ? "./example.js" : "./models.js"), { load, findPeople, isCovered } = M;
 const video = $("#src"), scan = $("#scan"), out = $("#out"), outCtx = out.getContext("2d");
 const MAX_SIDE = 1280; // longest side of the pictures that are kept for viewing
 const BUFFER_S = 5; // after catching up, wait until this many seconds are covered
 /* After about half a minute, Safari's engine still reports every seek as finished but hands over the same old picture
    (seen in macOS 26.7), so a viewer would miss what happens. Every browser on an iPhone or iPad uses that engine too. */
-const STALE = navigator.vendor.startsWith("Apple");
+const STALE = navigator.vendor.startsWith("Apple") && !LEARN; // the film of the example is short, and nobody is hurt in it
 const SAME = 14; // how much a picture may differ from the checked ones around it, 0 to 255, before they no longer speak for it
 const HOLD_S = 0.25; // covers stay for this long before and after, in case the models miss someone for a moment
 
@@ -68,7 +70,7 @@ function restart() {
 }
 
 async function prepare(g) {
-  const opts = { who: who(), threshold: Number($("#th").value), trace: !!$("#trace").value };
+  const opts = { who: who(), threshold: Number($("#th").value), trace: !!$("#trace").value, fps, file };
   const shot = new OffscreenCanvas(...shownSize()), ctx = shot.getContext("2d");
   try {
     for (let k; g === gen && (k = nextSample(samples, sampleAt(video.currentTime) - hold())) >= 0;) {
@@ -76,7 +78,7 @@ async function prepare(g) {
       await seekTo(scan, k / fps);
       if (g !== gen) return;
       ctx.drawImage(scan, 0, 0, shot.width, shot.height); // captured once; the covers are computed from this capture
-      const [found, picture] = await Promise.all([findPeople(shot, opts), shot.convertToBlob({ type: "image/jpeg", quality: 0.9 })]);
+      const [found, picture] = await Promise.all([findPeople(shot, { ...opts, k }), shot.convertToBlob({ type: "image/jpeg", quality: 0.9 })]);
       if (g !== gen) return;
       samples[k] = { picture, glance: glance(shot), ...found };
       done += 1;
@@ -329,7 +331,8 @@ function renderCheck() {
   }
   if (modelState === "error") ck("bad", `The models could not be loaded (${modelErr}). Please reload the page to try again.`);
   else if (modelState === "loading") ck("warn", `${downloading()} This takes a little while the first time you use them.`);
-  else if (device === "webgpu") ck("ok", "The models are ready and running on your graphics card.");
+  else if (LEARN) ck("ok", "This example shows what the models found in this film. With your own video they run on your device.");
+  else if (M.device === "webgpu") ck("ok", "The models are ready and running on your graphics card.");
   else ck("warn", "The models are ready, but this browser cannot use your graphics card, so preparing the video will be very slow. A recent version of Chrome or Edge should be much faster.");
   if (scanErr) ck("bad", `Preparing the video stopped, so nothing is shown: ${scanErr}. Changing an option or opening the video again will start over.`);
   else if (samples.length) ck(done === samples.length ? "ok" : "warn", progress());
@@ -384,7 +387,7 @@ $("#mute").addEventListener("change", (e) => { video.muted = e.target.checked; }
 for (const el of [$("#blurAll"), $("#gray"), $("#care"), $("#poses")]) el.addEventListener("change", () => { sheets.clear(); dirty = true; });
 // Space plays or pauses and B blurs, wherever the focus is, unless a control would use the key itself.
 addEventListener("keydown", (e) => {
-  if ($("#scr-work").hidden || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ($("#scr-work").hidden || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.composedPath()[0].matches?.("input[type=text], input:not([type]), input[type=password], textarea, select")) return;
   if (e.code === "Space" && !e.target.closest("button, input[type=checkbox], a")) { e.preventDefault(); $("#play").click(); }
   else if (e.key.toLowerCase() === "b") $("#blurAll").click();
 });
@@ -417,4 +420,4 @@ if (STALE) {
   impError("Please open this page in Chrome or Edge on a computer. In Safari, and in every browser on an iPhone or iPad, the picture can get stuck while the video moves on, so you might miss something important without knowing it.");
 } else ready();
 // For the example: the picture on the screen is the one at this moment, covered with the settings of now.
-if (new URLSearchParams(location.search).has("learn")) window.kitLearn = { stuck: STALE, ready: () => !!onScreen && !dirty && !video.seeking && drawnT === video.currentTime && $("#veil").hidden };
+if (LEARN) window.kitLearn = { ready: () => !!onScreen && !dirty && !video.seeking && drawnT === video.currentTime && $("#veil").hidden };

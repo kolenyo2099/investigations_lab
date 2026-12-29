@@ -54,7 +54,7 @@ Add an entry to `content.json` and reload the page. Nothing else needs to change
 The browser tools run their machine-learning models on your own device. The files you load into them never leave your machine. Small models are included here. Larger ones download from Hugging Face the first time you use them, then come from the browser's cache:
 
 - **Jepa! Jepa!** loads SigLIP 2 base (about 95 MB, plus about 320 MB for search by description).
-- **Censorama** bundles YOLO11n and YOLO11s; its YOLO26 and RF-DETR options load from Hugging Face, pinned by commit.
+- **Censorama** loads about 260 MB from Hugging Face, pinned by commit: models that find people and judge who looks hurt, and SAM 2.1 tiny for the outlines.
 - **Text Reader** loads Tesseract (about 4 MB) and one file per language (1 to 13 MB) from jsDelivr.
 - **AutoBolt**, **Translate**, **Transcribe**, **B-RAG**, **EmbedScape** and **Schuim Surfer** fetch their models from Hugging Face.
 

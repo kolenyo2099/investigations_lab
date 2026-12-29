@@ -1,4 +1,4 @@
-# Censorama 2
+# Censorama
 
 Plays a video with the people who look hurt or dead covered and everything else left visible, so investigators can follow what happens in distressing footage with less exposure. It runs entirely in the browser: the video is read on the device and never uploaded. The models come from Hugging Face and transformers.js comes from jsDelivr, and everything else is served from this folder. It is a viewing aid, not an anonymisation tool, and it cannot save a covered copy.
 
@@ -34,9 +34,18 @@ Most of the hurt people in the first set, 88 of 98, are people who fell, and its
 
 Blood, injuries and remains on their own are not looked for, and neither way of covering finds everyone.
 
+## The example
+
+`../learn/?censorama` goes through the page step by step with 22 seconds of a real newsreel: "France Digs In for Total Algerian War", Universal Newsreel, 21 May 1956, [public domain](https://commons.wikimedia.org/wiki/File:1956-05-21_France_Digs_in_For_Total_War_in_Algeria.ogv), the file `../same-same/samples/newsreel-1956.mp4`. It shows soldiers on a road, a fire, smoke and debris. Nobody is hurt in it. The models do not run there: `models.js` was run once on its 87 checked pictures, on a processor instead of a graphics card, and the answers are kept unchanged. The film, the covers and the settings work as they do with any other video.
+
+## Notes
+
+While watching you can write notes on moments, so that nobody has to watch them again. They are kept until the tab closes, download as a spreadsheet, and can be saved to the kit's [case file](../case/README.md). No picture is saved with them.
+
 ## Files
 
 - `index.html`, `styles.css`, `app.js`: the page. `models.js`: the pipeline. `masks.js`: mask and picture arithmetic, checked by `node test_masks.mjs`.
+- `example.js`, `example.json.gz`: what the models found in the film of the step-by-step example. The steps are in `../learn/steps/censorama.js`.
 - `check.png`: the picture for the check described above. NASA's portrait is in the public domain; this copy comes from the scikit-image package, upright on the left and turned on its side on the right.
 - `vendor/`: onnxruntime-web 1.31.1 (MIT, Microsoft), which runs the models.
 - transformers.js 4.3.2 (Apache-2.0, Hugging Face) is loaded from jsDelivr. The import map in `index.html` names the version and its checksum, so browsers refuse any other file. It is not kept in `vendor/`, because GitHub's secret scanning mistakes one of its class names for an API key and declines the push.
@@ -62,4 +71,6 @@ The YOLO26 detector is under the AGPL-3.0, which asks a site that serves it to p
 
 ## Running it
 
-Serve the parent folder, for example `python3 -m http.server 8774`, and open `/censorama-2/`. It needs Chrome or Edge on a computer, and WebGPU is strongly recommended. It has been tested in Chrome's engine on a Mac, and not yet in Firefox or on Windows.
+Serve the parent folder, for example `python3 -m http.server 8774`, and open `/censorama/`. It needs Chrome or Edge on a computer, and WebGPU is strongly recommended. It has been tested in Chrome's engine on a Mac, and not yet in Firefox or on Windows.
+
+Tests, from the folder with the tools: `node censorama/test_masks.mjs`, `node learn/tests/learn.e2e.cjs censorama`, and `MODELS=1 VIDEO=<a video> node shared/tests/tools.e2e.cjs censorama`, which needs the models.
