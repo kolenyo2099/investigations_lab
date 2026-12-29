@@ -188,12 +188,13 @@ function stop(err) {
 
 // The checked pictures that are needed around picture k before anything there may be shown.
 const ready1 = (k) => isReady(samples, k, hold() + 1);
-// Playing starts once the video can run to its end without waiting for the models.
+// Playing starts once the video can probably run to its end without waiting for the models. Crowded parts take longer than the average
+// so far, hence the margin. If it does catch up, the last covered picture stays until enough is ready again.
 function runsThrough(k) {
   for (let i = k; i < Math.min(samples.length, k + BUFFER_S * fps); i++) if (!ready1(i)) return false;
   let left = 0;
   for (let i = k; i < samples.length; i++) if (!samples[i]) left++;
-  return left * msPer * 1.15 <= ((samples.length - k) / fps) * 1000;
+  return left * msPer * 1.6 <= ((samples.length - k) / fps) * 1000;
 }
 
 function loop() {
@@ -238,7 +239,7 @@ function progress() {
   if (done === samples.length) return "The whole video is ready to watch.";
   return `${Math.floor((100 * done) / samples.length)}% of the video is ready` +
     (msPer ? `, and the rest should take ${roughly(((samples.length - done) * msPer) / 1000)}.` : ".") +
-    " You can press Play now. The video starts by itself as soon as it can run to the end without stopping.";
+    " You can press Play now. The video starts by itself as soon as it should be able to run to the end without stopping.";
 }
 
 /* ─── 1. Bring in ─── */
