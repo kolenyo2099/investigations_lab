@@ -151,10 +151,10 @@ const TOOLS = [
     },
     {
         id: 'censorama', name: 'Censorama', stage: 'protect', takes: ['video'], url: './censorama/',
-        summary: 'Mask people in a video while you watch it, to reduce exposure to distressing footage while you look for context. Masking can miss people.',
+        summary: 'Watch a video with the people who look hurt or dead covered, or with everyone covered, while the rest stays visible. It can miss people. Needs Chrome or Edge on a computer.',
         files: 'Your video stays on your computer.', custody: true,
-        contacts: 'Nothing for the default model, which comes from this site; Hugging Face if you choose one of the optional models.',
-        download: '12 MB',
+        contacts: 'Hugging Face for the models and jsDelivr for a code library, on the first visit.',
+        download: 'About 260 MB, once',
         read: [['threat-modeling', 'Psycho-Social Threat Modeling']]
     },
     {

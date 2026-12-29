@@ -1,855 +1,263 @@
-import * as ort from "./ort.all.min.mjs"; // onnxruntime-web 1.23.2, vendored; it loads wasm/ort-wasm-simd-threaded.jsep.*
+import { addTo, dilate, countAreas, isReady, nextSample, unlike } from "./masks.js";
 
-ort.env.wasm.wasmPaths = new URL("./wasm/", import.meta.url).href;
-
-/* Models. Ultralytics YOLO11 and YOLO26 weights are AGPL-3.0; RF-DETR weights are Apache-2.0.
-   Remote files are pinned to a Hugging Face commit so they cannot change without a code change. */
-const YOLO26 = "https://huggingface.co/AXERA-TECH/yolo26-seg/resolve/a77ff1c933e84889e711d63982e8269dd685b30d/";
-const RFDETR = "https://huggingface.co/PierreMarieCurie/rf-detr-onnx/resolve/94f91976449c187be38e649863e3dadecc312437/";
-const AGPL = "AGPL-3.0 (Ultralytics)";
-const MODELS = {
-  yolo11n: { label: "YOLO11n", family: "yolo-seg", url: "./yolo11n-seg.onnx", size: "12 MB", where: "this site", licence: AGPL,
-    text: "The default. It keeps up with playback on most laptops, and it is the most likely to miss small or partly hidden people." },
-  yolo11s: { label: "YOLO11s", family: "yolo-seg", url: "./yolo11s-seg.onnx", size: "41 MB", where: "this site", licence: AGPL,
-    text: "Misses fewer small and partly hidden people than YOLO11n, and shows fewer pictures per second." },
-  yolo26n: { label: "YOLO26n", family: "yolo-seg", url: YOLO26 + "yolo26n-seg_640x640.onnx", size: "11 MB", where: "Hugging Face", licence: AGPL,
-    text: "A newer model of the same size as YOLO11n, converted to ONNX by a third party (AXERA-TECH)." },
-  yolo26s: { label: "YOLO26s", family: "yolo-seg", url: YOLO26 + "yolo26s-seg_640x640.onnx", size: "42 MB", where: "Hugging Face", licence: AGPL,
-    text: "The larger YOLO26 model from the same third-party conversion, slower than YOLO26n." },
-  rfdetrNano: { label: "RF-DETR Seg Nano", family: "rfdetr-seg", url: RFDETR + "rf-detr-seg-nano.onnx", size: "123 MB", where: "Hugging Face", licence: "Apache-2.0 (Roboflow)",
-    text: "A different model family with a permissive licence. In a browser it can take seconds per picture, so playback becomes a slide show." },
-  rfdetrSmall: { label: "RF-DETR Seg Small", family: "rfdetr-seg", url: RFDETR + "rf-detr-seg-small.onnx", size: "123 MB", where: "Hugging Face", licence: "Apache-2.0 (Roboflow)",
-    text: "Slightly more accurate than Nano and just as slow in a browser." },
-};
+/* How it fits together
+   `scan` is a hidden video that is stepped through a few pictures a second. Each picture is captured once,
+   the people are found in that same capture, and both are kept in `samples`.
+   `video` is a second hidden copy that plays at its own speed. The canvas only ever shows black, or a picture of that
+   video drawn together with the covers of all the checked pictures around it, or, where the picture has changed too
+   much since the last check, the nearest checked picture. Without those checked pictures nothing is drawn. */
 
 const $ = (s) => document.querySelector(s);
-const video = $("#src");
-const out = $("#out");
-const outCtx = out.getContext("2d");
-const veil = $("#veil");
-// The one captured picture that is being masked. It is drawn to the screen only with its own mask.
-const frame = document.createElement("canvas");
-const frameCtx = frame.getContext("2d");
-const maskOverlayCanvas = document.createElement("canvas");
-const maskOverlayCtx = maskOverlayCanvas.getContext("2d");
-let tinyMaskCanvas = null;
-let tinyMaskCtx = null;
-let tinyMaskImageData = null;
+// The step-by-step example shows what the models found in its own film. Everywhere else the models themselves run.
+const LEARN = new URLSearchParams(location.search).has("learn");
+const M = await import(LEARN ? "./example.js" : "./models.js"), { load, findPeople, isCovered } = M;
+const video = $("#src"), scan = $("#scan"), out = $("#out"), outCtx = out.getContext("2d");
+const MAX_SIDE = 1280; // longest side of the pictures that are kept for viewing
+const BUFFER_S = 5; // after catching up, wait until this many seconds are covered
+/* After about half a minute, Safari's engine still reports every seek as finished but hands over the same old picture
+   (seen in macOS 26.7), so a viewer would miss what happens. Every browser on an iPhone or iPad uses that engine too. */
+const STALE = navigator.vendor.startsWith("Apple") && !LEARN; // the film of the example is short, and nobody is hurt in it
+const SAME = 14; // how much a picture may differ from the checked ones around it, 0 to 255, before they no longer speak for it
+const HOLD_S = 0.25; // covers stay for this long before and after, in case the models miss someone for a moment
 
-let confidenceThreshold = 0.35;
-let maskThreshold = 0.4;
-let iouThreshold = 0.45;
+const SIZE_MB = { hurt: 262, most: 225 }; // what each way of covering downloads, with the detector that both use
+let modelState = "loading", modelErr = "", arrived = 0;
+let file = null, meta = null; // meta: { w, h, dur } or { error }
+let samples = [], fps = 4;
+let gen = 0, queue = Promise.resolve(), scanErr = "";
+let msPer = 0, done = 0;
+let wantPlay = false, drawnT = -1, unchecked = -1, held = 0, dirty = true, onScreen = null;
 
-let modelKey = "yolo11n";
-let session = null;
-let modelState = "idle";
-let modelErr = "";
-let file = null;
-let meta = null; // { w, h, dur } or { error }
-let gen = 0; // bumped on every seek, new file and model change; results from an older generation are dropped
-let busy = false;
-let dirty = true;
-let shownTime = -1;
-let shown = false;
-let people = 0;
-let msPerPicture = 0;
-let warm = 0;
-
-const status = (msg) => { $("#status").textContent = msg; };
+const downloading = () => arrived ? `Getting the models ready: ${Math.round(arrived)} of about ${SIZE_MB[who()]} MB.` : "Getting the models ready.";
+const status = (msg, live = "polite") => { const el = $("#status"); el.ariaLive = live; el.textContent = msg; }; // "off": screen readers stay quiet
 const fmtTime = (s) => {
   if (!Number.isFinite(s)) return "0:00";
-  const m = Math.floor(s / 60), r = Math.floor(s % 60);
-  return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`;
+  const m = Math.floor(s / 60), r = String(Math.floor(s % 60)).padStart(2, "0");
+  return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}:${r}` : `${m}:${r}`;
 };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const roughly = (s) => (s < 50 ? `about ${Math.max(5, Math.ceil(s / 5) * 5)} seconds` : s < 90 ? "about a minute" : `about ${Math.round(s / 60)} minutes`);
+// The size of the kept pictures, and of the screen from the start, so that nothing jumps when the first one is ready.
+const shownSize = () => { const sc = Math.min(1, MAX_SIDE / Math.max(meta.w, meta.h)); return [Math.round(meta.w * sc), Math.round(meta.h * sc)]; };
+const sampleAt = (t) => Math.min(samples.length - 1, Math.floor(t * fps + 1e-6));
+const who = () => $("#who input:checked").value; // "hurt" covers only people who look hurt or dead, "most" covers by posture
+const turn = (f) => (queue = queue.then(f, f)); // loading and preparing take turns: they share the graphics card and the `scan` video
+const hold = () => Math.max(1, Math.ceil(HOLD_S * fps));
+const canWatch = () => modelState === "ready" && meta?.w > 0 && !scanErr;
 
-function readDimensions(m) {
-  if (!m) return null;
-  return [m.dimensions, m.dims, m.shape].find(Array.isArray) || null;
+/* ─── Preparing the video ─── */
+function seekTo(v, t) {
+  return new Promise((ok, bad) => {
+    const timer = setTimeout(() => end(bad, new Error("the browser could not read this part of the video")), 20000);
+    const onSeeked = () => end(ok), onError = () => end(bad, new Error("the browser could not read the video"));
+    const end = (f, x) => { clearTimeout(timer); v.removeEventListener("seeked", onSeeked); v.removeEventListener("error", onError); f(x); };
+    v.addEventListener("seeked", onSeeked); v.addEventListener("error", onError);
+    v.currentTime = t;
+  });
 }
 
-function getInputSizeFromSession(s, fallbackSize) {
-  const md = s.inputMetadata || {};
-  const dims = readDimensions(md[s.inputNames[0]] || Object.values(md)[0]);
-  if (Array.isArray(dims) && dims.length >= 4) {
-    const h = Number(dims[2]), w = Number(dims[3]);
-    if (Number.isFinite(h) && Number.isFinite(w) && h > 0 && w > 0) return { width: w, height: h };
+// Forget everything and prepare the video again. Called for a new file and whenever a detection option changes.
+function restart() {
+  const g = ++gen;
+  samples = []; sheets.clear(); done = 0; msPer = 0; scanErr = ""; wantPlay = false;
+  video.pause();
+  blank();
+  if (modelState === "ready" && meta?.w) {
+    fps = Number($("#fps").value);
+    samples = new Array(Math.max(1, Math.floor(meta.dur * fps))).fill(null);
+    turn(() => prepare(g));
   }
-  return { width: fallbackSize, height: fallbackSize };
+  render();
 }
 
-function sigmoid(x) {
-  return 1 / (1 + Math.exp(-x));
-}
-
-function softmax(values) {
-  let maxValue = -Infinity;
-  for (let i = 0; i < values.length; i += 1) {
-    if (values[i] > maxValue) maxValue = values[i];
-  }
-  let sum = 0;
-  const exps = new Float32Array(values.length);
-  for (let i = 0; i < values.length; i += 1) {
-    const v = Math.exp(values[i] - maxValue);
-    exps[i] = v;
-    sum += v;
-  }
-  if (sum <= 0) return exps;
-  for (let i = 0; i < exps.length; i += 1) {
-    exps[i] /= sum;
-  }
-  return exps;
-}
-
-function computeIoU(boxA, boxB) {
-  const x1 = Math.max(boxA[0], boxB[0]);
-  const y1 = Math.max(boxA[1], boxB[1]);
-  const x2 = Math.min(boxA[0] + boxA[2], boxB[0] + boxB[2]);
-  const y2 = Math.min(boxA[1] + boxA[3], boxB[1] + boxB[3]);
-
-  if (x2 <= x1 || y2 <= y1) return 0;
-
-  const intersection = (x2 - x1) * (y2 - y1);
-  const areaA = boxA[2] * boxA[3];
-  const areaB = boxB[2] * boxB[3];
-  return intersection / (areaA + areaB - intersection);
-}
-
-function nms(boxes, scores) {
-  const sorted = scores.map((_, i) => i).sort((a, b) => scores[b] - scores[a]);
-  const keep = [];
-
-  while (sorted.length > 0) {
-    const candidate = sorted.shift();
-    keep.push(candidate);
-    for (let i = sorted.length - 1; i >= 0; i -= 1) {
-      const overlap = computeIoU(boxes[candidate], boxes[sorted[i]]);
-      if (overlap > iouThreshold) {
-        sorted.splice(i, 1);
-      }
+async function prepare(g) {
+  const opts = { who: who(), threshold: Number($("#th").value), trace: !!$("#trace").value, fps, file };
+  const shot = new OffscreenCanvas(...shownSize()), ctx = shot.getContext("2d");
+  try {
+    for (let k; g === gen && (k = nextSample(samples, sampleAt(video.currentTime) - hold())) >= 0;) {
+      const t0 = performance.now();
+      await seekTo(scan, k / fps);
+      if (g !== gen) return;
+      ctx.drawImage(scan, 0, 0, shot.width, shot.height); // captured once; the covers are computed from this capture
+      const [found, picture] = await Promise.all([findPeople(shot, { ...opts, k }), shot.convertToBlob({ type: "image/jpeg", quality: 0.9 })]);
+      if (g !== gen) return;
+      samples[k] = { picture, glance: glance(shot), ...found };
+      done += 1;
+      const ms = performance.now() - t0;
+      if (done > 1) msPer = msPer ? msPer * 0.9 + ms * 0.1 : ms; // the first one includes the warm-up
+      render();
     }
-  }
-
-  return keep;
-}
-
-function createInputTensor(source, width, height, family) {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d");
-  ctx.drawImage(source, 0, 0, width, height);
-  const rgba = ctx.getImageData(0, 0, width, height).data;
-
-  const hw = width * height;
-  const chw = new Float32Array(3 * hw);
-
-  if (family === "rfdetr-seg") {
-    const mean = [0.485, 0.456, 0.406];
-    const std = [0.229, 0.224, 0.225];
-    for (let i = 0; i < hw; i += 1) {
-      const r = rgba[i * 4] / 255;
-      const g = rgba[i * 4 + 1] / 255;
-      const b = rgba[i * 4 + 2] / 255;
-      chw[i] = (r - mean[0]) / std[0];
-      chw[hw + i] = (g - mean[1]) / std[1];
-      chw[2 * hw + i] = (b - mean[2]) / std[2];
-    }
-  } else {
-    for (let i = 0; i < hw; i += 1) {
-      chw[i] = rgba[i * 4] / 255;
-      chw[hw + i] = rgba[i * 4 + 1] / 255;
-      chw[2 * hw + i] = rgba[i * 4 + 2] / 255;
-    }
-  }
-
-  return new ort.Tensor("float32", chw, [1, 3, height, width]);
-}
-
-function decodeYoloSegmentation(outputs, s) {
-  const outputTensors = s.outputNames.map((name) => outputs[name]);
-  const inputSize = s.inputSize;
-
-  const protoCandidate = outputTensors.find(
-    (t) =>
-      t.dims.length === 4 &&
-      t.dims[0] === 1 &&
-      t.dims[1] > 8 &&
-      t.dims[1] <= 128 &&
-      t.dims[2] === t.dims[3] &&
-      t.dims[2] >= 96,
-  );
-
-  const nhwcHeads = outputTensors.filter(
-    (t) =>
-      t.dims.length === 4 &&
-      t.dims[0] === 1 &&
-      t.dims[1] === t.dims[2] &&
-      t.dims[1] >= 10 &&
-      t.dims[1] <= 160 &&
-      t.dims[3] > 1,
-  );
-
-  // YOLO26 exported heads: per-scale NHWC tensors for boxes/classes/mask coeffs, plus one proto tensor.
-  if (protoCandidate && nhwcHeads.length >= 6) {
-    const proto = protoCandidate.data;
-    const protoChannels = protoCandidate.dims[1];
-    const protoHeight = protoCandidate.dims[2];
-    const protoWidth = protoCandidate.dims[3];
-
-    const headsBySize = new Map();
-    for (const tensor of nhwcHeads) {
-      if (tensor === protoCandidate) continue;
-      const size = tensor.dims[1];
-      const list = headsBySize.get(size) || [];
-      list.push(tensor);
-      headsBySize.set(size, list);
-    }
-
-    const scales = [];
-    for (const [size, tensors] of headsBySize.entries()) {
-      const boxTensor = tensors.find((t) => t.dims[3] === 4);
-      const maskTensor = tensors.find((t) => t.dims[3] === protoChannels);
-      const classTensor = tensors.find((t) => t !== boxTensor && t !== maskTensor);
-      if (boxTensor && maskTensor && classTensor) {
-        scales.push({
-          size,
-          strideX: inputSize.width / size,
-          strideY: inputSize.height / size,
-          box: boxTensor,
-          cls: classTensor,
-          coeff: maskTensor,
-          classCount: classTensor.dims[3],
-        });
-      }
-    }
-
-    if (scales.length > 0) {
-      const boxes = [];
-      const scores = [];
-      const maskCoeffs = [];
-
-      for (const scale of scales) {
-        const { size, strideX, strideY, box, cls, coeff, classCount } = scale;
-        const boxData = box.data;
-        const clsData = cls.data;
-        const coeffData = coeff.data;
-
-        for (let y = 0; y < size; y += 1) {
-          for (let x = 0; x < size; x += 1) {
-            const base = (y * size + x) * 4;
-            const l = boxData[base + 0];
-            const t = boxData[base + 1];
-            const r = boxData[base + 2];
-            const b = boxData[base + 3];
-
-            let bestClass = -1;
-            let bestScore = -1;
-            const clsBase = (y * size + x) * classCount;
-            for (let c = 0; c < classCount; c += 1) {
-              const raw = clsData[clsBase + c];
-              const score = raw >= 0 && raw <= 1 ? raw : sigmoid(raw);
-              if (score > bestScore) {
-                bestScore = score;
-                bestClass = c;
-              }
-            }
-
-            if (bestClass !== 0 || bestScore < confidenceThreshold) continue;
-
-            const cx = (x + 0.5) * strideX;
-            const cy = (y + 0.5) * strideY;
-            const x1 = Math.max(0, cx - l * strideX);
-            const y1 = Math.max(0, cy - t * strideY);
-            const x2 = Math.min(inputSize.width, cx + r * strideX);
-            const y2 = Math.min(inputSize.height, cy + b * strideY);
-            const w = x2 - x1;
-            const h = y2 - y1;
-
-            if (w <= 1 || h <= 1) continue;
-
-            boxes.push([x1, y1, w, h]);
-            scores.push(bestScore);
-
-            const coeffBase = (y * size + x) * protoChannels;
-            const coeffs = new Float32Array(protoChannels);
-            for (let m = 0; m < protoChannels; m += 1) {
-              coeffs[m] = coeffData[coeffBase + m];
-            }
-            maskCoeffs.push(coeffs);
-          }
-        }
-      }
-
-      return {
-        boxes,
-        scores,
-        maskCoeffs,
-        proto,
-        protoChannels,
-        protoHeight,
-        protoWidth,
-      };
-    }
-  }
-
-  const rank3 = outputTensors.filter((t) => t.dims.length === 3);
-  const rank4 = outputTensors.filter((t) => t.dims.length === 4);
-  const rank2 = outputTensors.filter((t) => t.dims.length === 2);
-  if (rank3.length === 0) {
-    throw new Error("Unexpected YOLO segmentation output tensor structure (no rank-3 heads).");
-  }
-
-  const parseRank3 = (tensor) => {
-    const d1 = tensor.dims[1];
-    const d2 = tensor.dims[2];
-    const channelAxis = d1 <= d2 ? 1 : 2;
-    const channels = channelAxis === 1 ? d1 : d2;
-    const proposals = channelAxis === 1 ? d2 : d1;
-    return {
-      tensor,
-      channels,
-      proposals,
-      getValue: (channel, proposal) =>
-        channelAxis === 1
-          ? tensor.data[channel * proposals + proposal]
-          : tensor.data[proposal * channels + channel],
-    };
-  };
-
-  const parsed = rank3.map(parseRank3);
-  let proposals = null;
-  let getBox = null;
-  let getClass = null;
-  let getCoeff = null;
-  let classCount = null;
-  let maskDim = null;
-
-  const combined = parsed.find((p) => p.channels > 40);
-  if (combined) {
-    proposals = combined.proposals;
-    const inferredMaskDims = [32, 64];
-    maskDim = inferredMaskDims.find((m) => combined.channels - 4 - m > 0) || 32;
-    classCount = combined.channels - 4 - maskDim;
-    if (classCount <= 0) {
-      throw new Error("Invalid YOLO combined output dimensions.");
-    }
-    getBox = (proposal, idx) => combined.getValue(idx, proposal);
-    getClass = (proposal, cls) => combined.getValue(4 + cls, proposal);
-    getCoeff = (proposal, idx) => combined.getValue(4 + classCount + idx, proposal);
-  } else {
-    const boxHead = parsed.find((p) => p.channels === 4) || parsed.find((p) => p.channels <= 6);
-    const coeffHead = parsed.find((p) => p.channels === 32 || p.channels === 64);
-    const classHead = parsed.find((p) => p !== boxHead && p !== coeffHead);
-
-    if (!boxHead || !coeffHead || !classHead) {
-      throw new Error("Unsupported YOLO split-head output format.");
-    }
-    if (
-      boxHead.proposals !== coeffHead.proposals ||
-      boxHead.proposals !== classHead.proposals
-    ) {
-      throw new Error("YOLO split-head outputs have mismatched proposal counts.");
-    }
-
-    proposals = boxHead.proposals;
-    maskDim = coeffHead.channels;
-    classCount = classHead.channels;
-    getBox = (proposal, idx) => boxHead.getValue(idx, proposal);
-    getClass = (proposal, cls) => classHead.getValue(cls, proposal);
-    getCoeff = (proposal, idx) => coeffHead.getValue(idx, proposal);
-  }
-
-  function buildProtoTensor(expectedMaskDim) {
-    const proto4d = rank4.find((t) => t.dims[1] === expectedMaskDim);
-    if (proto4d) {
-      return {
-        proto: proto4d.data,
-        protoChannels: proto4d.dims[1],
-        protoHeight: proto4d.dims[2],
-        protoWidth: proto4d.dims[3],
-      };
-    }
-
-    const flatCandidates = [...rank3, ...rank2];
-    for (const tensor of flatCandidates) {
-      const dims = tensor.dims;
-      let channels = null;
-      let hw = null;
-
-      if (dims.length === 3) {
-        if (dims[1] === expectedMaskDim) {
-          channels = dims[1];
-          hw = dims[2];
-        } else if (dims[2] === expectedMaskDim) {
-          channels = dims[2];
-          hw = dims[1];
-        }
-      } else if (dims.length === 2) {
-        if (dims[0] === expectedMaskDim) {
-          channels = dims[0];
-          hw = dims[1];
-        } else if (dims[1] === expectedMaskDim) {
-          channels = dims[1];
-          hw = dims[0];
-        }
-      }
-
-      if (!channels || !hw) continue;
-      const side = Math.round(Math.sqrt(hw));
-      if (side * side !== hw) continue;
-
-      const arranged = new Float32Array(channels * hw);
-      if (dims.length === 3 && dims[1] === channels) {
-        arranged.set(tensor.data);
-      } else if (dims.length === 3 && dims[2] === channels) {
-        for (let i = 0; i < hw; i += 1) {
-          for (let c = 0; c < channels; c += 1) {
-            arranged[c * hw + i] = tensor.data[i * channels + c];
-          }
-        }
-      } else if (dims.length === 2 && dims[0] === channels) {
-        arranged.set(tensor.data);
-      } else {
-        for (let i = 0; i < hw; i += 1) {
-          for (let c = 0; c < channels; c += 1) {
-            arranged[c * hw + i] = tensor.data[i * channels + c];
-          }
-        }
-      }
-
-      return {
-        proto: arranged,
-        protoChannels: channels,
-        protoHeight: side,
-        protoWidth: side,
-      };
-    }
-
-    const debugShapes = outputTensors.map((t) => `[${t.dims.join(",")}]`).join(" ");
-    throw new Error(`Could not locate YOLO prototype tensor. Outputs: ${debugShapes}`);
-  }
-
-  const protoInfo = buildProtoTensor(maskDim);
-
-  const boxes = [];
-  const scores = [];
-  const maskCoeffs = [];
-
-  for (let i = 0; i < proposals; i += 1) {
-    let bestClass = -1;
-    let bestScore = -1;
-
-    for (let c = 0; c < classCount; c += 1) {
-      const raw = getClass(i, c);
-      const score = raw >= 0 && raw <= 1 ? raw : sigmoid(raw);
-      if (score > bestScore) {
-        bestScore = score;
-        bestClass = c;
-      }
-    }
-
-    if (bestClass === 0 && bestScore >= confidenceThreshold) {
-      const cx = getBox(i, 0);
-      const cy = getBox(i, 1);
-      const w = getBox(i, 2);
-      const h = getBox(i, 3);
-
-      boxes.push([cx - w / 2, cy - h / 2, w, h]);
-      scores.push(bestScore);
-
-      const coeffs = new Float32Array(maskDim);
-      for (let m = 0; m < maskDim; m += 1) {
-        coeffs[m] = getCoeff(i, m);
-      }
-      maskCoeffs.push(coeffs);
-    }
-  }
-
-  return {
-    boxes,
-    scores,
-    maskCoeffs,
-    proto: protoInfo.proto,
-    protoChannels: protoInfo.protoChannels,
-    protoHeight: protoInfo.protoHeight,
-    protoWidth: protoInfo.protoWidth,
-  };
-}
-
-function pickRfDetrOutputs(outputs, s) {
-  const tensors = s.outputNames.map((name) => outputs[name]);
-
-  let logitsTensor = null;
-  let boxesTensor = null;
-  let masksTensor = null;
-
-  for (const tensor of tensors) {
-    if (tensor.dims.length === 4) {
-      masksTensor = tensor;
-    } else if (tensor.dims.length === 3) {
-      const last = tensor.dims[2];
-      if (last === 4) {
-        boxesTensor = tensor;
-      } else {
-        logitsTensor = tensor;
-      }
-    }
-  }
-
-  if (!logitsTensor || !boxesTensor || !masksTensor) {
-    throw new Error("Unexpected RF-DETR output tensor structure.");
-  }
-
-  return { logitsTensor, boxesTensor, masksTensor };
-}
-
-function decodeRfDetrSegmentation(outputs, s) {
-  const { logitsTensor, boxesTensor, masksTensor } = pickRfDetrOutputs(outputs, s);
-
-  const logits = logitsTensor.data;
-  const boxes = boxesTensor.data;
-
-  const numQueries = logitsTensor.dims[1];
-  const numClasses = logitsTensor.dims[2];
-  const hasNoObjectClass = numClasses > 1;
-  const personCandidates = [0, 1];
-
-  const filteredBoxes = [];
-  const filteredScores = [];
-  const queryIndices = [];
-  const effectiveThreshold = Math.min(confidenceThreshold, 0.25);
-
-  for (let q = 0; q < numQueries; q += 1) {
-    const classLogits = new Float32Array(numClasses);
-    for (let c = 0; c < numClasses; c += 1) {
-      classLogits[c] = logits[q * numClasses + c];
-    }
-    const probs = softmax(classLogits);
-
-    const classUpperBound = hasNoObjectClass ? numClasses - 1 : numClasses;
-    let personScore = -1;
-    for (const idx of personCandidates) {
-      if (idx >= 0 && idx < classUpperBound) {
-        personScore = Math.max(personScore, probs[idx]);
-      }
-    }
-
-    if (personScore >= effectiveThreshold) {
-      const cx = boxes[q * 4 + 0];
-      const cy = boxes[q * 4 + 1];
-      const w = boxes[q * 4 + 2];
-      const h = boxes[q * 4 + 3];
-      filteredBoxes.push([cx - w / 2, cy - h / 2, w, h]);
-      filteredScores.push(personScore);
-      queryIndices.push(q);
-    }
-  }
-
-  return {
-    boxes: filteredBoxes,
-    scores: filteredScores,
-    queryIndices,
-    masksTensor,
-  };
-}
-
-function drawYoloMasks(decoded, keepIndices, inputSize) {
-  if (!maskOverlayCtx) return;
-
-  const { boxes, maskCoeffs, proto, protoChannels, protoHeight, protoWidth } = decoded;
-  const kx = protoWidth / inputSize.width, ky = protoHeight / inputSize.height;
-
-  if (!tinyMaskCanvas || tinyMaskCanvas.width !== protoWidth || tinyMaskCanvas.height !== protoHeight) {
-    tinyMaskCanvas = document.createElement("canvas");
-    tinyMaskCanvas.width = protoWidth;
-    tinyMaskCanvas.height = protoHeight;
-    tinyMaskCtx = tinyMaskCanvas.getContext("2d");
-    tinyMaskImageData = tinyMaskCtx.createImageData(protoWidth, protoHeight);
-  }
-
-  const pixels = tinyMaskImageData.data;
-  const hw = protoWidth * protoHeight;
-
-  maskOverlayCtx.clearRect(0, 0, maskOverlayCanvas.width, maskOverlayCanvas.height);
-  maskOverlayCtx.fillStyle = "black";
-
-  for (const idx of keepIndices) {
-    // A shape is only valid around the place where its person was found. Farther away it puts blotches on smoke, walls and
-    // edges, where nobody is. The margin is wide, half the person's height on every side: a shape often reaches over to
-    // somebody close by whom the model has not found, and they should stay covered.
-    const coeff = maskCoeffs[idx], [x, y, w, h] = boxes[idx], m = Math.max(w, h) / 2;
-    const x0 = Math.max(0, Math.floor((x - m) * kx) - 4), x1 = Math.min(protoWidth, Math.ceil((x + w + m) * kx) + 4);
-    const y0 = Math.max(0, Math.floor((y - m) * ky) - 4), y1 = Math.min(protoHeight, Math.ceil((y + h + m) * ky) + 4);
-    pixels.fill(0);
-
-    for (let row = y0; row < y1; row += 1) {
-      for (let i = row * protoWidth + x0; i < row * protoWidth + x1; i += 1) {
-        let sum = 0;
-        for (let c = 0; c < protoChannels; c += 1) {
-          sum += proto[c * hw + i] * coeff[c];
-        }
-        if (sigmoid(sum) > maskThreshold) pixels[i * 4 + 3] = 255; // black
-      }
-    }
-
-    tinyMaskCtx.putImageData(tinyMaskImageData, 0, 0);
-    maskOverlayCtx.drawImage(
-      tinyMaskCanvas,
-      0,
-      0,
-      maskOverlayCanvas.width,
-      maskOverlayCanvas.height,
-    );
+  } catch (err) {
+    if (g !== gen) return;
+    console.error(err);
+    gen += 1; wantPlay = false; samples = [];
+    scanErr = err.message || String(err);
+    video.pause();
+    blank();
+    render();
   }
 }
 
-function getMaskSlice(masksTensor, queryIndex) {
-  const dims = masksTensor.dims;
-  const data = masksTensor.data;
-
-  if (dims.length !== 4) {
-    throw new Error("RF-DETR masks tensor must be rank 4.");
-  }
-
-  if (dims[0] === 1) {
-    const queries = dims[1];
-    const h = dims[2];
-    const w = dims[3];
-    if (queryIndex >= queries) return null;
-
-    const hw = h * w;
-    const start = queryIndex * hw;
-    return { data, start, h, w };
-  }
-
-  const queries = dims[0];
-  const channels = dims[1];
-  const h = dims[2];
-  const w = dims[3];
-  if (queryIndex >= queries || channels < 1) return null;
-
-  const hw = h * w;
-  const start = queryIndex * channels * hw;
-  return { data, start, h, w };
-}
-
-function drawRfDetrMasks(decoded, keepIndices) {
-  if (!maskOverlayCtx) return;
-
-  maskOverlayCtx.clearRect(0, 0, maskOverlayCanvas.width, maskOverlayCanvas.height);
-
-  for (const keepIdx of keepIndices) {
-    const queryIndex = decoded.queryIndices[keepIdx];
-    const maskSlice = getMaskSlice(decoded.masksTensor, queryIndex);
-    if (!maskSlice) continue;
-
-    const { data, start, h, w } = maskSlice;
-
-    if (!tinyMaskCanvas || tinyMaskCanvas.width !== w || tinyMaskCanvas.height !== h) {
-      tinyMaskCanvas = document.createElement("canvas");
-      tinyMaskCanvas.width = w;
-      tinyMaskCanvas.height = h;
-      tinyMaskCtx = tinyMaskCanvas.getContext("2d");
-      tinyMaskImageData = tinyMaskCtx.createImageData(w, h);
-    }
-
-    const pixels = tinyMaskImageData.data;
-    const hw = w * h;
-    let minVal = Infinity;
-    let maxVal = -Infinity;
-    for (let i = 0; i < hw; i += 1) {
-      const v = data[start + i];
-      if (v < minVal) minVal = v;
-      if (v > maxVal) maxVal = v;
-    }
-    const alreadyProbabilities = minVal >= 0 && maxVal <= 1;
-
-    for (let i = 0; i < hw; i += 1) {
-      const raw = data[start + i];
-      const score = alreadyProbabilities ? raw : sigmoid(raw);
-      if (score > maskThreshold) {
-        const p = i * 4;
-        pixels[p] = 0;
-        pixels[p + 1] = 0;
-        pixels[p + 2] = 0;
-        pixels[p + 3] = 255;
-      } else {
-        pixels[i * 4 + 3] = 0;
-      }
-    }
-
-    tinyMaskCtx.putImageData(tinyMaskImageData, 0, 0);
-    maskOverlayCtx.drawImage(tinyMaskCanvas, 0, 0, maskOverlayCanvas.width, maskOverlayCanvas.height);
-  }
-}
-
-/* ─── Fail-closed rendering ───
-   Invariant: the canvas only ever shows (a) black, or (b) the captured picture in `frame`
-   composited with the mask computed from that same `frame`. The <video> element is never shown
-   and never drawn to the screen directly. */
-
+/* ─── Drawing ─── */
 function blank() {
+  if (meta?.w) [out.width, out.height] = shownSize();
+  outCtx.filter = "none";
   outCtx.fillStyle = "#000";
   outCtx.fillRect(0, 0, out.width, out.height);
-  veil.hidden = false;
-  shown = false;
+  $("#veil").hidden = false;
+  drawnT = -1; unchecked = -1; onScreen = null; dirty = true;
 }
 
-function invalidate() {
-  gen += 1;
-  shownTime = -1;
-  dirty = true;
-  blank();
-  renderHeadline();
+// What can change while watching: how careful to be with hurt people, or which postures stay covered.
+const choices = () => ({ care: $("#care input:checked").value, unticked: new Set([...$("#poses").querySelectorAll("input:not(:checked)")].map((c) => c.value)) });
+
+// The covers of checked picture i, ready to be drawn. A few are kept, because each one is used for many pictures of the video.
+const sheets = new Map();
+function sheet(i) {
+  let s = sheets.get(i);
+  if (s) return s;
+  const { w, h, people } = samples[i], now = choices(), mask = new Uint8Array(w * h), those = people.filter((p) => isCovered(p, now));
+  for (const p of those) addTo(mask, p.shape, w);
+  const grown = dilate(mask, w, h, Math.max(3, Math.round(0.024 * Math.min(w, h)))), canvas = new OffscreenCanvas(w, h), ctx = canvas.getContext("2d"), id = ctx.createImageData(w, h);
+  for (let p = 0; p < grown.length; p++) if (grown[p]) id.data[p * 4 + 3] = 255; // solid black
+  ctx.putImageData(id, 0, 0);
+  s = { canvas, found: people.length, covered: those.length, areas: countAreas(grown, w) };
+  sheets.set(i, s);
+  if (sheets.size > 24) sheets.delete(sheets.keys().next().value);
+  return s;
 }
 
-function paint() {
+// One picture and its covers go onto the canvas in the same step, so the browser can never show the first without the second.
+function paint(source, from, to) {
+  const covers = [];
+  for (let i = Math.max(0, from); i <= Math.min(samples.length - 1, to); i++) covers.push(sheet(i));
   const filters = [];
   if ($("#gray").checked) filters.push("grayscale(1)");
   if ($("#blurAll").checked) filters.push(`blur(${Math.max(8, Math.round(out.width / 40))}px)`);
+  // A browser that cannot blur inside a canvas would ignore the filter and show a sharp picture, so there the whole canvas is blurred.
+  out.style.filter = "filter" in CanvasRenderingContext2D.prototype ? "" : filters.join(" ");
   outCtx.fillStyle = "#000";
   outCtx.fillRect(0, 0, out.width, out.height);
   outCtx.filter = filters.join(" ") || "none";
-  outCtx.drawImage(frame, 0, 0);
+  outCtx.drawImage(source, 0, 0, out.width, out.height);
   outCtx.filter = "none";
-  // Grow each shape by about 1% of the width so edges and limbs that the coarse mask cuts off stay covered.
-  const d = Math.max(2, Math.round(out.width / 120));
-  for (const [dx, dy] of [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d], [d, d], [-d, -d], [d, -d], [-d, d]]) {
-    outCtx.drawImage(maskOverlayCanvas, dx, dy);
-  }
+  for (const c of covers) outCtx.drawImage(c.canvas, 0, 0, out.width, out.height);
+  $("#veil").hidden = true;
 }
 
-async function maskPicture(s) {
-  const { width, height } = s.inputSize;
-  const input = createInputTensor(frame, width, height, s.family);
-  let outputs;
-  try {
-    outputs = await s.run({ [s.inputNames[0]]: input });
-  } finally {
-    input.dispose();
-  }
-  try {
-    maskOverlayCtx.clearRect(0, 0, maskOverlayCanvas.width, maskOverlayCanvas.height);
-    let keep = [];
-    if (s.family === "yolo-seg") {
-      const decoded = decodeYoloSegmentation(outputs, s);
-      if (decoded.boxes.length) { keep = nms(decoded.boxes, decoded.scores); drawYoloMasks(decoded, keep, s.inputSize); }
-    } else {
-      const decoded = decodeRfDetrSegmentation(outputs, s);
-      if (decoded.boxes.length) { keep = nms(decoded.boxes, decoded.scores); drawRfDetrMasks(decoded, keep); }
-    }
-    return keep.length;
-  } finally {
-    for (const t of Object.values(outputs)) t.dispose?.();
-  }
+// A very small grey copy of a picture, to tell whether two pictures show the same scene.
+const tiny = new OffscreenCanvas(24, 24).getContext("2d", { willReadFrequently: true });
+function glance(source) {
+  tiny.drawImage(source, 0, 0, 24, 24);
+  const d = tiny.getImageData(0, 0, 24, 24).data, g = new Uint8Array(576);
+  for (let i = 0; i < 576; i++) g[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
+  return g;
 }
 
-async function step() {
-  busy = true;
-  dirty = false;
-  const g = gen, s = session, t = video.currentTime, t0 = performance.now();
-  try {
-    frameCtx.drawImage(video, 0, 0, frame.width, frame.height); // capture this picture once
-    const n = await maskPicture(s); // mask computed from the captured picture, not the live video
-    if (g === gen && s === session && !video.seeking) {
-      paint();
-      const ms = performance.now() - t0;
-      warm += 1;
-      if (warm === 1) dirty = true; // the first run includes GPU warm-up, so run the same picture again to measure
-      else msPerPicture = msPerPicture ? msPerPicture * 0.8 + ms * 0.2 : ms;
-      shownTime = t;
-      shown = true;
-      people = n;
-      veil.hidden = true;
-      renderHeadline();
-      if (warm === 2 && !$("#scr-check").hidden) renderCheck();
-    }
-  } catch (err) {
-    console.error(err);
-    video.pause();
-    invalidate();
-    status(`Masking failed, so the picture is hidden: ${err.message}`);
+/* Every picture of the video is shown, not only the checked ones. A picture in between is drawn with the covers of the
+   checked pictures on both sides of it and of their neighbours. If it looks like neither side, for example after a cut,
+   nobody has checked what is in it: then the nearest checked picture is shown instead. */
+function draw(t, k) {
+  if (dirty) unchecked = -1; // draw it again, with the options of now
+  dirty = false; drawnT = t;
+  const next = Math.min(samples.length - 1, k + 1), seen = glance(video);
+  if (Math.min(unlike(seen, samples[k].glance), unlike(seen, samples[next].glance)) <= SAME) {
+    paint(video, k - hold(), k + 1 + hold());
+    unchecked = -1;
+  } else {
+    const near = t * fps - k < 0.5 ? k : next;
+    held += 1;
+    if (unchecked !== near) still(near);
   }
-  busy = false;
+  const s = sheet(k);
+  if (onScreen !== s) { onScreen = s; renderHeadline(); }
+}
+async function still(i) {
+  unchecked = i;
+  const g = gen;
+  try {
+    const bmp = await createImageBitmap(samples[i].picture);
+    if (g === gen && unchecked === i && !video.seeking) paint(bmp, i - hold(), i + hold());
+    bmp.close();
+  } catch (err) { if (g === gen) stop(err); }
+}
+function stop(err) {
+  console.error(err);
+  wantPlay = false; video.pause(); blank();
+  status(`This picture could not be covered, so it stays hidden: ${err.message}`);
+}
+
+// The checked pictures that are needed around picture k before anything there may be shown.
+const ready1 = (k) => isReady(samples, k, hold() + 1);
+// Playing starts once the video can probably run to its end without waiting for the models. Crowded parts take longer than the average
+// so far, hence the margin. If it does catch up, the last covered picture stays until enough is ready again.
+function runsThrough(k) {
+  for (let i = k; i < Math.min(samples.length, k + BUFFER_S * fps); i++) if (!ready1(i)) return false;
+  let left = 0;
+  for (let i = k; i < samples.length; i++) if (!samples[i]) left++;
+  return left * msPer * 1.6 <= ((samples.length - k) / fps) * 1000;
 }
 
 function loop() {
   requestAnimationFrame(loop);
-  if (busy || !session || !meta?.w || video.seeking || video.readyState < 2) return;
-  if (video.currentTime === shownTime && !dirty) return;
-  step();
+  if (!samples.length || $("#scr-work").hidden || video.seeking || video.readyState < 2) return;
+  const t = video.currentTime, k = sampleAt(t);
+  if (ready1(k)) {
+    try { if (t !== drawnT || dirty) draw(t, k); } catch (err) { stop(err); return; }
+    if (wantPlay && video.paused && !video.ended && runsThrough(k)) video.play().catch((e) => { wantPlay = false; render(); status(`The video could not be played: ${e.message}`); });
+  } else {
+    if (!video.paused) video.pause(); // the last covered picture stays up while we wait
+    $("#veil").hidden = false;
+  }
 }
 requestAnimationFrame(loop);
-
-/* ─── Model ─── */
-async function loadModel(key) {
-  const m = MODELS[key];
-  modelKey = key;
-  const old = session;
-  session = null;
-  modelState = "loading";
-  modelErr = "";
-  msPerPicture = 0;
-  warm = 0;
-  invalidate();
-  renderCheck();
-  status(`Loading ${m.label} (${m.size}) from ${m.where}.`);
-  while (busy) await sleep(20);
-  old?.release?.().catch(() => {});
-  try {
-    const s = await ort.InferenceSession.create(m.url, { executionProviders: ["webgpu", "wasm"] });
-    if (modelKey !== key) { s.release?.(); return; }
-    s.inputSize = getInputSizeFromSession(s, 640);
-    s.family = m.family;
-    session = s;
-    modelState = "ready";
-    status(`${m.label} is ready.`);
-  } catch (err) {
-    if (modelKey !== key) return;
-    console.error(err);
-    modelState = "error";
-    modelErr = err.message || String(err);
-    status(`${m.label} could not be loaded.`);
-  }
-  invalidate();
-  renderCheck();
-  renderWork();
-}
 
 /* ─── Screens ─── */
 function show(name) {
   for (const s of ["in", "check", "work"]) $(`#scr-${s}`).hidden = s !== name;
   $("#nav").hidden = !file;
-  for (const b of $("#nav").querySelectorAll("button")) {
-    b.classList.toggle("on", b.dataset.go === name);
-    if (b.dataset.go === "work") b.disabled = !canWatch();
-  }
-  if (name === "check") renderCheck();
-  if (name === "work") renderWork();
-  if (name !== "work") video.pause();
+  for (const b of $("#nav").querySelectorAll("button")) b.classList.toggle("on", b.dataset.go === name);
+  $(`#scr-${name} .live-slot`)?.append($("#care"), $("#poses")); // the same choices follow you from Check to Watch
+  if (name !== "work") { wantPlay = false; video.pause(); }
+  render();
 }
 $("#nav").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b && !b.disabled) show(b.dataset.go); });
 $("#brand").addEventListener("click", () => show("in"));
+$("#watchBtn").addEventListener("click", () => show("work"));
+$("#changeWho").addEventListener("click", () => show("check"));
 
-const canWatch = () => modelState === "ready" && meta?.w > 0;
+function render() {
+  for (const b of $("#nav").querySelectorAll("button")) if (b.dataset.go === "work") b.disabled = !canWatch();
+  renderCheck();
+  renderHeadline();
+  $("#play").textContent = wantPlay ? "Pause" : "Play";
+  $("#prog").value = samples.length ? done / samples.length : 0;
+  $("#progText").textContent = progress();
+}
+
+function progress() {
+  if (!samples.length) return "";
+  if (done === samples.length) return "The whole video is ready to watch.";
+  return `${Math.floor((100 * done) / samples.length)}% of the video is ready` +
+    (msPer ? `, and the rest should take ${roughly(((samples.length - done) * msPer) / 1000)}.` : ".") +
+    " You can press Play now. The video starts by itself as soon as it should be able to run to the end without stopping.";
+}
 
 /* ─── 1. Bring in ─── */
 function impError(msg) { const el = $("#impMsg"); el.textContent = msg; el.hidden = !msg; }
 
 function openFile(f) {
+  if (STALE) return; // the reason is already on the screen
   if (!f.type.startsWith("video/") && !/\.(mp4|m4v|mov|webm|mkv|ogv|avi)$/i.test(f.name)) {
-    impError(`${f.name} does not look like a video. Choose an MP4, MOV or WebM file.`);
+    impError(`${f.name} does not look like a video. Please choose an MP4, MOV or WebM file.`);
     return;
   }
   if (!notesSaved && notes.length && !confirm("Your notes on the last video have not been saved. Open another one and lose them?")) return;
   impError("");
-  file = f; notes = []; notesSaved = true; renderNotes();
-  meta = null;
+  file = f; notes = []; notesSaved = true; renderNotes(); meta = null;
+  restart();
   if (video.src) URL.revokeObjectURL(video.src);
-  video.src = URL.createObjectURL(f);
+  video.src = scan.src = URL.createObjectURL(f);
   $("#dsName").textContent = f.name;
-  invalidate();
   show("check");
 }
 
@@ -864,17 +272,13 @@ addEventListener("drop", (e) => {
   if (f) openFile(f);
 });
 
-video.addEventListener("loadedmetadata", () => {
-  const w = video.videoWidth, h = video.videoHeight;
-  meta = { w, h, dur: video.duration };
-  for (const c of [out, frame, maskOverlayCanvas]) { c.width = w; c.height = h; }
-  $("#seek").max = Number.isFinite(video.duration) ? video.duration : 0;
-  invalidate();
-  renderCheck();
+scan.addEventListener("loadedmetadata", () => {
+  meta = Number.isFinite(scan.duration) ? { w: scan.videoWidth, h: scan.videoHeight, dur: scan.duration } : { error: "length" };
+  if (meta.w) $("#seek").max = meta.dur;
+  showTime();
+  restart();
 });
-video.addEventListener("error", () => { if (file) { meta = { error: true }; renderCheck(); } });
-video.addEventListener("seeking", invalidate);
-video.addEventListener("emptied", invalidate);
+scan.addEventListener("error", () => { if (file) { meta = { error: "play" }; restart(); } });
 
 /* ─── Notes on moments ─── */
 let notes = [], notesSaved = true; // { t, text }
@@ -884,7 +288,7 @@ function renderNotes() {
     const li = document.createElement("li"), go = document.createElement("button"), text = document.createElement("span"), del = document.createElement("button");
     li.style.cssText = "display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:10px;padding:8px 14px;border-top:1px solid var(--line)";
     go.type = del.type = "button"; go.className = del.className = "lnk"; go.textContent = fmtTime(n.t); go.title = "Go to this moment"; del.textContent = "Delete"; text.textContent = n.text; text.style.overflowWrap = "anywhere";
-    go.onclick = () => { video.pause(); video.currentTime = n.t; };
+    go.onclick = () => { wantPlay = false; video.pause(); blank(); video.currentTime = n.t; render(); };
     del.onclick = () => { notes = notes.filter((x) => x !== n); renderNotes(); };
     li.append(go, text, del); return li;
   }));
@@ -908,98 +312,113 @@ window.kitCase = {
 };
 
 /* ─── 2. Check ─── */
-function renderModels() {
-  $("#models").innerHTML = Object.entries(MODELS).map(([k, m]) => `
-    <label class="mode${k === modelKey ? " on" : ""}">
-      <input type="radio" name="model" value="${k}"${k === modelKey ? " checked" : ""}>
-      <strong>${m.label}${k === "yolo11n" ? " (default)" : ""}</strong>
-      <span>${m.text}</span>
-      <span>${m.size}, downloaded from ${m.where}. Licence: ${m.licence}.</span>
-    </label>`).join("");
-}
-$("#models").addEventListener("change", (e) => { if (e.target.name === "model") { loadModel(e.target.value); renderModels(); } });
-
 function renderCheck() {
+  const hurt = who() === "hurt";
+  for (const m of $("#who").querySelectorAll(".mode")) m.classList.toggle("on", m.firstElementChild.checked);
+  $("#poses").hidden = $("#mostOpts").hidden = hurt;
+  $("#care").hidden = !hurt;
+  $("#whoText").textContent = hurt ? "Only people who look hurt or dead are covered, and everyone else stays visible."
+    : "Everyone is covered, apart from people in the postures you untick here.";
   if (!file) return;
-  const m = MODELS[modelKey];
   $("#ckTitle").textContent = file.name;
-  const items = [];
-  const ck = (cls, text) => items.push(`<li class="ck ${cls}"><span class="ic" aria-hidden="true">${cls === "ok" ? "✓" : cls === "warn" ? "!" : "×"}</span><span>${text}</span></li>`);
-  if (meta?.error || meta?.w === 0) {
-    ck("bad", "This browser cannot play the file, or it has no picture. Convert it to MP4 (H.264) and open it again.");
-  } else if (!meta) {
-    ck("warn", "Reading the video.");
-  } else {
-    const big = meta.w * meta.h > 1920 * 1080, small = meta.h < 300;
-    ck(big || small ? "warn" : "ok", `The picture is ${meta.w} × ${meta.h} pixels.` +
-      (big ? " Pictures this large take longer to copy, so fewer masked pictures are shown each second." : "") +
-      (small ? " At this resolution people look small, and small people are the ones the model misses most." : ""));
-    ck("ok", Number.isFinite(meta.dur) ? `The video is ${fmtTime(meta.dur)} long.` : "The video has no fixed length, so the position bar will not work.");
+  const list = [], ck = (cls, text) => list.push([cls, text]);
+  if (meta?.error === "length") ck("bad", "This video does not say how long it is, so it cannot be prepared. Converting it to MP4 (H.264) and opening it again should help.");
+  else if (meta?.error || meta?.w === 0) ck("bad", "This browser cannot play the file, or it has no picture. Converting it to MP4 (H.264) and opening it again should help.");
+  else if (!meta) ck("warn", "Reading the video.");
+  else {
+    const small = meta.h < 300;
+    ck(small ? "warn" : "ok", `The video is ${fmtTime(meta.dur)} long and its picture is ${meta.w} × ${meta.h} pixels.` +
+      (small ? " People look small at this size, and small people are the ones the models miss most often." : ""));
   }
-  if (modelState === "ready") ck("ok", `${m.label} is loaded. Its licence is ${m.licence}.`);
-  else if (modelState === "error") ck("bad", `${m.label} could not be loaded (${modelErr}). Choose another model under "More options", or reload the page.`);
-  else ck("warn", `Loading ${m.label} (${m.size}) from ${m.where}.`);
-  if (canWatch()) {
-    if (msPerPicture) {
-      const fps = 1000 / msPerPicture;
-      ck(fps >= 5 ? "ok" : "warn", `Each picture takes about ${Math.round(msPerPicture)} ms to mask, so about ${fps >= 2 ? Math.round(fps) : fps.toFixed(1)} masked pictures can be shown each second.` +
-        (fps < 5 ? " Movement will look jerky; the pictures in between are skipped, not shown unmasked." : ""));
-    } else {
-      ck("warn", "Masking the first picture to measure the speed.");
-    }
-  }
-  $("#checks").innerHTML = items.join("");
+  if (modelState === "error") ck("bad", `The models could not be loaded (${modelErr}). Please reload the page to try again.`);
+  else if (modelState === "loading") ck("warn", `${downloading()} This takes a little while the first time you use them.`);
+  else if (LEARN) ck("ok", "This example shows what the models found in this film. With your own video they run on your device.");
+  else if (M.device === "webgpu") ck("ok", "The models are ready and running on your graphics card.");
+  else ck("warn", "The models are ready, but this browser cannot use your graphics card, so preparing the video will be very slow. A recent version of Chrome or Edge should be much faster.");
+  if (scanErr) ck("bad", `Preparing the video stopped, so nothing is shown: ${scanErr}. Changing an option or opening the video again will start over.`);
+  else if (samples.length) ck(done === samples.length ? "ok" : "warn", progress());
+  $("#checks").replaceChildren(...list.map(([cls, text]) => {
+    const li = document.createElement("li"), ic = document.createElement("span"), tx = document.createElement("span");
+    li.className = `ck ${cls}`; ic.className = "ic"; ic.setAttribute("aria-hidden", "true");
+    ic.textContent = { ok: "✓", warn: "!", bad: "×" }[cls]; tx.textContent = text;
+    li.append(ic, tx);
+    return li;
+  }));
   $("#watchBtn").disabled = !canWatch();
-  $("#watchHint").textContent = canWatch() ? "Playback starts paused on the first masked picture." : modelState === "loading" ? "The model is loading." : "Fix the problems on the left first.";
-  for (const b of $("#nav").querySelectorAll("button")) if (b.dataset.go === "work") b.disabled = !canWatch();
+  $("#watchHint").textContent = canWatch() ? "The video opens paused and blurred, so you can begin whenever you feel ready."
+    : modelState === "loading" ? "The models are getting ready." : "Please look at the notes about your video first.";
 }
-$("#watchBtn").addEventListener("click", () => show("work"));
+for (const id of ["fps", "trace", "th"]) $(`#${id}`).addEventListener("change", restart);
+$("#who").addEventListener("change", ready);
+$("#th").addEventListener("input", (e) => { $("#thV").textContent = Number(e.target.value).toFixed(2); });
 
 /* ─── 3. Watch ─── */
-function renderWork() {
-  const m = MODELS[modelKey];
-  $("#modelText").textContent = `${m.label}, loaded from ${m.where}. Licence: ${m.licence}.`;
-  renderHeadline();
-}
-
 function renderHeadline() {
   const el = $("#headline");
-  if (!shown) {
-    el.textContent = session ? "Masking the picture; the screen stays dark until the mask is ready." : "The screen stays dark until a model is loaded.";
+  if (scanErr) { el.textContent = `Preparing the video stopped, so nothing is shown: ${scanErr}.`; return; }
+  if (!onScreen) { el.textContent = "The screen stays dark until the people in this part of the video have been covered."; return; }
+  const { found, covered, areas } = onScreen, b = document.createElement("b");
+  if (who() === "hurt") { // counts what is on the screen, because the models often mark one person more than once
+    b.textContent = areas;
+    if (areas) el.replaceChildren(b, ` ${areas === 1 ? "area is" : "areas are"} covered in this picture because someone there may be hurt.`);
+    else el.textContent = "The models did not see anyone hurt in this picture.";
     return;
   }
-  const rate = msPerPicture ? 1000 / msPerPicture : 0, every = Math.round(1 / rate);
-  el.innerHTML = `<b>${people}</b> ${people === 1 ? "person" : "people"} covered in this picture. ` +
-    (!rate ? "" : rate >= 1.5 ? `Masked pictures are shown about ${Math.round(rate)} times a second.` : `A masked picture is shown about every ${every > 1 ? `${every} seconds` : "second"}.`);
+  b.textContent = covered;
+  el.replaceChildren(b, found === covered
+    ? ` ${covered === 1 ? "person is" : "people are"} covered in this picture.`
+    : ` of the ${found} people found in this picture ${covered === 1 ? "is" : "are"} covered, and the rest seem to be in a posture you chose to leave visible.`);
 }
 
-$("#play").addEventListener("click", () => { if (video.paused || video.ended) video.play(); else video.pause(); });
-video.addEventListener("play", () => { $("#play").textContent = "Pause"; });
-video.addEventListener("pause", () => { $("#play").textContent = "Play"; });
+$("#play").addEventListener("click", () => {
+  wantPlay = !wantPlay;
+  if (!wantPlay) video.pause();
+  else if (video.ended) { blank(); video.currentTime = 0; }
+  render();
+});
+video.addEventListener("ended", () => { wantPlay = false; render(); });
 const showTime = () => {
   $("#seek").value = video.currentTime;
   $("#time").textContent = `${fmtTime(video.currentTime)} / ${fmtTime(meta?.dur)}`;
 };
 video.addEventListener("timeupdate", showTime);
 video.addEventListener("loadedmetadata", showTime);
-$("#seek").addEventListener("input", (e) => { invalidate(); video.currentTime = Number(e.target.value); });
-$("#changeModel").addEventListener("click", () => { show("check"); $("#moreOpts").open = true; });
-
-for (const id of ["blurAll", "gray"]) $(`#${id}`).addEventListener("change", () => { dirty = true; });
+$("#seek").addEventListener("input", (e) => { blank(); renderHeadline(); video.currentTime = Number(e.target.value); });
 $("#mute").addEventListener("change", (e) => { video.muted = e.target.checked; });
-for (const [id, set] of [
-  ["conf", (v) => { confidenceThreshold = v; }],
-  ["maskT", (v) => { maskThreshold = v; }],
-  ["iou", (v) => { iouThreshold = v; }],
-]) {
-  $(`#${id}`).addEventListener("input", (e) => {
-    const v = Number(e.target.value);
-    set(v);
-    $(`#${id === "maskT" ? "mask" : id}V`).textContent = v.toFixed(2);
-    dirty = true;
-  });
-}
+for (const el of [$("#blurAll"), $("#gray"), $("#care"), $("#poses")]) el.addEventListener("change", () => { sheets.clear(); dirty = true; });
+// Space plays or pauses and B blurs, wherever the focus is, unless a control would use the key itself.
+addEventListener("keydown", (e) => {
+  if ($("#scr-work").hidden || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.composedPath()[0].matches?.("input[type=text], input:not([type]), input[type=password], textarea, select")) return;
+  if (e.code === "Space" && !e.target.closest("button, input[type=checkbox], a")) { e.preventDefault(); $("#play").click(); }
+  else if (e.key.toLowerCase() === "b") $("#blurAll").click();
+});
 
-renderModels();
-loadModel(modelKey);
-if (new URLSearchParams(location.search).has("learn")) window.kitLearn = { ready: () => shown && !dirty && !busy }; // for the example: the picture on the screen was masked with the settings of now
+/* ─── Start ─── */
+// Loads what the chosen way of covering needs, then prepares the video. Runs again whenever that choice changes.
+async function ready() {
+  const want = who();
+  modelState = "loading"; arrived = 0;
+  status(downloading());
+  restart();
+  try {
+    await turn(() => want === who() && load(want, (mb) => {
+      arrived = Math.min(SIZE_MB[want], mb);
+      if (want === who() && modelState === "loading") { status(downloading(), "off"); renderCheck(); }
+    }));
+    if (want !== who()) return; // the choice changed meanwhile, and that change has its own call
+    modelState = "ready";
+    status("The models are ready.");
+  } catch (err) {
+    if (want !== who()) return;
+    console.error(err);
+    modelState = "error"; modelErr = err.message || String(err);
+    status("The models could not be loaded.");
+  }
+  restart();
+}
+if (STALE) {
+  $("#pick").disabled = true;
+  impError("Please open this page in Chrome or Edge on a computer. In Safari, and in every browser on an iPhone or iPad, the picture can get stuck while the video moves on, so you might miss something important without knowing it.");
+} else ready();
+// For the example: the picture on the screen is the one at this moment, covered with the settings of now.
+if (LEARN) window.kitLearn = { ready: () => !!onScreen && !dirty && !video.seeking && drawnT === video.currentTime && $("#veil").hidden };

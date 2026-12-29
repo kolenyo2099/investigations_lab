@@ -566,7 +566,8 @@
       "stage": "protect",
       "kind": "browser",
       "name": "Censorama",
-      "summary": "Blurs human shapes in video so you can look for contextual clues with less exposure to distressing content.",
+      "summary": "Covers people who look hurt or dead in a video, or everyone, so you can look for contextual clues with less exposure to distressing content.",
+      "needs": "Works in Chrome or Edge on a laptop or desktop. Downloads about 260 MB of models once.",
       "launch": "censorama/",
       "image": "images/tools/censorama.jpg"
     },
