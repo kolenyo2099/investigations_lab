@@ -7,7 +7,10 @@ export const LOOK = {
   wait: (h) => `${AIM}<g transform="translate(0 -31)"><circle r="11" fill="#0f1720" stroke="#fff" stroke-width="1.6"/><text y="4.6" font-size="13" fill="#fff" ${FONT}>${h.text}</text></g>`,
   top: () => `<rect x="-6" y="-6" width="12" height="12" fill="#ffe26a" stroke="#0f1720" stroke-width="2"/>`,
   pull: () => `<path d="M0-13 7-3H2.5V8h-5V-3H-7Z" fill="#ffe26a" stroke="#0f1720" stroke-width="1.8" stroke-linejoin="round"/>`,
-  end: () => `<circle r="7" fill="#fff" stroke="#c8102e" stroke-width="3"/><circle r="1.4" fill="#c8102e"/>`
+  end: () => `<circle r="7" fill="#fff" stroke="#c8102e" stroke-width="3"/><circle r="1.4" fill="#c8102e"/>`,
+  bend: () => `<rect x="-4" y="-4" width="8" height="8" fill="#fff" stroke="#1747a6" stroke-width="2.2"/>`,
+  more: () => `<circle r="9" fill="#1747a6" stroke="#fff" stroke-width="1.8"/><path d="M-4.5 0H4.5M0-4.5V4.5" stroke="#fff" stroke-width="2.2"/>`,
+  less: () => `<circle r="9" fill="#0f1720" stroke="#fff" stroke-width="1.8"/><path d="M-4.5 0H4.5" stroke="#fff" stroke-width="2.2"/>`
 };
 export function room() { // out of several places for a label, picks the one that covers the least of what is there already
   const used = [], over = (a) => used.reduce((s, b) => s + Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1])), 0);

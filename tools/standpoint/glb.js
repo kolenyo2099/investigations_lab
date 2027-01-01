@@ -1,0 +1,21 @@
+// Reads the shape out of a 3D file (.glb) that was made somewhere else. Only the shape: no colours, no movement. No page needed.
+// -> { at: corners as [x, y, z, ...] with x to the front, y to the right of whoever looks at the front, z up, tri: three corners to a triangle }
+const SIZE = { 5120: [1, 'getInt8', 127], 5121: [1, 'getUint8', 255], 5122: [2, 'getInt16', 32767], 5123: [2, 'getUint16', 65535], 5125: [4, 'getUint32', 1], 5126: [4, 'getFloat32', 1] }, WIDE = { SCALAR: 1, VEC3: 3 };
+const times = (a, b) => Array.from({ length: 16 }, (_, k) => { const c = k >> 2, r = k % 4; let s = 0; for (let i = 0; i < 4; i++) s += a[4 * i + r] * b[4 * c + i]; return s; }); // two matrices, column by column
+const own = ({ matrix: m, translation: t = [0, 0, 0], rotation: [x, y, z, w] = [0, 0, 0, 1], scale: s = [1, 1, 1] }) => m || [(1 - 2 * (y * y + z * z)) * s[0], 2 * (x * y + z * w) * s[0], 2 * (x * z - y * w) * s[0], 0, 2 * (x * y - z * w) * s[1], (1 - 2 * (x * x + z * z)) * s[1], 2 * (y * z + x * w) * s[1], 0, 2 * (x * z + y * w) * s[2], 2 * (y * z - x * w) * s[2], (1 - 2 * (x * x + y * y)) * s[2], 0, ...t, 1];
+export function readGlb(buffer, most = 4e6) { // most: triangles
+  const d = new DataView(buffer), no = (t) => { throw new Error(t); }; if (d.byteLength < 20 || d.getUint32(0, true) !== 0x46546c67 || d.getUint32(4, true) !== 2) no('This is not a .glb file. Most 3D programs can save one: in Blender, File, Export, glTF.');
+  const n = d.getUint32(12, true), j = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 20, n))), base = 28 + n, packed = (j.extensionsRequired || []).find(e => /draco|meshopt/i.test(e)); if (packed) no('This file is compressed in a way that this page cannot read. Open it in Blender and save it again as .glb, without compression.');
+  const read = (i) => { // one list of numbers
+    const a = j.accessors?.[i], v = j.bufferViews?.[a?.bufferView], w = WIDE[a?.type], [size, get, full] = SIZE[a?.componentType] || []; if (!v || !w || !size || v.buffer || a.sparse) no('This file is built in a way that this page cannot read. Open it in Blender and save it again as .glb.');
+    const step = v.byteStride || size * w, from = base + (v.byteOffset || 0) + (a.byteOffset || 0), out = new Float64Array(a.count * w); for (let k = 0, o = 0; k < a.count; k++) for (let c = 0; c < w; c++) out[o++] = d[get](from + k * step + c * size, true) / (a.normalized ? full : 1); return out;
+  };
+  const at = [], tri = [], nodes = j.nodes || [], used = new Set(); const walk = (i, up) => {
+    const o = nodes[i]; if (!o || used.has(i)) return; used.add(i); const m = up ? times(up, own(o)) : own(o), turned = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]) < 0; // turned: inside out, as in a mirror
+    for (const g of j.meshes?.[o.mesh]?.primitives || []) { const kind = g.mode ?? 4; if (kind < 4 || g.attributes?.POSITION === undefined) continue; const P = read(g.attributes.POSITION), I = g.indices === undefined ? Array.from({ length: P.length / 3 }, (_, k) => k) : read(g.indices), s = at.length / 3;
+      for (let k = 0; k < P.length; k += 3) { const X = [0, 1, 2].map(r => m[r] * P[k] + m[4 + r] * P[k + 1] + m[8 + r] * P[k + 2] + m[12 + r]); at.push(X[2], X[0], X[1]); } // glTF: x to the right, y up, z to the front
+      const put = (a, b, c) => { if (a !== b && b !== c && a !== c) turned ? tri.push(s + a, s + c, s + b) : tri.push(s + a, s + b, s + c); }; if (kind === 4) for (let k = 0; k + 2 < I.length; k += 3) put(I[k], I[k + 1], I[k + 2]); else for (let k = 2; k < I.length; k++) kind === 6 ? put(I[0], I[k - 1], I[k]) : k % 2 ? put(I[k - 1], I[k - 2], I[k]) : put(I[k - 2], I[k - 1], I[k]);
+      if (tri.length / 3 > most) no('This file has more detail than this page can handle. Simplify it first, in Blender with the Decimate modifier.'); }
+    for (const c of o.children || []) walk(c, m); };
+  const scene = j.scenes?.[j.scene ?? 0]?.nodes; (scene || nodes.map((_, i) => i).filter(i => !nodes.some(o => o.children?.includes(i)))).forEach(i => walk(i, null)); if (!tri.length || at.some(v => !Number.isFinite(v))) no('There is no shape in this file.'); return { at: Float32Array.from(at), tri: Uint32Array.from(tri) };
+}

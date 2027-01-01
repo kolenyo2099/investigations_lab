@@ -1,7 +1,7 @@
 // The scene in 3D: the ground from above, the buildings with the photo on them, and where the camera stood. Drawn with WebGL, so nothing has to be loaded for it.
 import { basis, floor, ray } from './solver.js';
 import { ears } from './model.js';
-const RAD = Math.PI / 180, AIR = [.89, .92, .945, 1], RED = [.784, .063, .18, 1], WHITE = [1, 1, 1, 1], WIDE = 25 * RAD, FLAT = -1.5; // WIDE: half of what the view takes in, FLAT: straight down
+const RAD = Math.PI / 180, AIR = [.89, .92, .945, 1], RED = [.784, .063, .18, 1], VIOLET = [.76, .69, .9], WHITE = [1, 1, 1, 1], WIDE = 25 * RAD, FLAT = -1.5; // WIDE: half of what the view takes in, FLAT: straight down
 const VERT = `#version 300 es
 layout(location=0) in vec3 p; layout(location=1) in vec2 t; layout(location=2) in vec4 c; uniform mat4 m; uniform float size; out vec2 uv; out vec4 tone;
 void main() { gl_Position = m * vec4(p, 1.); gl_PointSize = size; uv = t; tone = c; }`, FRAG = `#version 300 es
@@ -23,9 +23,9 @@ export function scenePane(canvas, drawn) { // drawn(): called after every pictur
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); if (x) gl.texParameterf(gl.TEXTURE_2D, x.TEXTURE_MAX_ANISOTROPY_EXT, 8); return t;
   };
   // ---- the scene: { p, im: the camera, photo, ground: { img, box: [west, south, east, north] in metres } or null, blocks: [{ rings, h, roof: where its outline lies on the picture of the ground, or null }],
-  // pieces: { at, uv } from shown(), sticks: [{ a, b, color }], ring: [[x, y], ...], dots: cameras, spots: everything that belongs in the overview }
+  // pieces: { at, uv } from shown(), objects: [{ seen, made }] from match(): what the photo shows of them and what it does not, sticks: [{ a, b, color }], ring: [[x, y], ...], dots: cameras, spots: everything that belongs in the overview }
   function build() {
-    const { p, im, photo, ground, blocks, pieces, sticks, ring, dots } = S, out = [], u = S.size / 60, Z = (x, y) => floor(p, x, y), low = Math.min(0, p[12]), NONE = [0, 0]; parts = [];
+    const { p, im, photo, ground, blocks, pieces, objects = [], sticks, ring, dots } = S, out = [], u = S.size / 60, Z = (x, y) => floor(p, x, y), low = Math.min(0, p[12]), NONE = [0, 0]; parts = [];
     const put = (q, t, c) => { out.push(q[0], q[1], q[2], t[0], t[1], c[0], c[1], c[2], c[3]); }, part = (name, img, kind, fill) => { const s = out.length / 9; fill(); const n = out.length / 9 - s; if (n) parts.push({ name, img, kind, s, n }); };
     const four = (l, t, c) => { for (const i of [0, 1, 2, 0, 2, 3]) put(l[i], t ? t[i] : NONE, c); };
     const stick = (a, b, r, c) => { // a thin beam
@@ -36,6 +36,7 @@ export function scenePane(canvas, drawn) { // drawn(): called after every pictur
     part('solid', null, 'TRIANGLES', () => { for (const b of blocks) for (const r of b.rings) r.forEach((a, i) => { const c = r[(i + 1) % r.length], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, w = .62 - .07 * ((c[1] - a[1]) * .5 + (c[0] - a[0]) * -.85) / l; four([[...a, Z(...a) + low], [...c, Z(...c) + low], [...c, Z(...c) + b.h], [...a, Z(...a) + b.h]], null, [w, w, w * .985, 1]); }); });
     const top = ground; for (const b of blocks) if (b.rings.length === 1) part('solid', b.roof && top?.img || null, 'TRIANGLES', () => { const r = b.rings[0]; for (const t of ears(r)) for (const i of t) put([...r[i], Z(...r[i]) + b.h], b.roof && top ? [(b.roof[i][0] - top.box[0]) / (top.box[2] - top.box[0]), (top.box[3] - b.roof[i][1]) / (top.box[3] - top.box[1])] : NONE, b.roof && top ? WHITE : [.75, .75, .74, 1]); });
     part('photo', photo, 'TRIANGLES', () => pieces.at.forEach((q, i) => put(q, pieces.uv[i], WHITE)));
+    for (const { seen: { at, uv }, made: { at: q, n } } of objects) { part('photo', photo, 'TRIANGLES', () => { for (let i = 0, k = 0; i < at.length; i += 3, k += 2) put([at[i], at[i + 1], at[i + 2]], [uv[k], uv[k + 1]], WHITE); }); part('made', null, 'TRIANGLES', () => { for (let i = 0; i < q.length; i += 3) { const w = .74 + .26 * (-.4 * n[i] - .5 * n[i + 1] + .77 * n[i + 2]); put([q[i], q[i + 1], q[i + 2]], NONE, [VIOLET[0] * w, VIOLET[1] * w, VIOLET[2] * w, 1]); } }); }
     part('edge', null, 'LINES', () => { const c = [.06, .09, .125, .55]; for (const b of blocks) for (const r of b.rings) r.forEach((a, i) => { const n = r[(i + 1) % r.length], f = (q, h) => [...q, Z(...q) + h]; for (const [x, y] of [[f(a, b.h), f(n, b.h)], [f(a, 0), f(a, b.h)]]) { put(x, NONE, c); put(y, NONE, c); } }); });
     part('beam', null, 'TRIANGLES', () => { for (const t of sticks) stick(t.a, t.b, .1 * u, t.color); }); part('own', null, 'TRIANGLES', () => { ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]; stick([...a, Z(...a) + p[12] + .05], [...b, Z(...b) + p[12] + .05], .1 * u, RED); }); });
     part('own', null, 'POINTS', () => { for (const d of dots) put(d, NONE, [RED[0], RED[1], RED[2], .4]); });
@@ -80,7 +81,11 @@ export function scenePane(canvas, drawn) { // drawn(): called after every pictur
   if (!start()) return null;
   return {
     show(s) { const l = s.spots, c = [0, 1].map(i => l.reduce((a, q) => a + q[i], 0) / l.length); S = { ...s, size: Math.max(12, ...l.map(q => Math.hypot(q[0] - c[0], q[1] - c[1]))) }; build(); draw(); }, // brought up to date; the view stays
-    at: (X) => place(X), over: (ms) => { mine = own = false; fly(over(), ms); }, eye(ms) { mine = false; own = true; fly(aim(), ms); }, get own() { return own; }, get mine() { return mine; }, zoom(f) { fly({ ...V, d: Math.max(3, V.d * f) }, 250); touched(); }, turn(a) { fly({ ...V, az: V.az + a * RAD, roll: 0, tilt: Math.min(V.tilt, -.03) }, 400); touched(); },
+    at: (X) => place(X), over: (ms) => { mine = own = false; fly(over(), ms); }, eye(ms) { mine = false; own = true; fly(aim(), ms); },
+    near(X, size, ms) { // a closer look at one thing, from where its side in the photo and a part of its back can be seen, and no building stands in between
+      const { p, blocks } = S, side = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]), d = Math.max(3, 3.6 * size), from = Math.atan2(X[0] - p[0], X[1] - p[1]), free = (az) => { const E = [X[0] - d * Math.sin(az), X[1] - d * Math.cos(az)]; return !blocks.some(b => b.rings.some(r => r.some((a, i) => { const c = r[(i + 1) % r.length]; return side(X, E, a) * side(X, E, c) < 0 && side(a, c, X) * side(a, c, E) < 0; }))); };
+      const az = from + ([.75, -.75, .4, -.4, 0].find(t => free(from + t)) ?? 0); fly({ T: X, d, az, tilt: -.36, roll: 0, k: 0 }, ms); touched();
+    }, get own() { return own; }, get mine() { return mine; }, zoom(f) { fly({ ...V, d: Math.max(3, V.d * f) }, 250); touched(); }, turn(a) { fly({ ...V, az: V.az + a * RAD, roll: 0, tilt: Math.min(V.tilt, -.03) }, 400); touched(); },
     shot() { paint(2); const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; c.getContext('2d').drawImage(canvas, 0, 0); paint(); return c; } // the view as a picture, always with fine detail
   };
 }
