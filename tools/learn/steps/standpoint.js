@@ -109,6 +109,7 @@ export default [
   { t: 'Click <b>From the camera</b>.', h: 'This is the view from the spot that was worked out.', at: '#eye', done: () => K().three.own },
   { t: 'It looks like the photo. That <b>proves nothing</b>.', h: 'The photo was laid on the scene from exactly here, so it always fits from here. What counts are the marks and the two checks.', at: '#mp', look: true, free: true, before: () => sleep(way.quick ? 0 : 1900), after: () => K().three.over() },
   { t: 'Below are the <b>heights</b>, with their ranges.', h: 'The main building is about 16.6 m high, the three wings about 6.5 m. Names can be changed, and “Change” opens an outline again.', at: '#out .sec:has([data-house])', look: true },
+  { t: 'Cars and people can be <b>added</b> too.', h: 'A car in the photo becomes a 3D shape, and a person a plain figure in the same pose. What the photo does not show can be put there by hand, with another picture of it. It is orange then, and the table asks what says that it was there.', at: button('object'), look: true },
 
   { part: 'Measure something', enter: () => open({}), t: 'Click <b>Measure</b>.', h: 'Whatever stands on the ground or lies on it can be measured in the photo.', at: button('measure'), done: () => K().mode === 'measure', async before() { if (K().mode === 'scene') button('marks')()?.click(); await idle(); } },
   ...measure('distance', 'Width of the crossing', STRIPE, ['one end of a stripe of the crossing', 'its other end'], ['That is how <b>wide the crossing</b> is.', 'First a distance on the ground.']),

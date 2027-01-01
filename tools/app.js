@@ -48,7 +48,7 @@ const TOOLS = [
     },
     {
         id: 'standpoint', name: 'Standpoint', stage: 'verify', takes: ['photo', 'video'], url: './standpoint/',
-        summary: 'Work out where a camera stood by marking the same spots in the photo and on a map or satellite picture, then measure people, signs, walls and distances in the picture, or rebuild the scene in 3D, with cars and other objects made from the photo. Every answer comes with a range. It needs no Street View.',
+        summary: 'Work out where a camera stood by marking the same spots in the photo and on a map or satellite picture, then measure people, signs, walls and distances in the picture, or rebuild the scene in 3D, with the cars, other objects and people in the photo. Every answer comes with a range. It needs no Street View.',
         files: 'Your files stay on your computer.', custody: true,
         contacts: 'OpenStreetMap, OpenFreeMap and, for satellite pictures and their dates, Esri. They can see which area you look at and the places you search for. The list of older pictures comes from Esri’s server at Amazon. Hugging Face, once, for two models, if you add an object to the 3D scene.',
         download: '275 MB, optional',
