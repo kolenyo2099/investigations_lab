@@ -5,16 +5,9 @@ import assert from 'node:assert/strict';
 import * as F from '../figure.js';
 import { inside } from '../model.js';
 import { basis, ray, project, image, floor, random } from '../solver.js';
+import { person, put, WALK, SIT } from './people.mjs';
 const RAD = Math.PI / 180, im = image(1600, 1066), street = [3.2, -15, 1.62, 8.5 * RAD, 1.2 * RAD, -1.1 * RAD, Math.log(1190), 0, 0, -.018, .01, -.006, -.12], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], near = (a, b, d, what) => assert.ok(Math.abs(a - b) <= d, `${what}: ${a}, not ${b}`), turned = (a, b) => Math.abs(((a - b) / Math.PI / 2 % 1 + 1.5) % 1 - .5) * 360;
 
-// ---- a person with ordinary proportions, 1 high: x ahead, y to their left, z up. legs, knees, arms, elbows: how far each is bent, in degrees, left and right; feet: how far the toes are stretched, lie: tipped over onto the back (-90) or the front (90)
-function person({ legs = [0, 0], knees = [0, 0], arms = [5, 5], elbows = [10, 10], feet = 0, lie = 0 } = {}) {
-  const P = [], low = (a) => [Math.sin(a * RAD), 0, -Math.cos(a * RAD)], go = (q, d, l) => q.map((v, i) => v + l * d[i]), put = (i, q) => { P[i] = q; }; put(0, [.072, 0, .926]);
-  for (const k of [0, 1]) { const y = k ? -1 : 1; put(1 + k, [0, .045 * y, .926]); put(3 + k, [0, .1 * y, .811]); put(5 + k, go(P[3 + k], low(arms[k]), .163)); put(7 + k, go(P[5 + k], low(arms[k] + elbows[k]), .143)); put(9 + k, [0, .055 * y, .523]); put(11 + k, go(P[9 + k], low(legs[k]), .243)); put(13 + k, go(P[11 + k], low(legs[k] - knees[k]), .235)); const a = (legs[k] - knees[k] - feet) * RAD, foot = (x, z) => [P[13 + k][0] + x * Math.cos(a) - z * Math.sin(a), P[13 + k][1], P[13 + k][2] + x * Math.sin(a) + z * Math.cos(a)]; put(15 + k, foot(-.012, -.033)); put(17 + k, foot(.094, -.033)); }
-  const s = Math.sin(lie * RAD), c = Math.cos(lie * RAD), Q = P.map(([x, y, z]) => [x * c + z * s, y, -x * s + z * c]), down = lie ? Math.min(...[3, 4, 9, 10].map(i => Q[i][2])) - .06 : Math.min(...Q.map(q => q[2])) - .012; return Q.map(([x, y, z]) => [x, y, z - down]);
-}
-const WALK = { legs: [24, -18], knees: [4, 28], arms: [-20, 22], elbows: [14, 30] }, SIT = { legs: [88, 84], knees: [86, 80], arms: [30, 34], elbows: [40, 46] };
-const put = (p, P, H, e, n, turn, up = 0) => { const s = Math.sin(turn), c = Math.cos(turn), z = floor(p, e, n) + p[12] + up; return P.map(q => [e + H * (q[0] * s - q[1] * c), n + H * (q[0] * c + q[1] * s), z + H * q[2]]); }; // into the scene, facing this bearing
 function seen(p, X, { g = null, px = 0, deep = 0, size = .9 } = {}, I = im) { // what the model would say about them: the joints in the photo, and how they lie in space, in metres of its own. g: made wrong by chance
   const at = X.map(q => project(p, q, I).slice(0, 2)), [x, y] = [0, 1].map(k => at.map(q => q[k])), c = [x, y].map(l => (Math.min(...l) + Math.max(...l)) / 2), r = Math.max(Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)), B = basis(p), A = ray(p, ...c, I, B), k = dot(B[0], A), R = B[0].map((v, i) => v - k * A[i]), l = Math.hypot(...R), U = [R[1] * A[2] - R[2] * A[1], R[2] * A[0] - R[0] * A[2], R[0] * A[1] - R[1] * A[0]], hip = X[9].map((v, i) => (v + X[10][i]) / 2), n = () => g ? g.n() : 0;
   return { at: at.map(q => q.map(v => v + px * r * n())), v: X.map(() => .95), space: X.map(q => { const d = q.map((v, i) => v - hip[i]); return [size * dot(d, R) / l, -size * dot(d, U) / l, size * (dot(d, A) + deep * n())]; }) };

@@ -9,6 +9,11 @@ export const LOOK = {
   pull: () => `<path d="M0-13 7-3H2.5V8h-5V-3H-7Z" fill="#ffe26a" stroke="#0f1720" stroke-width="1.8" stroke-linejoin="round"/>`,
   end: () => `<circle r="7" fill="#fff" stroke="#c8102e" stroke-width="3"/><circle r="1.4" fill="#c8102e"/>`,
   bend: () => `<rect x="-4" y="-4" width="8" height="8" fill="#fff" stroke="#1747a6" stroke-width="2.2"/>`,
+  left: () => `<circle r="5.2" fill="#1747a6" stroke="#fff" stroke-width="2"/>`,
+  right: () => `<circle r="5.2" fill="#6fd0ff" stroke="#0f1720" stroke-width="1.6"/>`,
+  nose: () => `<circle r="5.2" fill="#fff" stroke="#1747a6" stroke-width="2.6"/>`,
+  put: () => `<circle r="10" fill="#e8650a" stroke="#fff" stroke-width="2"/><path d="M0-6V6M-6 0H6M-2-4 0-6 2-4M-2 4 0 6 2 4M-4-2-6 0-4 2M4-2 6 0 4 2" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+  turn: () => `<circle r="10" fill="#fff" stroke="#e8650a" stroke-width="2.4"/><path d="M4.6-2.4A5 5 0 1 0 5 1.4M5-5.6V-2H1.5" fill="none" stroke="#e8650a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
   more: () => `<circle r="9" fill="#1747a6" stroke="#fff" stroke-width="1.8"/><path d="M-4.5 0H4.5M0-4.5V4.5" stroke="#fff" stroke-width="2.2"/>`,
   less: () => `<circle r="9" fill="#0f1720" stroke="#fff" stroke-width="1.8"/><path d="M-4.5 0H4.5" stroke="#fff" stroke-width="2.2"/>`
 };

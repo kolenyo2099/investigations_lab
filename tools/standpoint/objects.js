@@ -241,7 +241,12 @@ export function edgeOf(p, im, shape, P) { // its edge as the camera would see it
 export function put(p, im, shape, q) { // a shape that somebody put there by hand. q: see stand(). -> the same as from match(), without a word on how well it fits: nothing in the photo says so
   const W = stand(p, q, shape.at); return { q, ...sizes(p, q, footprint(shape.at), top(shape)), edge: edgeAt(p, im, W, shape.tri) || [], ...solid(W, shape.tri) };
 }
-export const measures = (shape) => ({ print: footprint(shape.at), high: top(shape) }); // what sizes() needs to know of a shape
+export function own(shape) { // what a shape measures in its own units: dims: length, width and height, long: the direction of its length, seen from above, print and high: see sizes(), ext: how far it reaches front to back, side to side and up
+  const print = footprint(shape.at), high = top(shape), r = sizes([0, 0, 0], [0, 0, 0, 0, 0], print, high); return { dims: [r.l, r.w, r.h], long: -r.turn * RAD, print, high, ext: [...[0, 1].map(i => print.reduce((m, q) => Math.max(m, q[i]), -Infinity) - print.reduce((m, q) => Math.min(m, q[i]), Infinity)), high] };
+}
+export function stretched({ at, tri }, { dims, long }, [l, w, h]) { // the same shape in metres, this long, wide and high. dims, long: from own()
+  const c = Math.cos(long), s = Math.sin(long), a = l / dims[0], b = w / dims[1], d = h / dims[2], out = new Float32Array(at.length); for (let i = 0; i < at.length; i += 3) { const x = a * (at[i] * c + at[i + 1] * s), y = b * (at[i + 1] * c - at[i] * s); out[i] = x * c - y * s; out[i + 1] = x * s + y * c; out[i + 2] = d * at[i + 2]; } return { at: out, tri };
+}
 const turns = (view, im) => (p) => view && looking(p, im, view).bearing;
 export function match(a, im, shape, line, view = null, way = null) { // where it stands, how well that fits, and what of it the photo shows. others: the bearings of other ways to turn it that fit about as well
   const P = place(a.p, im, shape, line, turns(view, im)(a.p)); if (!P) return null; const all = [P.q, ...P.other], q = way === null ? P.q : all.reduce((m, o) => apart(o[2], way) < apart(m[2], way) ? o : m), M = q === P.q ? P : { ...P, ...fitOf(a.p, im, q, P.S, P.F), q };
