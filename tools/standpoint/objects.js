@@ -2,7 +2,7 @@
 // A model only guesses the shape. Where it stands, how large it is and which way it is turned is worked out from the camera and from the outline that a person drew or checked.
 // The shape comes as the model gives it: x towards the viewer, y to the viewer's right, z up, in units of its own, seen from EYE units away with half the picture WIDE for each unit ahead (TripoSR: tsr/utils.py, tsr/system.py)
 import { basis, project, ray, ground, floor, pixel, random, range } from './solver.js';
-export const EYE = 1.9, WIDE = Math.tan(20 * Math.PI / 180), REACH = .87, FILL = .85; // REACH: the model knows nothing farther than this from the middle, FILL: how much of the picture an object is meant to fill
+export const EYE = 1.9, WIDE = Math.tan(20 * Math.PI / 180), REACH = .87, FILL = .5; // REACH: the model knows nothing farther than this from the middle, FILL: how much of the picture an object fills. TripoSR's own example uses .85, and then whatever is seen from its end comes out far too short, see the README
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
 const ends = (l, i) => [l.reduce((m, q) => Math.min(m, q[i]), Infinity), l.reduce((m, q) => Math.max(m, q[i]), -Infinity)], RAD = Math.PI / 180, apart = (a, b) => Math.abs(((a - b) / Math.PI / 2 % 1 + 1.5) % 1 - .5) * 360; // apart: degrees between two bearings
 
@@ -146,7 +146,7 @@ function rim(p, im, q, S, F) { // the outermost spots of the shape as the camera
   const k = Math.ceil(out.length / 220); return { at: Float64Array.from((k > 1 ? out.filter((_, i) => i % k === 0) : out).flat()), n, id };
 }
 const slack = (im, F) => Math.hypot(pixel(im), .01 * F.size, SHAPE * F.size); // how far the edge of a good shape may be from the outline, in pixels
-const ARCS = 16, SHAPE = .02, TURN = 12 * RAD, DEEP = .2; // the parts of an outline that count as separate evidence; how far, as a share of its size, a good shape misses the outline; how sure the model is of the turn, and of how far things reach away from its viewer
+const ARCS = 16, SHAPE = .02, TURN = 12 * RAD, DEEP = .2, GUESS = .25, SKEW = 8; // the parts of an outline that count as separate evidence; how far, as a share of its size, a good shape misses the outline; how sure the model is of the turn, and of how far things reach away from its viewer. Beyond all that, how wrong a guessed shape still is in its length and width (ln) and in the direction of its length (degrees): so much that the ranges held for 103 real objects of known size, see the README
 const solve5 = (H, g, n) => { const A = H.map((r, i) => [...r, g[i]]); for (let i = 0; i < n; i++) { let m = i; for (let j = i + 1; j < n; j++) if (Math.abs(A[j][i]) > Math.abs(A[m][i])) m = j; [A[i], A[m]] = [A[m], A[i]]; if (Math.abs(A[i][i]) < 1e-14) return null; for (let j = 0; j < n; j++) if (j !== i) { const f = A[j][i] / A[i][i]; for (let k = i; k <= n; k++) A[j][k] -= f * A[i][k]; } } return A.map((r, i) => r[n] / r[i]); };
 // E: { first: the bearing that the model expects, or null, deep: ln of the stretch it expects, push: how far each part of the outline is moved, in pixels, by: how much higher the street is, free: leave out what is beyond the edge of the photo }
 function judge(p, im, q, X, F, E, s, out) { // how far the edge of the shape is from the outline, in units of what can be expected
@@ -200,9 +200,9 @@ export function sizes(p, q, print, high, near = null) { // print: from footprint
   for (let t = 0; t < 180; t += 1) { if (near !== null && Math.abs(((t - near) / 180 % 1 + 1.5) % 1 - .5) * 180 > 30) continue; const x = Math.sin(t * RAD), y = Math.cos(t * RAD), [l, w] = [ends(ring.map(q => [q[0] * x + q[1] * y]), 0), ends(ring.map(q => [q[0] * y - q[1] * x]), 0)].map(([a, b]) => b - a); if (near === null && w > l) continue; if (!best || l * w < best.l * best.w) best = { l, w, turn: t }; }
   const far = Math.min(...ring.map((a, i) => { const b = ring[(i + 1) % ring.length], x = b[0] - a[0], y = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1))); return Math.hypot(a[0] + t * x - p[0], a[1] + t * y - p[1]); })); return { ...best, h: s * high, ring, far };
 }
-export function measured(a, im, shape, P, all) { // all: from places()
-  const print = footprint(shape.at), high = top(shape), v = sizes(a.p, P.q, print, high), l = all.map((q, i) => q && sizes(a.dots[i], q, print, high, v.turn)).filter(Boolean), of = (f) => range(l.map(f)), turn = l.map(o => ((o.turn - v.turn) / 180 % 1 + 1.5) % 1 - .5).map(t => v.turn + 180 * t);
-  return { ...v, tries: l.length, hR: of(o => o.h), lR: of(o => o.l), wR: of(o => o.w), farR: of(o => o.far), turnR: range(turn), spots: all.filter(Boolean).map(q => [q[0], q[1]]) };
+export function measured(a, im, shape, P, all, known = false) { // all: from places(). known: the shape is not a model's guess
+  const g = random(31), by = known ? 0 : 1, print = footprint(shape.at), high = top(shape), v = sizes(a.p, P.q, print, high), l = all.map((q, i) => q && sizes(a.dots[i], q, print, high, v.turn)).filter(Boolean), of = (f, more = 0) => range(l.map(o => f(o) * Math.exp(by * more * g.n()))), turn = l.map(o => ((o.turn - v.turn) / 180 % 1 + 1.5) % 1 - .5).map(t => v.turn + 180 * t);
+  return { ...v, tries: l.length, hR: of(o => o.h), lR: of(o => o.l, GUESS), wR: of(o => o.w, GUESS), farR: of(o => o.far), turnR: range(turn.map(t => t + by * SKEW * g.n())), spots: all.filter(Boolean).map(q => [q[0], q[1]]) };
 }
 
 // ---- what of it the photo shows
@@ -234,8 +234,8 @@ export function match(a, im, shape, line, view = null, way = null) { // where it
   const P = place(a.p, im, shape, line, turns(view, im)(a.p)); if (!P) return null; const all = [P.q, ...P.other], q = way === null ? P.q : all.reduce((m, o) => apart(o[2], way) < apart(m[2], way) ? o : m), M = q === P.q ? P : { ...P, ...fitOf(a.p, im, q, P.S, P.F), q };
   return { q, ...sizes(a.p, q, footprint(shape.at), top(shape)), share: M.share, half: M.half, cut: P.F.cut, others: all.filter(o => o !== q).map(o => o[2]), edge: edgeOf(a.p, im, shape, M), ...parts(a.p, im, finer(shape, .036), M) };
 }
-export function spread(a, im, shape, line, view, q) { // how sure its place and its size are. q: from match()
-  const F = field(line, im), S = lighter(shape), P = { q, S, F, s: slack(im, F) }; Object.assign(P, fitOf(a.p, im, q, S, F)); return measured(a, im, shape, P, places(a, im, P, turns(view, im)));
+export function spread(a, im, shape, line, view, q, known) { // how sure its place and its size are. q: from match(), known: see measured()
+  const F = field(line, im), S = lighter(shape), P = { q, S, F, s: slack(im, F) }; Object.assign(P, fitOf(a.p, im, q, S, F)); return measured(a, im, shape, P, places(a, im, P, turns(view, im)), known);
 }
 
 // ---- for the project file: corners as whole numbers from 0 to 65535 within its box

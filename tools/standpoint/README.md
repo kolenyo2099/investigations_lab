@@ -5,7 +5,7 @@ Standpoint matches a photo, or one frame of a video, with a map or a satellite p
 - **Where did the camera stand, and which way did it face?**
 - **How large are things in the picture?** People, signs, walls, and the distance between two spots on the ground.
 - **Does a second person get the same answer?** They can repeat it without seeing the first one.
-- **What does the scene look like in 3D?** An extra step after the answer, for those who want it: the photo on the ground and on the walls of the buildings, to be turned and looked at from all sides.
+- **What does the scene look like in 3D?** An extra step after the answer, for those who want it: the photo on the ground and on the walls of the buildings, to be turned and looked at from all sides. Cars, containers and other objects can be added to it as 3D shapes made from the photo.
 
 Every answer comes with a range. The camera is only ever worked out from the marks; nobody can push it into place by hand. A good fit is still a lead, not proof: similar places can fit too.
 
@@ -36,11 +36,27 @@ The marks lie on Esri's picture of 23 August 2018 (0.31 m a pixel), taken from a
 - **Photo on the map.** At the press of a button, the photo is laid on the ground as seen from above. Where the map has no outlines to compare, kerbs, paths and road markings should line up.
 - **Measuring.** A line of sight is followed through the photo to the street, and up from there. Pull a mark up along the edge of a wall and the wall gets a height; a building on the map becomes a simple block.
 - **The scene in 3D.** Someone clicks the corners of a building from above, or the building itself where the map shows it, and then its top edge in the photo. The line of sight through that spot is followed to the wall, which gives the height. Yellow lines then show in the photo where the building would stand, and the question is whether they follow it. If not, their corners can be dragged in the photo. One corner takes the building along sideways, a second one also nearer or farther, and each stays where it was put. That matters most where no roof was marked on the satellite picture, since nothing tells then how far roofs are shifted there. The photo is laid on the ground and on every wall that the camera could see; what it does not show stays grey, and nothing is made up. Roofs and surroundings come from the satellite picture, with its date, since it can be older than what the photo shows. “From the camera” always looks like the photo, because the photo was laid on the scene from that spot, so the page says that it proves nothing. A thing that stands in front, like a tree, a car or a person, is painted flat on what lies behind it, and so is the sky where a wall is gone. Each building has a height, a distance and a range for both, and the table says how its outline was made. That follows the advice of Blender Visual Investigation to [give every dimension as a range, with what it rests on](https://blendervisualinvestigation.com/knowledge-base/docs/techniques/foundation-preparation/uncertainty-and-error-ranges/).
+- **Objects in the scene.** A car, a container or a person can be added as a 3D shape. Someone drags a box around it in the photo, a model (SAM 2.1 tiny) follows its edge, and a click adds or takes away a part; or they draw the outline themselves. Then they say where its shape comes from: a second model, TripoSR, guesses it from this photo or from another one, or they open a 3D file (`.glb`) made elsewhere. Only the shape comes from there. Where the object stands, how large it is and which way it is turned comes from the camera and the outline:
+  1. The model is shown the object alone, on grey, as this very camera would have shown it in the middle of the picture, held level. So it is known from where its answer is seen, and with that how it is turned.
+  2. The shape is set on its feet on the street.
+  3. Five numbers are changed until its edge, seen through the camera, follows the outline: how far east and north it stands, its turn, its size, and how far it reaches away from the camera, since a photo says little about that. A yellow line shows that edge, the page states how much of its area both share, and the question is whether the line follows the object.
+  4. This is repeated with the 300 other cameras, with outline, street, turn and depth moved as well. That gives the ranges of height, length, width and distance. For a guessed shape, length and width get a wider range, as wide as such shapes were wrong in the test below.
+
+  The camera is worked out from the marks alone. An object never changes it, since a guess must not move the evidence. In 3D, what the photo shows of an object keeps its colours, and everything else is violet. In the 3D file the two are separate parts, and their names say so. Blender Visual Investigation calls a generated shape [“an inference, not a measurement”](https://blendervisualinvestigation.com/knowledge-base/docs/techniques/acquisition-generation/ai-mesh-generation/) and asks to state that it was made by AI, and how it was checked. So the table, the CSV, the picture sheet and the 3D file all say where each shape is from.
 - **Second look.** The first answer is hidden, also in the saved project, until the second person has finished. Then both are listed side by side.
 
-`model.js` draws the outlines of buildings over the photo, works out which piece of the photo belongs on which wall, and writes the 3D file for Blender and other programs: a `.glb` in metres, with the camera, the buildings and the photo laid on them. The satellite picture is only shown on the page and in pictures of it, with its credit; it is not in the file. `scene.js` shows the scene in 3D without any library. `photo.js`, `map.js` and `handles.js` are the two panes, `app.js` the rest of the page.
+`model.js` draws the outlines of buildings over the photo, works out which piece of the photo belongs on which wall, and writes the 3D file for Blender and other programs: a `.glb` in metres, with the camera, the buildings and the photo laid on them. The satellite picture is only shown on the page and in pictures of it, with its credit; it is not in the file. `scene.js` shows the scene in 3D without any library. `objects.js` holds all calculations about objects, `objects-worker.js` runs them beside the page, `shape-worker.js` runs the two models, and `glb.js` reads 3D files. `photo.js`, `map.js` and `handles.js` are the two panes, `app.js` the rest of the page.
 
 Files never leave the device. The map asks OpenStreetMap, Nominatim, OpenFreeMap and, for satellite pictures and their dates, Esri. They can see which area is looked at. Esri is asked once someone wants to see the place from above, its archive once someone presses the date or opens the example. The list of versions lies on a server of Amazon, which does not learn the place. MapLibre is shared with Geolocator.
+
+The models for objects run in the browser too. The first time someone adds an object, they are fetched from Hugging Face, which learns nothing about the photo. The browser keeps them for the next time:
+
+| Model | For | Size | Licence |
+| --- | --- | --- | --- |
+| [SAM 2.1 tiny](https://github.com/facebookresearch/sam2) by Meta | the edge of an object | 34 MB | Apache 2.0 |
+| [TripoSR](https://github.com/VAST-AI-Research/TripoSR) by Stability AI and Tripo AI | its shape | 241 MB | MIT |
+
+`triposr/convert.py` turned TripoSR into the two files that are loaded here. It changes nothing about the model but the size of its numbers, 4 bits instead of 32, which makes it seven times smaller. On six objects its shapes had 91 to 97% of their volume in common with those of the original. With a graphics card that supports WebGPU a shape should take seconds, but this has not been tried on a real card yet. Without one it takes a few minutes.
 
 ## How well it works
 
@@ -118,6 +134,23 @@ Walls pulled up: ± 13% with 8 corners of the map (truth in the range: 100%) and
 | A satellite picture, with marks on roofs | two | 487 | 3% | 12% | ± 17% | 99% | 0.2% |
 | A satellite picture, all marks on the ground | none | 485 | 5% | 16% | ± 23% | 99% | 3.0% |
 | A satellite picture, all marks on the ground | two | 486 | 4% | 13% | ± 21% | 99% | 0.2% |
+
+**Objects made from one photo.** 103 things from [KITTI](https://www.cvlibs.net/datasets/kitti/eval_object.php), 7 to 29 m away, whose size and place were taken from laser scans. They were drawn by lot from all those that nothing covers; some of the vans and trucks are the same one in another picture. The box around each came with the data, everything after that was done as on the page. The camera was the recorded one, moved by a small error (12 cm, 0.1°, and 4 cm in height), so this tests the objects, not the camera. “Off by” is the middle value, and in brackets what 9 in 10 stay under.
+
+| | Number | Height off by | Distance off by | Length off by | Width off by | Truth in the range: height, distance, length, width |
+| --- | --- | --- | --- | --- | --- | --- |
+| Cars | 42 | 3% (10%) | 4% (9%) | 9% (23%) | 14% (32%) | 42, 40, 42 and 42 |
+| Vans | 15 | 2% (9%) | 2% (9%) | 14% (26%) | 21% (63%) | 15, 15, 15 and 15 |
+| Trucks and buses | 10 | 8% (30%) | 5% (18%) | 26% (45%) | 27% (72%) | 6, 8, 10 and 9 |
+| People on foot | 24 | 5% (9%) | 3% (11%) | 32% (97%) | 20% (42%) | 24, 24, 19 and 20 |
+| Cyclists | 12 | 4% (11%) | 8% (16%) | 61% (89%) | 32% (132%) | 11, 9, 7 and 8 |
+| **All** | 103 | 4% (11%) | 4% (11%) | 17% (58%) | 18% (46%) | **95%, 93%, 90% and 91%** |
+
+So height and distance can be used. Length and width follow the guess, and their ranges say so: they reach from about 40% less to 70% more. How much wider they have to be was set with these same objects; set with one half of them, it held for 94 to 95% of the other half. Cars and vans come out 12 and 21% too wide, partly since their mirrors are in the outline but not in the data. Trucks and buses come out a quarter too short. The long side of a vehicle pointed 3° off (9 in 10 under 14°). Where a person faces cannot be told from a shape like this.
+
+How large the model gets to see an object matters a lot. In the example by its makers, an object fills 85% of the picture. Shown like that, cars seen from the front or the back came out at a third of their length, compared with their width (middle of 7), and cars seen from a corner at 41% (14). Filling half of the picture, as is done here, they came out at 93 and 97% (14 each).
+
+To try it, take the example: the flower box at the kerb on the left came out 1.5 m long, 0.7 m wide and 0.36 m high (0.26 to 0.51 m), 20 m from the camera. Its true size is not known.
 
 **One wrong mark**, 100 made-up streets for each row.
 
@@ -228,6 +261,9 @@ Untested: phone and CCTV pictures, and people who have never seen the tool.
 - Correct the map or the picture. Outlines can be out of date or shifted, and a satellite picture, or a part of it, can lie metres off.
 - Handle fisheye lenses, panoramas, and streets that bend up or down.
 - Show in 3D what the photo does not show. Everything there comes from one photo and a few clicks: the backs of buildings stay grey, each building is a block with a flat top, and what stands in front of a wall is painted on it.
+- Know the far side of an object. A model makes it up from what such things usually look like, so it is violet and proves nothing. Do not measure it, and do not show it as a fact.
+- Make a good shape of everything. Bicycles and other thin things come out as lumps, and long trucks too short. The real model of a vehicle, as a 3D file, is better than any guess.
+- Place an object whose feet or wheels are hidden, or that does not stand on the street. The lowest part of its outline counts as the spot where it touches the ground.
 - Reach centimetres. That needs a 3D model of the place made from many photos or a scan. One study came [within 9 cm on average](https://pmc.ncbi.nlm.nih.gov/articles/PMC13139784/) that way.
 
 ## Why it is built this way
@@ -237,13 +273,14 @@ Untested: phone and CCTV pictures, and people who have never seen the tool.
 - On cropped and stretched pictures, AI estimates of the zoom were [15 to 22% off](https://arxiv.org/abs/2611.36291) (middle values of two methods on three sets of pictures). So the zoom stays open.
 - Building outlines that machines traced from satellite pictures are not used. Where they were compared with the marked corners, the nearest traced corner was mostly 2 to 6 m away, and up to 24 m.
 - The second look hides the first answer, so that it cannot steer the second person.
+- TripoSR is from 2024, and newer models make finer shapes. It is used here because it may be used for everything, also for journalism that earns money, because it is small enough for a browser, and because it answers in the view of the photo, which the placing rests on. Apple's [FLiTo](https://github.com/apple-aiml-research/ml-flito), for one, is newer, but its weights are for non-commercial research only, and about 8 GB large. Shapes from such models can be opened as a 3D file.
 - Measuring from one picture follows [Single View Metrology](https://www.microsoft.com/en-us/research/publication/single-view-metrology-4/).
 
 ## Tests
 
 ```
-node --test tests/*.test.mjs             # the calculations, and the list of older pictures
+node --test tests/*.test.mjs             # the calculations, also those for objects, and the list of older pictures
 node tests/e2e.cjs                       # the whole tool; needs Playwright and a local server
 ```
 
-The second test uses a stand-in for the map servers and for Esri's archive, also for a place without a single building on the map and with only a coarse satellite picture; the real places above were matched with the real ones. Name parts to run only those, such as `node tests/e2e.cjs satellite phone`. Both also use a street that does not exist, drawn by `tests/street/make.py`. Its true answers are known, so the tests check against them.
+The second test uses a stand-in for the map servers, for Esri's archive and for the two models, also for a place without a single building on the map and with only a coarse satellite picture; the real places above were matched with the real ones. Name parts to run only those, such as `node tests/e2e.cjs satellite phone`. Both also use a street that does not exist, drawn by `tests/street/make.py`. Its true answers are known, so the tests check against them.

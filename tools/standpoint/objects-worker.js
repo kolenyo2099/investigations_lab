@@ -6,5 +6,5 @@ function file({ buffer }) { // a 3D file as a shape on its feet, as large as the
   let full = 0; const { at: P, tri: T } = m; for (let i = 0; i < T.length; i += 3) { const [a, b, c] = [3 * T[i], 3 * T[i + 1], 3 * T[i + 2]]; full += P[a] * (P[b + 1] * P[c + 2] - P[b + 2] * P[c + 1]) + P[a + 1] * (P[b + 2] * P[c] - P[b] * P[c + 2]) + P[a + 2] * (P[b] * P[c + 1] - P[b + 1] * P[c]); } if (full < 0) for (let i = 0; i < T.length; i += 3) [T[i + 1], T[i + 2]] = [T[i + 2], T[i + 1]]; // inside out
   const { at, tri } = onFeet({ at: m.at.map(v => v * k), tri: m.tri }, [0, 0, 1]); return { at, tri, size: box };
 }
-const DO = { match: (o) => match(o.a, o.im, o.shape, o.line, o.view, o.way), spread: (o) => spread(o.a, o.im, o.shape, o.line, o.view, o.q), file };
+const DO = { match: (o) => match(o.a, o.im, o.shape, o.line, o.view, o.way), spread: (o) => spread(o.a, o.im, o.shape, o.line, o.view, o.q, o.known), file };
 onmessage = ({ data: { n, what, of } }) => { try { postMessage({ n, out: DO[what](of) }); } catch (e) { postMessage({ n, error: e.message }); } };

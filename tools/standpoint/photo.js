@@ -1,6 +1,6 @@
-// The photo: zoom with the wheel or two fingers, drag to move it, click to mark a spot.
+// The photo: zoom with the wheel or two fingers, drag to move it or to draw a box, click to mark a spot.
 import { handles } from './handles.js';
-export function photoPane(box, on) { // on: { click(u, v, zoom), start(), moved(h), done(h, went), draw(), waits() }
+export function photoPane(box, on) { // on: { click(u, v, zoom), start(), moved(h), done(h, went), draw(), waits(), boxes?: () -> dragging draws a box now, box?(a, b, done): from one corner to the other, or nothing when it came to nothing }
   const img = box.querySelector('img'), svg = box.querySelector('svg'), glass = box.querySelector('.glass'), V = { k: 1, x: 0, y: 0, w: 1, h: 1, free: false };
   const from = (e) => { const r = box.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, at = (q) => [V.x + q[0] * V.k, V.y + q[1] * V.k], to = (x, y) => [(x - V.x) / V.k, (y - V.y) / V.k];
   const small = () => Math.min(box.clientWidth / V.w, box.clientHeight / V.h) || 1;
@@ -26,14 +26,14 @@ export function photoPane(box, on) { // on: { click(u, v, zoom), start(), moved(
   const fingers = new Map(); let drag = null;
   box.addEventListener('pointerdown', (e) => {
     if (e.target.closest('button,label,input,.seg') || e.button) return; const q = from(e), h = !fingers.size && H.near(...q, e.pointerType === 'mouse' ? 13 : 26); e.preventDefault(); halt(); if (h) return H.hold(h, e);
-    fingers.set(e.pointerId, q); box.setPointerCapture(e.pointerId); drag = { q, x: V.x, y: V.y, far: fingers.size > 1, k: V.k }; if (document.activeElement?.closest?.('.h')) document.activeElement.blur();
+    fingers.set(e.pointerId, q); box.setPointerCapture(e.pointerId); if (drag?.box && drag.far) on.box(); drag = { q, x: V.x, y: V.y, far: fingers.size > 1, k: V.k, box: fingers.size === 1 && !!on.boxes?.() }; if (document.activeElement?.closest?.('.h')) document.activeElement.blur();
   });
   box.addEventListener('pointermove', (e) => {
     if (!fingers.has(e.pointerId)) return; const q = from(e), was = [...fingers.values()]; fingers.set(e.pointerId, q); const now = [...fingers.values()];
     if (now.length === 2) { const d = (l) => Math.hypot(l[0][0] - l[1][0], l[0][1] - l[1][1]) || 1, m = (l) => [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2], a = m(was), b = m(now); V.x += b[0] - a[0]; V.y += b[1] - a[1]; zoom(d(now) / d(was), ...b); drag.far = true; return; }
-    if (!drag.far && Math.hypot(q[0] - drag.q[0], q[1] - drag.q[1]) < 4) return; if (!drag.far) { drag.far = true; drag.x = V.x; drag.y = V.y; drag.q = q; } V.x = drag.x + q[0] - drag.q[0]; V.y = drag.y + q[1] - drag.q[1]; place();
+    if (!drag.far && Math.hypot(q[0] - drag.q[0], q[1] - drag.q[1]) < 4) return; if (drag.box) { drag.far = true; return on.box(to(...drag.q), to(...q)); } if (!drag.far) { drag.far = true; drag.x = V.x; drag.y = V.y; drag.q = q; } V.x = drag.x + q[0] - drag.q[0]; V.y = drag.y + q[1] - drag.q[1]; place();
   });
-  const up = (e) => { if (!fingers.delete(e.pointerId)) return; if (fingers.size) { const [q] = fingers.values(); drag = { q, x: V.x, y: V.y, far: true }; return; } const d = drag; drag = null; if (!d.far && e.type === 'pointerup') tap(...from(e)); };
+  const up = (e) => { if (!fingers.delete(e.pointerId)) return; if (fingers.size) { const [q] = fingers.values(); drag = { q, x: V.x, y: V.y, far: true }; return; } const d = drag; drag = null; if (d.box && d.far) return e.type === 'pointerup' ? on.box(to(...d.q), to(...from(e)), true) : on.box(); if (!d.far && e.type === 'pointerup') tap(...from(e)); };
   box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
   box.addEventListener('touchend', (e) => { if (e.cancelable && !e.target.closest('button,label,input')) e.preventDefault(); }); // a tap makes the panes change their size. Without this, the click that follows it would land on whatever lies there by then
   box.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(-e.deltaY * (e.deltaMode ? .05 : e.ctrlKey ? .01 : .0018)), ...from(e)); }, { passive: false });

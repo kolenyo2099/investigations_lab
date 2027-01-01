@@ -426,7 +426,7 @@
       "stage": "verify",
       "kind": "browser",
       "name": "Standpoint",
-      "summary": "Mark the same spots in a photo and on a map or satellite picture. It works out where the camera stood, which way it faced and how large people, signs and walls in the picture are, each with a range, and can rebuild the scene in 3D. It needs no Street View.",
+      "summary": "Mark the same spots in a photo and on a map or satellite picture. It works out where the camera stood, which way it faced and how large people, signs and walls in the picture are, each with a range, and can rebuild the scene in 3D, with cars and other objects made from the photo. It needs no Street View.",
       "launch": "standpoint/",
       "needs": "Best on a laptop or desktop.",
       "image": "images/tools/standpoint.jpg"
