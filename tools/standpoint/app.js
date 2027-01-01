@@ -213,8 +213,8 @@ const SIZED = { adult: 'assumed, an ordinary adult', file: 'that of the 3D file'
 const cut_ = (o) => { const s = shapes.get(o.shape), g = gauged(s), d = dims(o), key = d.join(); if (g.key !== key) { const m = stretched(s, g, s.tall ? g.dims.map(v => v * d[0] / s.tall) : d), { print, high } = own(m); Object.assign(g, { key, cut: { ...m, print, high } }); } return g.cut; }; // its shape in metres
 const at_ = ({ put: { at, turn } }) => [...P.to(at), turn, 0, 0], covers = (o) => { const m = cut_(o); return sizes(A.p, at_(o), m.print, m.high); }; // covers: what it covers, at once
 const ahead = (o, c = covers(o)) => { const [e, n, t] = at_(o), d = [Math.sin(t), Math.cos(t)], r = Math.max(...c.ring.map(q => (q[0] - e) * d[0] + (q[1] - n) * d[1])); return [e + (r + .5) * d[0], n + (r + .5) * d[1]]; }, high_ = ([e, n], h = 0) => [e, n, floor(A.p, e, n) + A.p[12] + h]; // just in front of it: the spot to turn it by
-function place_(q) { // it stands here, in metres
-  if (!q) { item.sky = true; return refresh(); } keep(); item.sky = false; item.put = { at: P.from(q), turn: wrap2(A.p[3] + Math.PI), given: shapes.get(item.shape).tall ? [null] : [null, null, null] }; refresh(); beside_(); map?.go(item.put.at, Math.max(map.map.getZoom(), 19.5)); // from close by, in both
+function place_(q) { // it stands here, in metres, and shows the side that its own picture shows
+  if (!q) { item.sky = true; return refresh(); } keep(); item.sky = false; item.put = { at: P.from(q), turn: wrap2(Math.atan2(A.p[0] - q[0], A.p[1] - q[1]) + (shapes.get(item.shape).aside || 0)), given: shapes.get(item.shape).tall ? [null] : [null, null, null] }; refresh(); beside_(); map?.go(item.put.at, Math.max(map.map.getZoom(), 19.5)); // from close by, in both
 }
 function beside_() { // the photo goes to where it stands, if that is in the photo or not far beside it
   const c = covers(item), a = project(A.p, high_(at_(item), c.h / 2), im()), b = $('#pp'), w = .3 * S.photo.w; if (a && a[0] > -w && a[0] < S.photo.w + w && a[1] > 0 && a[1] < S.photo.h) photo.show(a, Math.max(photo.V.k, Math.min(3, .4 * b.clientHeight * a[2] / Math.exp(A.p[6]) / Math.max(c.h, c.l))));
