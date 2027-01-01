@@ -3,7 +3,7 @@
 import * as ort from '../censorama/vendor/ort.webgpu.min.mjs';
 import { anyCamera, cutOut, facing, looking, onFeet, planes as read, simpler, surface, tidy, trace, upright, viewOf } from './objects.js';
 // The models live on Hugging Face, and each address names one commit, so that everyone gets the files that were tested. The browser keeps them after the first time
-const HUB = 'https://huggingface.co/', SAM = `${HUB}kolenyo/censorama-2/resolve/de471df6c74a5cf048f7a13e172cf7884a40eabb/sam2.1-tiny/onnx/`, OWN = `${HUB}kolenyo/standpoint/resolve/main/triposr/`, FILES = { // name: [address, megabytes, and whether its numbers lie in a second file beside it]
+const HUB = 'https://huggingface.co/', SAM = `${HUB}kolenyo/censorama-2/resolve/de471df6c74a5cf048f7a13e172cf7884a40eabb/sam2.1-tiny/onnx/`, OWN = `${HUB}kolenyo/standpoint/resolve/2e53c242c95aeb743f2aff0efe80d25e50688774/triposr/`, FILES = { // name: [address, megabytes, and whether its numbers lie in a second file beside it]
   eye: [`${SAM}vision_encoder_q4f16.onnx`, 28.9, true], hand: [`${SAM}prompt_encoder_mask_decoder_q4f16.onnx`, 4.8, true], picture: [`${OWN}picture.onnx`, 240.7], spots: [`${OWN}spots.onnx`, .2]
 };
 ort.env.wasm.wasmPaths = new URL('../censorama/vendor/', import.meta.url).href;
