@@ -145,6 +145,11 @@ function rim(p, im, q, S, F) { // the outermost spots of the shape as the camera
   }
   const k = Math.ceil(out.length / 220); return { at: Float64Array.from((k > 1 ? out.filter((_, i) => i % k === 0) : out).flat()), n, id };
 }
+export function edgeAt(p, im, X, tri, n = 220) { // the outline over the photo of something whose corners are in metres, as the camera would see it, also where the photo ends. null: it is not in front of the camera
+  const B = basis(p), P = new Float64Array(X.length), q = [0, 0, 0], box = [Infinity, Infinity, -Infinity, -Infinity]; for (let i = 0; i < X.length; i += 3) { q[0] = X[i]; q[1] = X[i + 1]; q[2] = X[i + 2]; const a = project(p, q, im, B); if (!a) { P[i + 2] = -1; continue; } P.set(a, i); box[0] = Math.min(box[0], a[0]); box[1] = Math.min(box[1], a[1]); box[2] = Math.max(box[2], a[0]); box[3] = Math.max(box[3], a[1]); }
+  const [x0, y0] = [Math.max(box[0], -im.w), Math.max(box[1], -im.h)], [x1, y1] = [Math.min(box[2], 2 * im.w), Math.min(box[3], 2 * im.h)], s = Math.max(x1 - x0, y1 - y0) / n; if (!(s > 0) || !(x1 > x0) || !(y1 > y0)) return null; for (let i = 0; i < P.length; i += 3) { P[i] = (P[i] - x0) / s + 2; P[i + 1] = (P[i + 1] - y0) / s + 2; }
+  const w = Math.ceil((x1 - x0) / s) + 5, h = Math.ceil((y1 - y0) / s) + 5, { id } = raster(P, tri, w, h), l = trace((x, y) => id[y * w + x] >= 0, w, h); return l.length < 4 ? null : simpler(l, 1).map(([x, y]) => [x0 + (x - 2.5) * s, y0 + (y - 2.5) * s]);
+}
 const slack = (im, F) => Math.hypot(pixel(im), .01 * F.size, SHAPE * F.size); // how far the edge of a good shape may be from the outline, in pixels
 const ARCS = 16, SHAPE = .02, TURN = 12 * RAD, DEEP = .2, GUESS = .25, SKEW = 8; // the parts of an outline that count as separate evidence; how far, as a share of its size, a good shape misses the outline; how sure the model is of the turn, and of how far things reach away from its viewer. Beyond all that, how wrong a guessed shape still is in its length and width (ln) and in the direction of its length (degrees): so much that the ranges held for 103 real objects of known size, see the README
 const solve5 = (H, g, n) => { const A = H.map((r, i) => [...r, g[i]]); for (let i = 0; i < n; i++) { let m = i; for (let j = i + 1; j < n; j++) if (Math.abs(A[j][i]) > Math.abs(A[m][i])) m = j; [A[i], A[m]] = [A[m], A[i]]; if (Math.abs(A[i][i]) < 1e-14) return null; for (let j = 0; j < n; j++) if (j !== i) { const f = A[j][i] / A[i][i]; for (let k = i; k <= n; k++) A[j][k] -= f * A[i][k]; } } return A.map((r, i) => r[n] / r[i]); };
@@ -224,11 +229,19 @@ export function parts(p, im, shape, P) { // -> seen: { at, n, uv } the triangles
   for (let t = 0; t < tri.length; t += 3) { const l = [tri[t], tri[t + 1], tri[t + 2]], ok = face[t / 3] > .08 && l.every(i => open[i]), to = ok ? seen : made; for (const i of l) { to.at.push(...at(i)); to.n.push(...ahead(i)); if (ok) to.uv.push((G.at[0] + S[3 * i] * G.step) / im.w, (G.at[1] + S[3 * i + 1] * G.step) / im.h); } }
   return { seen: lists(seen), made: lists(made) };
 }
+export function solid(W, tri) { // the same for something that the photo does not show, or that nobody knows the looks of: all of it is made up. W: its corners in metres
+  const N = new Float64Array(W.length), at = new Float32Array(3 * tri.length), n = new Float32Array(3 * tri.length), c = (i) => [W[3 * i], W[3 * i + 1], W[3 * i + 2]]; for (let t = 0; t < tri.length; t += 3) { const [a, b, d] = [c(tri[t]), c(tri[t + 1]), c(tri[t + 2])], m = cross(b.map((v, i) => v - a[i]), d.map((v, i) => v - a[i])); for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) N[3 * tri[t + k] + j] += m[j]; }
+  tri.forEach((i, t) => { at.set(c(i), 3 * t); n.set(unit([N[3 * i], N[3 * i + 1], N[3 * i + 2]]), 3 * t); }); return { seen: { at: new Float32Array(0), n: new Float32Array(0), uv: new Float32Array(0) }, made: { at, n } };
+}
 export function edgeOf(p, im, shape, P) { // its edge as the camera would see it, as an outline over the photo
   const F = P.F, { id } = rim(p, im, P.q, P.S || shape, F); return simpler(trace((x, y) => id[y * F.w + x] >= 0, F.w, F.h), 1).map(([x, y]) => [F.at[0] + (x - .5) * F.step, F.at[1] + (y - .5) * F.step]);
 }
 
 // ---- all of it, for the page. a: { p, dots }, an answer of solve(), shape: on its feet, line: its outline in the photo, view: from viewOf() when the shape was made from this very photo, else null, way: the bearing that someone chose out of several, or null
+export function put(p, im, shape, q) { // a shape that somebody put there by hand. q: see stand(). -> the same as from match(), without a word on how well it fits: nothing in the photo says so
+  const W = stand(p, q, shape.at); return { q, ...sizes(p, q, footprint(shape.at), top(shape)), edge: edgeAt(p, im, W, shape.tri) || [], ...solid(W, shape.tri) };
+}
+export const measures = (shape) => ({ print: footprint(shape.at), high: top(shape) }); // what sizes() needs to know of a shape
 const turns = (view, im) => (p) => view && looking(p, im, view).bearing;
 export function match(a, im, shape, line, view = null, way = null) { // where it stands, how well that fits, and what of it the photo shows. others: the bearings of other ways to turn it that fit about as well
   const P = place(a.p, im, shape, line, turns(view, im)(a.p)); if (!P) return null; const all = [P.q, ...P.other], q = way === null ? P.q : all.reduce((m, o) => apart(o[2], way) < apart(m[2], way) ? o : m), M = q === P.q ? P : { ...P, ...fitOf(a.p, im, q, P.S, P.F), q };

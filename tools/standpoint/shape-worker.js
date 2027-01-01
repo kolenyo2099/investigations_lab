@@ -1,17 +1,18 @@
-// The two models, beside the page, so that it stays at hand while they work. They run on this device: only the models themselves are downloaded.
-// SAM 2.1 tiny traces the outline of what was clicked. TripoSR guesses the shape of a thing from one picture of it.
+// The three models, beside the page, so that it stays at hand while they work. They run on this device: only the models themselves are downloaded.
+// SAM 2.1 tiny traces the outline of what was clicked. TripoSR guesses the shape of a thing from one picture of it. BlazePose finds the joints of a person.
 import * as ort from '../censorama/vendor/ort.webgpu.min.mjs';
 import { anyCamera, cutOut, facing, looking, onFeet, planes as read, simpler, surface, tidy, trace, upright, viewOf } from './objects.js';
-// The models live on Hugging Face, and each address names one commit, so that everyone gets the files that were tested. The browser keeps them after the first time
+import { search } from './figure.js';
+// The large ones live on Hugging Face, and each address names one commit, so that everyone gets the files that were tested. The browser keeps them after the first time. The small one lies beside this file
 const HUB = 'https://huggingface.co/', SAM = `${HUB}kolenyo/censorama-2/resolve/de471df6c74a5cf048f7a13e172cf7884a40eabb/sam2.1-tiny/onnx/`, OWN = `${HUB}kolenyo/standpoint/resolve/2e53c242c95aeb743f2aff0efe80d25e50688774/triposr/`, FILES = { // name: [address, megabytes, and whether its numbers lie in a second file beside it]
-  eye: [`${SAM}vision_encoder_q4f16.onnx`, 28.9, true], hand: [`${SAM}prompt_encoder_mask_decoder_q4f16.onnx`, 4.8, true], picture: [`${OWN}picture.onnx`, 240.7], spots: [`${OWN}spots.onnx`, .2]
+  eye: [`${SAM}vision_encoder_q4f16.onnx`, 28.9, true], hand: [`${SAM}prompt_encoder_mask_decoder_q4f16.onnx`, 4.8, true], picture: [`${OWN}picture.onnx`, 240.7], spots: [`${OWN}spots.onnx`, .2], joints: [new URL('./pose/joints.onnx', import.meta.url).href, 6.3]
 };
 ort.env.wasm.wasmPaths = new URL('../censorama/vendor/', import.meta.url).href;
 const fail = (t) => { throw Object.assign(new Error(t), { final: true }); }; let device = null, open = {};
 async function get(url, heard) { // heard: is told how many megabytes have arrived
-  const shelf = await self.caches?.open('standpoint').catch(() => null), had = await shelf?.match(url), parts = []; let n = 0;
+  const shelf = url.startsWith(HUB) && await self.caches?.open('standpoint').catch(() => null), had = shelf && await shelf.match(url), parts = []; let n = 0;
   try { const r = had || await fetch(url); if (!r.ok) throw r.status; for (let rd = r.body.getReader(), q; !(q = await rd.read()).done;) { parts.push(q.value); heard(n += q.value.length); } } catch (e) { console.warn(url, e); fail('The model could not be loaded. Is there an internet connection?'); }
-  const b = new Blob(parts); if (!had) await shelf?.put(url, new Response(b)).catch(() => {}); return new Uint8Array(await b.arrayBuffer()); // without room to keep it, it is loaded again the next time
+  const b = new Blob(parts); if (shelf && !had) await shelf.put(url, new Response(b)).catch(() => {}); return new Uint8Array(await b.arrayBuffer()); // without room to keep it, it is loaded again the next time
 }
 async function use(names, tell, work) { // what work() gets from these models, which are loaded when they are first needed. They count with 16 bits, which not every graphics card can do
   device ??= (await self.navigator.gpu?.requestAdapter().catch(() => null))?.features.has('shader-f16') ? 'webgpu' : 'wasm'; const miss = names.filter(k => !open[k]), all = miss.reduce((s, k) => s + FILES[k][1], 0), got = {};
@@ -36,5 +37,7 @@ const shape = ({ p, im, photo, line }, tell) => use(['picture', 'spots'], tell, 
   const inner = async (at) => { const n = at.length / 3, out = new Float32Array(n), S = 32768; for (let i = 0; i < n; i += S) { const m = Math.min(S, n - i), r = await spots.run({ spots: new ort.Tensor('float32', read(D, at.subarray(3 * i, 3 * (i + m))), [m, 120]) }); out.set(r.inside.data, i); } return out; };
   const mesh = tidy(await surface(inner)); if (!mesh.tri.length) fail('The model saw no thing with a shape in there.'); const view = viewOf(q, im, V), up = upright(mesh, looking(q, im, view).up), { at, tri } = onFeet(mesh, up.up); return { at, tri, view, lean: up.kept ? 0 : up.lean, took: (performance.now() - t0) / 1000, device };
 });
-const DO = { outline, shape }; let turn = Promise.resolve();
+// ---- the joints of a person in a box. frame: that box, in the photo
+const pose = ({ photo, frame }, tell) => use(['joints'], tell, async (joints) => { const J = await search(photo, frame, async (px) => { const r = await joints.run({ picture: new ort.Tensor('float32', px, [1, 256, 256, 3]) }); return { joints: sound(r.joints.data), person: r.person.data, space: r.space.data }; }); return J.sure < .05 ? null : J; });
+const DO = { outline, shape, pose }; let turn = Promise.resolve();
 if (typeof onmessage !== 'undefined') onmessage = ({ data: { n, what, of } }) => { turn = turn.then(async () => { try { postMessage({ n, out: await DO[what](of, (t) => postMessage({ n, tell: t })) }); } catch (e) { console.error(e); postMessage({ n, error: e.message }); } }); };
