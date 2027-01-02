@@ -55,7 +55,7 @@ The browser tools run their machine-learning models on your own device. The file
 
 - **Jepa! Jepa!** loads SigLIP 2 base (about 95 MB, plus about 320 MB for search by description).
 - **Censorama** loads about 260 MB from Hugging Face, pinned by commit: models that find people and judge who looks hurt, and SAM 2.1 tiny for the outlines.
-- **Standpoint** loads SAM 2.1 tiny (34 MB) and TripoSR (241 MB), pinned by commit, and only when you add an object from a photo to the 3D scene. The model that finds the joints of people there (BlazePose, 6 MB) lies in `tools/standpoint/pose/`.
+- **Standpoint** loads SAM 2.1 tiny (34 MB) and TripoSR (241 MB), pinned by commit, and only when you let a model trace an object in a photo or guess its shape for the 3D scene. Its ready-made vehicles and poses need no model. The model that finds the joints of people there (BlazePose, 6 MB) lies in `tools/standpoint/pose/`.
 - **Text Reader** loads Tesseract (about 4 MB) and one file per language (1 to 13 MB) from jsDelivr.
 - **AutoBolt**, **Translate**, **Transcribe**, **B-RAG**, **EmbedScape** and **Schuim Surfer** fetch their models from Hugging Face.
 

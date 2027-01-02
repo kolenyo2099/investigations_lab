@@ -43,6 +43,11 @@ test('what the model gets to see: upright, not mirrored, in the middle, and as l
   const pole = O.facing(tilted, im, [[780, 100], [800, 100], [800, 900], [780, 900]]), tall = (q) => { const r = ray(tilted, ...q, im, B), z = pole.F.reduce((s, v, i) => s + v * r[i], 0); return pole.U.reduce((s, v, i) => s + v * r[i], 0) / z / pole.t; }; near(tall([790, 100]) - tall([790, 900]), 1.9, .06, 'something long and thin fills the picture from end to end, but is never cut off');
 });
 
+test('a thing that the model takes to be small is shown to it once more, larger', async () => {
+  const say = (...long) => { const asked = []; return [asked, async (full) => { asked.push(full / O.FILL); const l = long[asked.length - 1]; return { mesh: { at: l ? [0, 0, 0, .1, l, .2] : [] }, l }; }]; };
+  for (const [long, times, kept] of [[[.9], 1, .9], [[.37, 1], 2, 1], [[.37, .2], 2, .37], [[0, .8], 2, .8], [[0, 0], 2, 0]]) { const [asked, look] = say(...long), r = await O.looked(look); assert.equal(asked.length, times); assert.equal(r.l, kept); assert.ok(asked[0] === 1 && (times < 2 || asked[1] > 1.2 && O.FILL * asked[1] < .6)); }
+});
+
 test('the three planes of the model are read as they were written', () => { // as torch.nn.functional.grid_sample does it: blended between places, and nothing beyond the edge
   const D = new Float32Array(3 * 40 * 64 * 64), set = (k, c, y, x, v) => { D[((k * 40 + c) * 64 + y) * 64 + x] = v; }, place = (i) => ((i + .5) / 64 * 2 - 1) * O.REACH; set(0, 3, 20, 10, 2); set(1, 5, 50, 10, 4); set(2, 7, 50, 20, 8); // above: x across, y down. From the side: x and z. From the front: y and z
   const f = O.planes(D, Float32Array.from([place(10), place(20), place(50), place(10.5), place(20), place(50), place(10), place(20), place(50.25), -O.REACH * 1.2, 0, 0])); assert.equal(f.length, 480); const at = (n, k, c) => f[n * 120 + k * 40 + c];
@@ -118,5 +123,5 @@ test('3D files from elsewhere: parts that are moved, turned and mirrored, strips
 });
 
 test('the project file keeps a shape, and refuses one that does not hold together', () => {
-  const s = { at: Float32Array.of(-.5, .25, 0, .5, -.25, .1, .2, .3, 1.2), tri: Uint32Array.of(0, 1, 2) }, k = JSON.parse(JSON.stringify(O.pack(s))), b = O.unpack(k); b.at.forEach((v, i) => near(v, s.at[i], 2e-5, 'corner')); assert.deepEqual(b.tri, s.tri); assert.deepEqual(O.unpack(O.pack(b)).at, b.at, 'saving it again changes nothing'); const { few, ...older } = k; assert.deepEqual(O.unpack({ ...older, tri: Buffer.from(Uint32Array.of(0, 1, 2).buffer).toString('base64') }).tri, s.tri, 'an older file'); assert.equal(O.unpack({ ...k, few: O.pack({ at: s.at, tri: [0, 1, 9] }).few }), null); assert.equal(O.unpack({ ...k, low: null }), null);
+  const s = { at: Float32Array.of(-.5, .25, 0, .5, -.25, .1, .2, .3, 1.2), tri: Uint32Array.of(0, 1, 2) }, k = JSON.parse(JSON.stringify(O.pack(s))), b = O.unpack(k); b.at.forEach((v, i) => near(v, s.at[i], 2e-5, 'corner')); assert.deepEqual(b.tri, s.tri); assert.deepEqual(O.unpack(O.pack(b)).at, b.at, 'saving it again changes nothing'); const { few, ...older } = k; assert.deepEqual(O.unpack({ ...older, tri: Buffer.from(Uint32Array.of(0, 1, 2).buffer).toString('base64') }).tri, s.tri, 'an older file'); assert.equal(O.unpack({ ...k, few: O.pack({ at: s.at, tri: [0, 1, 9] }).few }), null); assert.equal(O.unpack({ ...k, low: null }), null); assert.deepEqual(Object.keys(JSON.parse(JSON.stringify({ ...s, ...O.pack(s) }))).sort(), ['at', 'few', 'high', 'low'], 'nothing is in the file twice');
 });

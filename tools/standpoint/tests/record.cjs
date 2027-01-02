@@ -5,8 +5,8 @@
 // MODELS=http://localhost:8792 takes the two large models from there and not from Hugging Face.
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), BASE = process.env.BASE || 'http://localhost:8790', DIR = path.join(__dirname, '../samples'), PROJECT = path.join(DIR, 'hospital.standpoint.json'), [, , shots] = process.argv;
 
-// The car stands along the road, which the lines on the street give, at the spot where its edge covers most of the piece that the photo shows: 89% of both are shared. Its size is from data sheets of this model.
-const CAR = { photo: 'tiguan.jpg', file: 'VW Tiguan, by M 93, CC BY 2.0.jpg', box: [52, 42, 978, 510], put: { at: [31.3392969, 51.5072268], turn: .2084, given: [4.43, 1.81, 1.7] }, name: 'Dark car', why: 'Its rear is in the photo, at the left edge' };
+// The car stands along the road, which the lines on the street give, at the spot where its edge covers most of the piece that the photo shows: 90% of both are shared. Its size is from data sheets of this model.
+const CAR = { photo: 'tiguan.jpg', file: 'VW Tiguan, by M 93, CC BY 2.0.jpg', box: [52, 42, 978, 510], put: { at: [31.339322, 51.5072268], turn: .2463, given: [4.43, 1.81, 1.7] }, name: 'Dark car', why: 'Its rear is in the photo, at the left edge' };
 // The photographer stands where the camera was worked out to be, and looks the same way. Nobody knows their height.
 const WHO = { photo: 'taking-a-photo.jpg', file: 'A Welsh Lady, by Ben Salter, CC BY 2.0.jpg', box: [110, 50, 420, 825], name: 'Photographer', why: 'The photo was taken from here' };
 
