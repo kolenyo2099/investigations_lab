@@ -226,8 +226,9 @@ export function edgeOf(p, im, shape, P) { // its edge as the camera would see it
 
 // ---- all of it, for the page. a: { p, dots }, an answer of solve(), shape: on its feet, line: its outline in the photo, view: from viewOf() when the shape was made from this very photo, else null, way: the bearing that someone chose out of several, or null
 const within = (r, x, y) => r.every((a, i) => { const b = r[(i + 1) % r.length]; return (b[0] - a[0]) * (y - a[1]) >= (b[1] - a[1]) * (x - a[0]); }); // in an outline that bends outwards everywhere, as footprint() gives it
+export const holding = (s, p) => s.far < 1 || within(s.ring, p[0], p[1]); // the camera stood in it, or within a metre of it. s: from sizes()
 export function put(p, im, shape, q) { // a shape that somebody put there by hand. q: see stand(). -> the same as from match(), without a word on how well it fits: nothing in the photo says so. It has no edge there if the camera does not see it, or stood in it or within a metre of it, such as the person who took the photo: no camera is known so well that its edge would mean anything then
-  const W = stand(p, q, shape.at), s = sizes(p, q, footprint(shape.at), top(shape)), at = s.far < 1 || within(s.ring, p[0], p[1]); return { q, ...s, edge: !at && edgeAt(p, im, W, shape.tri) || [], ...solid(W, shape.tri, shape.tone) };
+  const W = stand(p, q, shape.at), s = sizes(p, q, footprint(shape.at), top(shape)), here = holding(s, p); return { q, ...s, here, edge: !here && edgeAt(p, im, W, shape.tri) || [], ...solid(W, shape.tri, shape.tone) };
 }
 export function own(shape) { // what a shape measures in its own units: dims: length, width and height, long: the direction of its length, seen from above, print and high: see sizes(), ext: how far it reaches front to back, side to side and up
   const print = footprint(shape.at), high = top(shape), r = sizes([0, 0, 0], [0, 0, 0, 0, 0], print, high); return { dims: [r.l, r.w, r.h], long: -r.turn * RAD, print, high, ext: [...[0, 1].map(i => print.reduce((m, q) => Math.max(m, q[i]), -Infinity) - print.reduce((m, q) => Math.min(m, q[i]), Infinity)), high] };
