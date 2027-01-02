@@ -11,7 +11,8 @@
 //   count    a short line above the step, such as "Mark 3 of 14"
 //   t, h     what to do now, in one sentence, and why, or what there is to see. HTML, or a function that returns it
 //   at       what the step is about: a selector, or a function that finds the element. It gets the ring, and only it can be
-//            used during the step. also: more that can be used, a list of the same. ring: false leaves the ring out
+//            used during the step. also: more that can be used, a list of the same. ring: false leaves the ring out.
+//            Or what it goes around, found like `at`, if that is more than `at`, such as a field with its name
 //   instead  pressing `at` runs `run` and not the tool's own action, for buttons that would ask for a file
 //   spot     () => [x, y] in the frame: a ring to be pressed there. Pressing it calls run
 //   to       () => [x, y]: something in `at` has to be dragged from spot to here
@@ -77,7 +78,7 @@ async function lead(ex) {
   function place() {
     requestAnimationFrame(place); const s = now(), live = s && ready && view === at && !free && !way.quick; if (!live) return [ring, aim, dot, path].forEach(e => on(e, false)); if (target && !seen(target)) target = null; if (!target && s.at) { target = safe(() => find(s.at)); clips = clipping(target); }
     const r = target && shown(target), was = stood; stood = r && String(cut(target.getBoundingClientRect()).map(Math.round)); if (r && (r[2] - r[0] <= 6 || r[3] - r[1] <= 6 || far(target)) && !showing && scrolled !== at) { if (!out || stood !== was) out = performance.now(); else if (performance.now() - out > 500 && tries < 3) { out = 0; tries++; bring(target); } } else out = 0;
-    const v = !!r && !s.spot && !s.wait && s.ring !== false && !showing && r[2] - r[0] > 6 && r[3] - r[1] > 6; if (v) { const [a, b, c, d] = meet([r[0] - 3, r[1] - 3, r[2] + 3, r[3] + 3], [6, 6, room()[2] - 6, room()[3] - 6]); set(ring, a, b, c - a, d - b); } on(ring, v); // around it, and never beyond the edge of the window
+    const v = !!r && !s.spot && !s.wait && s.ring !== false && !showing && r[2] - r[0] > 6 && r[3] - r[1] > 6; if (v) { const g = s.ring && safe(() => shown(find(s.ring))) || r, [a, b, c, d] = meet([g[0] - 3, g[1] - 3, g[2] + 3, g[3] + 3], [6, 6, room()[2] - 6, room()[3] - 6]); set(ring, a, b, c - a, d - b); } on(ring, v); // around it, and never beyond the edge of the window
     const p = s.spot && safe(s.spot), q = s.to && safe(s.to), b = r || room(), inside = (p) => !!p && within(p, b); if (p) { set(dot, ...p); dot.style.pointerEvents = q || showing ? 'none' : ''; } on(dot, inside(p)); if (q) set(aim, ...q); on(aim, inside(q)); if (p && q) { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); set(path, ...p, Math.max(1, d - 34), 4); path.style.transform = `rotate(${Math.atan2(q[1] - p[1], q[0] - p[0])}rad) translate(19px,-2px)`; } on(path, inside(p) && inside(q) && !showing);
     if (p && !inside(p) && !showing) { if (!lost) lost = performance.now(); else if (performance.now() - lost > 1500 && lost > 0) { lost = -1; hint('The spot is out of sight. Zoom out to find it, or press “Do it for me”.', 1e6); } } else if (lost) { if (lost < 0) hint(''); lost = 0; }
   }
@@ -133,10 +134,10 @@ async function lead(ex) {
   frame.addEventListener('load', () => { win.document.documentElement.style.setProperty('--marker', 'color-mix(in srgb,var(--pri) 25%,transparent)'); /* the tools mark what has the focus in yellow, which would look like the ring */ for (const t of WATCH) win.addEventListener(t, guard, { capture: true, passive: false }); for (const t of ['wheel', 'touchmove', 'keydown']) win.addEventListener(t, (e) => { if (e.isTrusted) scrolled = at; }, { capture: true, passive: true }); win.addEventListener('beforeunload', e => e.stopImmediatePropagation(), true); }); // nobody loses work by leaving an example, so nothing has to ask
   const load = (page) => new Promise(ok => { frame.addEventListener('load', ok, { once: true }); win.location.replace(new URL(page, location.href)); });
   async function jump(k) { // to the beginning of a part
-    const p = parts[k], me = ++turn, was = playing; playing = free = false; rest(); hint(''); at = view = goal = p.i; way.quick = !p.enter && k > 0; ready = false; target = null; draw(); slowly(true); await load(p.enter && steps.slice(0, p.i + 1).findLast(s => s.page)?.page || url); if (me !== turn) return; if (k && !p.enter) return step(0);
+    const p = parts[k], me = ++turn, was = playing; playing = free = way.alone = false; rest(); hint(''); at = view = goal = p.i; way.quick = !p.enter && k > 0; ready = false; target = null; draw(); slowly(true); await load(p.enter && steps.slice(0, p.i + 1).findLast(s => s.page)?.page || url); if (me !== turn) return; if (k && !p.enter) return step(0);
     try { await p.enter?.(); } catch (e) { console.warn(e); } if (me === turn) { playing = was; step(p.i); }
   }
-  el('alone').onclick = () => { turn++; slowly(false); free = true; playing = way.quick = false; ready = true; rest(); hint(''); menu(false); draw(); };
+  el('alone').onclick = () => { turn++; slowly(false); free = way.alone = true; playing = way.quick = false; ready = true; rest(); hint(''); menu(false); draw(); };
 
   // ---------------------------------------------------------------- only what the step is about reacts
   const WATCH = ['pointerdown', 'mousedown', 'touchstart', 'click', 'dblclick', 'auxclick', 'contextmenu', 'keydown', 'dragenter', 'dragover', 'drop', 'pointerup', 'pointercancel', 'input'];

@@ -1,5 +1,5 @@
 // The tool in the frame: how the guide and the examples find things in it, and use it in a person's place.
-export const frame = document.querySelector('iframe'), win = frame.contentWindow, way = { quick: false, still: matchMedia('(prefers-reduced-motion: reduce)').matches, move() {}, async point() {} }; // quick: get there fast. move: takes the pointer along, point: lets it go somewhere and press
+export const frame = document.querySelector('iframe'), win = frame.contentWindow, way = { quick: false, alone: false, still: matchMedia('(prefers-reduced-motion: reduce)').matches, move() {}, async point() {} }; // quick: get there fast. alone: no step is going on, the person looks around. move: takes the pointer along, point: lets it go somewhere and press
 
 export const sleep = (ms) => new Promise(ok => setTimeout(ok, ms));
 export async function until(fn, ms = 1e9) { // waits until fn() is true. false: it never was within that time
