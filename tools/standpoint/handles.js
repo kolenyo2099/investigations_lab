@@ -9,9 +9,9 @@ export const LOOK = {
   pull: () => `<path d="M0-13 7-3H2.5V8h-5V-3H-7Z" fill="#ffe26a" stroke="#0f1720" stroke-width="1.8" stroke-linejoin="round"/>`,
   end: () => `<circle r="7" fill="#fff" stroke="#c8102e" stroke-width="3"/><circle r="1.4" fill="#c8102e"/>`,
   bend: () => `<rect x="-4" y="-4" width="8" height="8" fill="#fff" stroke="#1747a6" stroke-width="2.2"/>`,
-  left: () => `<circle r="5.2" fill="#1747a6" stroke="#fff" stroke-width="2"/>`,
-  right: () => `<circle r="5.2" fill="#6fd0ff" stroke="#0f1720" stroke-width="1.6"/>`,
-  nose: () => `<circle r="5.2" fill="#fff" stroke="#1747a6" stroke-width="2.6"/>`,
+  left: (h) => h.loose ? `<circle r="5.4" fill="#fff" stroke="#1747a6" stroke-width="3"/>` : `<circle r="5.2" fill="#1747a6" stroke="#fff" stroke-width="2"/>`, // loose: a joint of a ready-made pose that nobody put in its place
+  right: (h) => h.loose ? `<circle r="6.6" fill="#0f1720"/><circle r="4.4" fill="#fff" stroke="#6fd0ff" stroke-width="3"/>` : `<circle r="5.2" fill="#6fd0ff" stroke="#0f1720" stroke-width="1.6"/>`,
+  nose: (h) => h.loose === false && h.made ? `<circle r="5.2" fill="#0f1720" stroke="#fff" stroke-width="2"/>` : `<circle r="5.2" fill="#fff" stroke="#1747a6" stroke-width="2.6"/>`,
   put: () => `<circle r="10" fill="#e8650a" stroke="#fff" stroke-width="2"/><path d="M0-6V6M-6 0H6M-2-4 0-6 2-4M-2 4 0 6 2 4M-4-2-6 0-4 2M4-2 6 0 4 2" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`,
   turn: () => `<circle r="10" fill="#fff" stroke="#e8650a" stroke-width="2.4"/><path d="M4.6-2.4A5 5 0 1 0 5 1.4M5-5.6V-2H1.5" fill="none" stroke="#e8650a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
   more: () => `<circle r="9" fill="#1747a6" stroke="#fff" stroke-width="1.8"/><path d="M-4.5 0H4.5M0-4.5V4.5" stroke="#fff" stroke-width="2.2"/>`,
@@ -22,14 +22,14 @@ export function room() { // out of several places for a label, picks the one tha
   return { take(x, y, r) { used.push([x - r, y - r, x + r, y + r]); }, pick(l) { let k = 0, low = Infinity; l.forEach((b, i) => { const s = over(b) + i * .4; if (s < low) { low = s; k = i; } }); used.push(l[k]); return k; } };
 }
 // on: { from(event) -> [x, y] in the pane, start(), moved(handle), done(handle, went), beside(x, y, event), waits() -> a new mark is expected here }. sync(list) shows the spots:
-// { id, look, text, label, at: [x, y], move(x, y), remove(), odd, on, tag, fixed: it has to be picked before it can be dragged, so that nobody moves it while moving the picture }
+// { id, look, text, label, at: [x, y], move(x, y), click(), remove(), loose, odd, on, tag, fixed: it has to be picked before it can be dragged, so that nobody moves it while moving the picture }
 export function handles(svg, on) {
   const els = new Map(); let list = [], held = null; const layer = document.createElementNS(NS, 'g'); svg.append(layer);
   const make = (id) => {
     const g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'h'); g.setAttribute('tabindex', 0); g.setAttribute('role', 'button'); g.dataset.id = id; layer.append(g); els.set(id, g);
     g.addEventListener('keydown', (e) => {
       const h = list.find(h => h.id === id), d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!h) return;
-      if ((e.key === 'Delete' || e.key === 'Backspace') && h.remove) { e.preventDefault(); e.stopPropagation(); return h.remove(); } if (!d || !h.move) return; e.preventDefault(); e.stopPropagation(); if (!e.repeat) on.start(); const s = e.shiftKey ? 8 : 1; h.move(h.at[0] + d[0] * s, h.at[1] + d[1] * s); on.moved(h);
+      if ((e.key === 'Delete' || e.key === 'Backspace') && h.remove) { e.preventDefault(); e.stopPropagation(); return h.remove(); } if ((e.key === 'Enter' || e.key === ' ') && h.click) { e.preventDefault(); e.stopPropagation(); return on.done(h, false); } if (!d || !h.move) return; e.preventDefault(); e.stopPropagation(); if (!e.repeat) on.start(); const s = e.shiftKey ? 8 : 1; h.move(h.at[0] + d[0] * s, h.at[1] + d[1] * s); on.moved(h);
     });
     g.addEventListener('keyup', (e) => { if (/^Arrow/.test(e.key)) on.done(list.find(h => h.id === id), true); }); return g;
   };

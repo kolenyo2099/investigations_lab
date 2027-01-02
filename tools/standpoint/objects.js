@@ -2,7 +2,8 @@
 // A model only guesses the shape. Where it stands, how large it is and which way it is turned is worked out from the camera and from the outline that a person drew or checked.
 // The shape comes as the model gives it: x towards the viewer, y to the viewer's right, z up, in units of its own, seen from EYE units away with half the picture WIDE for each unit ahead (TripoSR: tsr/utils.py, tsr/system.py)
 import { basis, project, ray, ground, floor, pixel, random, range } from './solver.js';
-export const EYE = 1.9, WIDE = Math.tan(20 * Math.PI / 180), REACH = .87, FILL = .5; // REACH: the model knows nothing farther than this from the middle, FILL: how much of the picture an object fills. TripoSR's own example uses .85, and then whatever is seen from its end comes out far too short, see the README
+import { REACH, lighter } from './surface.js';
+export const EYE = 1.9, WIDE = Math.tan(20 * Math.PI / 180), FILL = .33; // FILL: how much of the picture an object covers, as the side of a square. With less it often becomes a lump without details, with more it comes out far too short, see the README
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
 const ends = (l, i) => [l.reduce((m, q) => Math.min(m, q[i]), Infinity), l.reduce((m, q) => Math.max(m, q[i]), -Infinity)], RAD = Math.PI / 180, apart = (a, b) => Math.abs(((a - b) / Math.PI / 2 % 1 + 1.5) % 1 - .5) * 360; // apart: degrees between two bearings
 
@@ -42,10 +43,10 @@ export function field(line, im) { // how far every spot around an outline is fro
 }
 
 // ---- what the model gets to see
-export function facing(p, im, line, full = FILL) { // the view from the camera straight at the middle of an outline, held level: right, up, ahead, and how wide half the picture is for each metre ahead. full: how much of it the object fills
-  const B = basis(p), rays = line.map(q => ray(p, ...q, im, B)); let F = unit(rays.reduce((s, r) => s.map((v, i) => v + r[i]), [0, 0, 0])), R, U, x, y;
-  for (let k = 0; k < 8; k++) { R = unit([F[1], -F[0], 0]); U = cross(R, F); const l = rays.map(r => { const z = dot(r, F); return [dot(r, R) / z, dot(r, U) / z]; }); x = ends(l, 0); y = ends(l, 1); if (k < 7) { const a = (x[0] + x[1]) / 2, b = (y[0] + y[1]) / 2; F = unit(F.map((v, i) => v + a * R[i] + b * U[i])); } }
-  return { R, U, F, t: Math.max(x[1] - x[0], y[1] - y[0]) / 2 / full };
+export function facing(p, im, line, full = FILL) { // the view from the camera straight at the middle of an outline, held level: right, up, ahead, and how wide half the picture is for each metre ahead. full: how much of it the object covers
+  const B = basis(p), rays = line.map(q => ray(p, ...q, im, B)); let F = unit(rays.reduce((s, r) => s.map((v, i) => v + r[i]), [0, 0, 0])), R, U, x, y, l;
+  for (let k = 0; k < 8; k++) { R = unit([F[1], -F[0], 0]); U = cross(R, F); l = rays.map(r => { const z = dot(r, F); return [dot(r, R) / z, dot(r, U) / z]; }); x = ends(l, 0); y = ends(l, 1); if (k < 7) { const a = (x[0] + x[1]) / 2, b = (y[0] + y[1]) / 2; F = unit(F.map((v, i) => v + a * R[i] + b * U[i])); } }
+  const area = Math.abs(l.reduce((s, a, i) => { const b = l[(i + 1) % l.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2; return { R, U, F, t: Math.max(Math.sqrt(area) / full, Math.max(x[1] - x[0], y[1] - y[0]) / .95) / 2 }; // and all of it has to be in there
 }
 export function viewOf(p, im, V) { // the same view as two spots in the photo: its middle, and the middle of its upper edge. So it can be found again when the camera is worked out anew
   return [0, 1].map(k => project(p, [0, 1, 2].map(i => p[i] + 10 * (V.F[i] + k * V.t * V.U[i])), im).slice(0, 2));
@@ -74,35 +75,6 @@ export function planes(D, at, out = new Float32Array(at.length * C)) { // -> 120
     const A = l && d ? (1 - s) * (1 - t) : 0, B = r && d ? s * (1 - t) : 0, E = l && e ? (1 - s) * t : 0, F = r && e ? s * t : 0, x = Math.max(0, Math.min(N - 1, a)), X = Math.max(0, Math.min(N - 1, a + 1)), y = N * Math.max(0, Math.min(N - 1, b)), Y = N * Math.max(0, Math.min(N - 1, b + 1)); let q = k * C * N * N; for (let c = 0; c < C; c++, q += N * N) out[o++] = A * D[q + y + x] + B * D[q + y + X] + E * D[q + Y + x] + F * D[q + Y + X];
   } return out;
 }
-// inner(at): how far within the object each of these spots is, above 0 inside. at: [x, y, z, x, y, z, ...]. First asked on a coarse grid, then closely where the surface runs
-export async function surface(inner, n = 128) { // -> { at: corners as [x, y, z, ...], tri: three corners to a triangle, outside first seen anticlockwise }
-  const m = n / 4, N = n + 1, M = m + 1, s = 2 * REACH / n, val = new Float32Array(N * N * N).fill(-1), id = (i, j, k) => (i * N + j) * N + k, spot = (l) => { const a = new Float32Array(l.length * 3); l.forEach((o, q) => { a[3 * q] = Math.floor(o / N / N) * s - REACH; a[3 * q + 1] = Math.floor(o / N) % N * s - REACH; a[3 * q + 2] = o % N * s - REACH; }); return a; };
-  const wall = (o) => [Math.floor(o / N / N), Math.floor(o / N) % N, o % N].some(v => !v || v === n), ask = async (l) => { const v = await inner(spot(l)); l.forEach((o, q) => { val[o] = wall(o) ? Math.min(v[q], -1e-3) : v[q]; }); }, big = []; // closed where the model knows nothing farther on
-  for (let i = 0; i < M; i++) for (let j = 0; j < M; j++) for (let k = 0; k < M; k++) big.push(id(4 * i, 4 * j, 4 * k)); await ask(big);
-  const near = new Uint8Array(m * m * m), B = (i, j, k) => (i * m + j) * m + k, todo = new Uint8Array(N * N * N), fine = [];
-  for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) for (let k = 0; k < m; k++) { let a = 0; for (let c = 0; c < 8; c++) a += val[id(4 * (i + (c & 1)), 4 * (j + (c >> 1 & 1)), 4 * (k + (c >> 2)))] > 0; if (!a || a === 8) { if (a) for (let x = 0; x < 4; x++) for (let y = 0; y < 4; y++) for (let z = 0; z < 4; z++) if (x || y || z) val[id(4 * i + x, 4 * j + y, 4 * k + z)] = 1; continue; } for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) if (i + x >= 0 && j + y >= 0 && k + z >= 0 && i + x < m && j + y < m && k + z < m) near[B(i + x, j + y, k + z)] = 1; }
-  for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) for (let k = 0; k < m; k++) if (near[B(i, j, k)]) for (let x = 0; x < 5; x++) for (let y = 0; y < 5; y++) for (let z = 0; z < 5; z++) if (x % 4 || y % 4 || z % 4) { const o = id(4 * i + x, 4 * j + y, 4 * k + z); if (!todo[o]) { todo[o] = 1; fine.push(o); } } await ask(fine);
-  const at = [], tri = [], own = new Int32Array(N * N * N).fill(-1), step = [N * N, N, 1]; // one corner in each small cube that the surface runs through, in the middle of where it crosses the edges (surface nets)
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
-    const o = id(i, j, k); let c = 0, x = 0, y = 0, z = 0; const look = (a, b, X, Y, Z, d) => { const u = val[a], v = val[b]; if (u > 0 === v > 0) return; const t = u / (u - v); c++; x += X + (d === 0 ? t : 0); y += Y + (d === 1 ? t : 0); z += Z + (d === 2 ? t : 0); };
-    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const q = o + a * N + b, r = o + a * N * N + b, w = o + a * N * N + b * N; look(q, q + N * N, 0, a, b, 0); look(r, r + N, a, 0, b, 1); look(w, w + 1, a, b, 0, 2); }
-    if (c) { own[o] = at.length / 3; at.push((i + x / c) * s - REACH, (j + y / c) * s - REACH, (k + z / c) * s - REACH); }
-  }
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) { const o = id(i, j, k); for (let d = 0; d < 3; d++) { if (!i && d || !j && d !== 1 || !k && d !== 2) continue; const a = val[o] > 0, b = val[o + step[d]] > 0; if (a === b) continue; const e = step[(d + 1) % 3], f = step[(d + 2) % 3], q = [own[o - e - f], own[o - f], own[o], own[o - e]]; if (q.some(v => v < 0)) continue; a ? tri.push(q[0], q[1], q[2], q[0], q[2], q[3]) : tri.push(q[0], q[2], q[1], q[0], q[3], q[2]); } }
-  return { at: Float32Array.from(at), tri: Uint32Array.from(tri) };
-}
-export function tidy({ at, tri }, share = .03) { // without the crumbs that float around it: pieces with less than this share of the largest one's triangles
-  const up = Int32Array.from({ length: at.length / 3 }, (_, i) => i), root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }; for (let t = 0; t < tri.length; t += 3) { const a = root(tri[t]); up[root(tri[t + 1])] = a; up[root(tri[t + 2])] = a; }
-  const n = new Map(); for (let t = 0; t < tri.length; t += 3) { const r = root(tri[t]); n.set(r, (n.get(r) || 0) + 1); } const most = Math.max(0, ...n.values()), to = new Int32Array(at.length / 3).fill(-1), A = [], T = [];
-  for (let t = 0; t < tri.length; t += 3) if (n.get(root(tri[t])) >= share * most) for (let k = 0; k < 3; k++) { const i = tri[t + k]; if (to[i] < 0) { to[i] = A.length / 3; A.push(at[3 * i], at[3 * i + 1], at[3 * i + 2]); } T.push(to[i]); } return { at: Float32Array.from(A), tri: Uint32Array.from(T) };
-}
-export function lighter({ at, tri }, n = 44) { // the same shape with far fewer corners, for trying out many places quickly: those that lie close together become one. A plain shape stays as it is
-  if (tri.length < 27e3) return { at, tri }; const box = [0, 1, 2].map(c => { let a = Infinity, b = -Infinity; for (let i = c; i < at.length; i += 3) { a = Math.min(a, at[i]); b = Math.max(b, at[i]); } return [a, b]; }), s = Math.max(...box.map(([a, b]) => b - a)) / n, to = new Map(), own = new Int32Array(at.length / 3), sum = [], T = [], had = new Set();
-  for (let i = 0; i < at.length; i += 3) { const k = [0, 1, 2].reduce((v, c) => v * 1024 + Math.floor((at[i + c] - box[c][0]) / s), 0); let j = to.get(k); if (j === undefined) { to.set(k, j = sum.length); sum.push([0, 0, 0, 0]); } own[i / 3] = j; const q = sum[j]; q[0] += at[i]; q[1] += at[i + 1]; q[2] += at[i + 2]; q[3]++; }
-  for (let t = 0; t < tri.length; t += 3) { const [a, b, c] = [own[tri[t]], own[tri[t + 1]], own[tri[t + 2]]]; if (a === b || b === c || a === c) continue; const k = a < b && a < c ? `${a},${b},${c}` : b < c ? `${b},${c},${a}` : `${c},${a},${b}`; if (!had.has(k)) { had.add(k); T.push(a, b, c); } }
-  return { at: Float32Array.from(sum.flatMap(q => [q[0] / q[3], q[1] / q[3], q[2] / q[3]])), tri: Uint32Array.from(T) };
-}
-
 // ---- standing it up
 const rest = (at, up) => { let low = Infinity; for (let i = 0; i < at.length; i += 3) low = Math.min(low, at[i] * up[0] + at[i + 1] * up[1] + at[i + 2] * up[2]); return low; };
 // The way it would come to rest if it were put on a table: tilted until its middle is as low as it gets. up: which way is up to begin with, as far as the camera tells. Things with a narrow foot are left as they are
@@ -124,7 +96,7 @@ export function onFeet({ at, tri }, up) { // the shape with z up from its foot a
 export function stand(p, q, at, out = new Float64Array(at.length), by = 0) { // the corners of a shape on its feet -> metres east, north, up. by: the street lies this much higher there
   const s = Math.exp(q[3]), d = s * Math.exp(q[4]), a = Math.sin(q[2]), b = Math.cos(q[2]), z = floor(p, q[0], q[1]) + p[12] + by; for (let i = 0; i < at.length; i += 3) { const x = d * at[i], y = s * at[i + 1]; out[i] = q[0] + x * a - y * b; out[i + 1] = q[1] + x * b + y * a; out[i + 2] = z + s * at[i + 2]; } return out;
 }
-function raster(P, tri, w, h) { // P: x, y and distance of every corner. -> the triangle in front at every dot, or -1, and how near it is
+export function raster(P, tri, w, h) { // P: x, y and distance of every corner. -> the triangle in front at every dot, or -1, and how near it is
   const id = new Int32Array(w * h).fill(-1), near = new Float32Array(w * h);
   for (let t = 0; t < tri.length; t += 3) {
     const a = 3 * tri[t], b = 3 * tri[t + 1], c = 3 * tri[t + 2], ax = P[a], ay = P[a + 1], bx = P[b], by = P[b + 1], cx = P[c], cy = P[c + 1]; if (!(P[a + 2] > 0 && P[b + 2] > 0 && P[c + 2] > 0)) continue; const S = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax); if (!S) continue;
@@ -133,7 +105,7 @@ function raster(P, tri, w, h) { // P: x, y and distance of every corner. -> the 
   }
   return { id, near };
 }
-function seenFrom(p, im, X, F, B = basis(p), out = new Float64Array(X.length)) { // corners in metres -> their dots on the grid of the field, and how far away they are
+export function seenFrom(p, im, X, F, B = basis(p), out = new Float64Array(X.length)) { // corners in metres -> their dots on the grid of the field, and how far away they are
   const q = [0, 0, 0]; for (let i = 0; i < X.length; i += 3) { q[0] = X[i]; q[1] = X[i + 1]; q[2] = X[i + 2]; const a = project(p, q, im, B); if (a) { out[i] = (a[0] - F.at[0]) / F.step; out[i + 1] = (a[1] - F.at[1]) / F.step; out[i + 2] = a[2]; } else out[i + 2] = -1; } return out;
 }
 function rim(p, im, q, S, F) { // the outermost spots of the shape as the camera would see it there: corners of its own grid, as many as the edge has dots
@@ -151,7 +123,8 @@ export function edgeAt(p, im, X, tri, n = 220) { // the outline over the photo o
   const w = Math.ceil((x1 - x0) / s) + 5, h = Math.ceil((y1 - y0) / s) + 5, { id } = raster(P, tri, w, h), l = trace((x, y) => id[y * w + x] >= 0, w, h); return l.length < 4 ? null : simpler(l, 1).map(([x, y]) => [x0 + (x - 2.5) * s, y0 + (y - 2.5) * s]);
 }
 const slack = (im, F) => Math.hypot(pixel(im), .01 * F.size, SHAPE * F.size); // how far the edge of a good shape may be from the outline, in pixels
-const ARCS = 16, SHAPE = .02, TURN = 12 * RAD, DEEP = .2, GUESS = .25, SKEW = 8; // the parts of an outline that count as separate evidence; how far, as a share of its size, a good shape misses the outline; how sure the model is of the turn, and of how far things reach away from its viewer. Beyond all that, how wrong a guessed shape still is in its length and width (ln) and in the direction of its length (degrees): so much that the ranges held for 103 real objects of known size, see the README
+export const ARCS = 16;
+const SHAPE = .02, TURN = 12 * RAD, DEEP = .2, GUESS = .25, SKEW = 8; // the parts of an outline that count as separate evidence; how far, as a share of its size, a good shape misses the outline; how sure the model is of the turn, and of how far things reach away from its viewer. Beyond all that, how wrong a guessed shape still is in its length and width (ln) and in the direction of its length (degrees): so much that the ranges held for 103 real objects of known size, see the README
 const solve5 = (H, g, n) => { const A = H.map((r, i) => [...r, g[i]]); for (let i = 0; i < n; i++) { let m = i; for (let j = i + 1; j < n; j++) if (Math.abs(A[j][i]) > Math.abs(A[m][i])) m = j; [A[i], A[m]] = [A[m], A[i]]; if (Math.abs(A[i][i]) < 1e-14) return null; for (let j = 0; j < n; j++) if (j !== i) { const f = A[j][i] / A[i][i]; for (let k = i; k <= n; k++) A[j][k] -= f * A[i][k]; } } return A.map((r, i) => r[n] / r[i]); };
 // E: { first: the bearing that the model expects, or null, deep: ln of the stretch it expects, push: how far each part of the outline is moved, in pixels, by: how much higher the street is, free: leave out what is beyond the edge of the photo }
 function judge(p, im, q, X, F, E, s, out) { // how far the edge of the shape is from the outline, in units of what can be expected
@@ -189,10 +162,13 @@ function fitOf(p, im, q, S, F) { // how well it covers the outline: the share of
   const W = stand(p, q, r.at), B = basis(p), l = []; for (let i = 0; i < W.length; i += 3) { const a = project(p, [W[i], W[i + 1], W[i + 2]], im, B); if (a) l.push(F.of(a[0], a[1]) + .5 * F.step); } const rms = Math.sqrt(l.reduce((s, v) => s + v * v, 0) / (l.length || 1)), d = l.map(Math.abs).sort((a, b) => a - b); return { share: both / (one || 1), rms, half: d[d.length >> 1] || 0 };
 }
 // The same for every camera that is possible, with the outline, the street, the turn and the depth nudged as well. The outline is nudged by as much as the shape misses it; a part that is missing altogether, like a mirror or the gap between two legs, does not count as such a miss. a: an answer of solve(), P: from place()
-export function places(a, im, P, turnOf = () => null) { // turnOf(p): the bearing that place() was given, for each of these cameras. -> a place for each of them, or null
+export const atOnce = (steps) => { for (;;) { const s = steps.next(); if (s.done) return s.value; } }; // the work for all cameras takes seconds. It is written in steps, so that something else can come in between. This goes through all of them at once
+export const places = (...l) => atOnce(placing(...l));
+export function* placing(a, im, P, turnOf = () => null) { // turnOf(p): the bearing that place() was given, for each of these cameras. -> a place for each of them, or null
   const g = random(23), k = Math.max(P.s, 1.2 * Math.min(P.rms, 2.2 * P.half)), way = (p, q) => Math.atan2(q[0] - p[0], q[1] - p[1]), far = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]), foot = project(a.p, [P.q[0], P.q[1], floor(a.p, P.q[0], P.q[1]) + a.p[12]], im);
-  return a.dots.map(p => { const o = turnOf(p), E = { first: o === null ? null : o + TURN * g.n(), deep: DEEP * g.n(), by: .07 * g.n(), push: Array.from({ length: ARCS }, () => k * g.n()) }, G = foot && ground(p, foot[0], foot[1], im, E.by); if (!G) return null; // it starts where this camera sees the same foot on the street, and as large as it looks from there
-    const r = polish(p, im, [G[0], G[1], P.q[2] + way(p, G) - way(a.p, P.q), P.q[3] + Math.log(far(p, G) / far(a.p, P.q)), P.q[4]], P.S, P.F, E, k, 3, 3); return r && Number.isFinite(r.cost) ? r.q : null; });
+  const out = []; for (const p of a.dots) { yield; out.push(one(p)); } return out;
+  function one(p) { const o = turnOf(p), E = { first: o === null ? null : o + TURN * g.n(), deep: DEEP * g.n(), by: .07 * g.n(), push: Array.from({ length: ARCS }, () => k * g.n()) }, G = foot && ground(p, foot[0], foot[1], im, E.by); if (!G) return null; // it starts where this camera sees the same foot on the street, and as large as it looks from there
+    const r = polish(p, im, [G[0], G[1], P.q[2] + way(p, G) - way(a.p, P.q), P.q[3] + Math.log(far(p, G) / far(a.p, P.q)), P.q[4]], P.S, P.F, E, k, 3, 3); return r && Number.isFinite(r.cost) ? r.q : null; }
 }
 
 // ---- its size
@@ -211,27 +187,34 @@ export function measured(a, im, shape, P, all, known = false) { // all: from pla
 }
 
 // ---- what of it the photo shows
-function finer({ at, tri }, most) { // the same surface without a side longer than this, so that every small part of it is either seen or not
-  const A = Array.from(at), T = Array.from(tri), out = [], mid = new Map(), long = (a, b) => Math.hypot(A[3 * a] - A[3 * b], A[3 * a + 1] - A[3 * b + 1], A[3 * a + 2] - A[3 * b + 2]);
+export function finer({ at, tri, tone }, most) { // the same surface without a side longer than this, so that every small part of it is either seen or not
+  const A = Array.from(at), T = Array.from(tri), C = tone && Array.from(tone), out = [], mid = new Map(), long = (a, b) => Math.hypot(A[3 * a] - A[3 * b], A[3 * a + 1] - A[3 * b + 1], A[3 * a + 2] - A[3 * b + 2]);
   while (T.length) {
     let c = T.pop(), b = T.pop(), a = T.pop(); const l = [long(a, b), long(b, c), long(c, a)], m = Math.max(...l); if (m <= most || out.length > 9e5) { out.push(a, b, c); continue; } if (l[1] === m) [a, b, c] = [b, c, a]; else if (l[2] === m) [a, b, c] = [c, a, b]; // its longest side is cut in half, at the same spot for the triangle on the other side of it
-    const k = a < b ? a * 2 ** 26 + b : b * 2 ** 26 + a; let h = mid.get(k); if (h === undefined) { h = A.length / 3; for (let i = 0; i < 3; i++) A.push((A[3 * a + i] + A[3 * b + i]) / 2); mid.set(k, h); } T.push(a, h, c, h, b, c);
+    const k = a < b ? a * 2 ** 26 + b : b * 2 ** 26 + a; let h = mid.get(k); if (h === undefined) { h = A.length / 3; for (let i = 0; i < 3; i++) A.push((A[3 * a + i] + A[3 * b + i]) / 2); C?.push((C[a] + C[b]) / 2); mid.set(k, h); } T.push(a, h, c, h, b, c);
   }
-  return { at: Float32Array.from(A), tri: Uint32Array.from(out) };
+  return { at: Float32Array.from(A), tri: Uint32Array.from(out), ...(C && { tone: Float32Array.from(C) }) };
 }
 const lists = (o) => Object.fromEntries(Object.entries(o).map(([k, l]) => [k, Float32Array.from(l)])), top = ({ at }) => { let h = 0; for (let i = 2; i < at.length; i += 3) h = Math.max(h, at[i]); return h; }; // top: how high a shape on its feet is
-export function parts(p, im, shape, P) { // -> seen: { at, n, uv } the triangles that the photo shows, made: { at, n } those that it does not show, which are made up. at: their corners in metres, one after the other, n: which way the surface faces there, uv: where it is in the photo, from 0 to 1
+export function parts(p, im, shape, P) { // -> seen: { at, n, uv } the triangles that the photo shows, made: { at, n } those that it does not show, which are made up, and tone: how light each part of a ready-made shape is. at: their corners in metres, one after the other, n: which way the surface faces there, uv: where it is in the photo, from 0 to 1
   const F = P.F, W = stand(p, P.q, shape.at), G = { at: [F.box[0] - .1 * F.size, F.box[1] - .1 * F.size], step: F.size / 420 }; G.w = Math.ceil((F.box[2] - F.box[0] + .2 * F.size) / G.step); G.h = Math.ceil((F.box[3] - F.box[1] + .2 * F.size) / G.step);
-  const B = basis(p), S = seenFrom(p, im, W, G, B), { near } = raster(S, shape.tri, G.w, G.h), { tri } = shape, seen = { at: [], n: [], uv: [] }, made = { at: [], n: [] }, deep = .03 * Math.exp(P.q[3]), at = (i) => [W[3 * i], W[3 * i + 1], W[3 * i + 2]], N = new Float64Array(W.length);
+  const B = basis(p), S = seenFrom(p, im, W, G, B), { near } = raster(S, shape.tri, G.w, G.h), { tri, tone } = shape, seen = { at: [], n: [], uv: [] }, made = { at: [], n: [], ...(tone && { tone: [] }) }, deep = P.deep || .03 * Math.exp(P.q[3]), at = (i) => [W[3 * i], W[3 * i + 1], W[3 * i + 2]], N = new Float64Array(W.length);
   const open = new Uint8Array(W.length / 3); for (let i = 0; i < open.length; i++) { const x = Math.round(S[3 * i]), y = Math.round(S[3 * i + 1]), z = S[3 * i + 2]; if (!(z > 0) || x < 1 || y < 1 || x >= G.w - 1 || y >= G.h - 1) continue; const u = G.at[0] + S[3 * i] * G.step, v = G.at[1] + S[3 * i + 1] * G.step; if (u < 0 || v < 0 || u > im.w || v > im.h || F.of(u, v) > .01 * F.size) continue; let n = 0; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) n = Math.max(n, near[(y + a) * G.w + x + b]); open[i] = z < 1 / n + deep ? 1 : 0; } // not behind another part of it, and not beyond its outline
   const face = []; for (let t = 0; t < tri.length; t += 3) { const [a, b, c] = [at(tri[t]), at(tri[t + 1]), at(tri[t + 2])], n = cross(b.map((v, i) => v - a[i]), c.map((v, i) => v - a[i])), to = [p[0] - a[0], p[1] - a[1], p[2] - a[2]]; face.push(dot(n, to) / (Math.hypot(...n) * Math.hypot(...to) || 1)); for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) N[3 * tri[t + k] + j] += n[j]; }
   const ahead = (i) => unit([N[3 * i], N[3 * i + 1], N[3 * i + 2]]);
-  for (let t = 0; t < tri.length; t += 3) { const l = [tri[t], tri[t + 1], tri[t + 2]], ok = face[t / 3] > .08 && l.every(i => open[i]), to = ok ? seen : made; for (const i of l) { to.at.push(...at(i)); to.n.push(...ahead(i)); if (ok) to.uv.push((G.at[0] + S[3 * i] * G.step) / im.w, (G.at[1] + S[3 * i + 1] * G.step) / im.h); } }
+  for (let t = 0; t < tri.length; t += 3) { const l = [tri[t], tri[t + 1], tri[t + 2]], ok = face[t / 3] > .08 && l.every(i => open[i]), to = ok ? seen : made; for (const i of l) { to.at.push(...at(i)); to.n.push(...ahead(i)); if (!ok && tone) to.tone.push(tone[i]); if (ok) to.uv.push((G.at[0] + S[3 * i] * G.step) / im.w, (G.at[1] + S[3 * i + 1] * G.step) / im.h); } }
   return { seen: lists(seen), made: lists(made) };
 }
-export function solid(W, tri) { // the same for something that the photo does not show, or that nobody knows the looks of: all of it is made up. W: its corners in metres
+const GREY = [[150, 160, 172]];
+export function portrait({ at, tri, tone, dye }, [w, h], turn, tilt = .12, fine = 3, dyes = GREY) { // a small picture of a shape on its feet, as seen from this side and a little from above, from far away: red, green, blue and cover of every dot, 0 to 255 each. turn: where its front points, 0: at the viewer, a quarter turn: to the left. dye: which of the colours each triangle has
+  const W = w * fine, H = h * fine, c = Math.cos(turn), s = Math.sin(turn), ct = Math.cos(tilt), st = Math.sin(tilt), n = at.length / 3, P = new Float64Array(3 * n), V = new Float64Array(3 * n); for (let i = 0; i < n; i++) { const [x, y, z] = [at[3 * i], at[3 * i + 1], at[3 * i + 2]], deep = -(x * c + y * s); V.set([y * c - x * s, z * ct + deep * st, deep * ct - z * st], 3 * i); }
+  const box = [0, 1].map(k => { let a = Infinity, b = -Infinity; for (let i = k; i < V.length; i += 3) { a = Math.min(a, V[i]); b = Math.max(b, V[i]); } return [a, b]; }), k = .94 * Math.min(W / (box[0][1] - box[0][0]), H / (box[1][1] - box[1][0])), far = 1e3; for (let i = 0; i < n; i++) P.set([W / 2 + k * (V[3 * i] - (box[0][0] + box[0][1]) / 2), H / 2 - k * (V[3 * i + 1] - (box[1][0] + box[1][1]) / 2), far + V[3 * i + 2]], 3 * i);
+  const { id } = raster(P, tri, W, H), light = new Float32Array(tri.length / 3), out = new Uint8ClampedArray(4 * w * h); for (let t = 0; t < tri.length; t += 3) { const [a, b, d] = [3 * tri[t], 3 * tri[t + 1], 3 * tri[t + 2]], m = unit(cross([V[b] - V[a], V[b + 1] - V[a + 1], V[b + 2] - V[a + 2]], [V[d] - V[a], V[d + 1] - V[a + 1], V[d + 2] - V[a + 2]])); light[t / 3] = (.62 + .38 * Math.max(0, .25 * m[0] + .8 * m[1] - .55 * m[2])) * (tone ? Math.min(1, (tone[tri[t]] + tone[tri[t + 1]] + tone[tri[t + 2]]) / 3) : 1); }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const sum = [0, 0, 0]; let m = 0; for (let j = 0; j < fine; j++) for (let i = 0; i < fine; i++) { const t = id[(y * fine + j) * W + x * fine + i]; if (t < 0) continue; m++; const c = dyes[dye ? dye[t] : 0]; for (let k = 0; k < 3; k++) sum[k] += c[k] * light[t] + .16 * c[k]; } const o = 4 * (y * w + x); for (let k = 0; k < 3; k++) out[o + k] = m ? sum[k] / m : 0; out[o + 3] = 255 * m / fine / fine; } return out;
+}
+export function solid(W, tri, tone) { // the same for something that the photo does not show, or that nobody knows the looks of: all of it is made up. W: its corners in metres
   const N = new Float64Array(W.length), at = new Float32Array(3 * tri.length), n = new Float32Array(3 * tri.length), c = (i) => [W[3 * i], W[3 * i + 1], W[3 * i + 2]]; for (let t = 0; t < tri.length; t += 3) { const [a, b, d] = [c(tri[t]), c(tri[t + 1]), c(tri[t + 2])], m = cross(b.map((v, i) => v - a[i]), d.map((v, i) => v - a[i])); for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) N[3 * tri[t + k] + j] += m[j]; }
-  tri.forEach((i, t) => { at.set(c(i), 3 * t); n.set(unit([N[3 * i], N[3 * i + 1], N[3 * i + 2]]), 3 * t); }); return { seen: { at: new Float32Array(0), n: new Float32Array(0), uv: new Float32Array(0) }, made: { at, n } };
+  tri.forEach((i, t) => { at.set(c(i), 3 * t); n.set(unit([N[3 * i], N[3 * i + 1], N[3 * i + 2]]), 3 * t); }); return { seen: { at: new Float32Array(0), n: new Float32Array(0), uv: new Float32Array(0) }, made: { at, n, ...(tone && { tone: Float32Array.from(tri, i => tone[i]) }) } };
 }
 export function edgeOf(p, im, shape, P) { // its edge as the camera would see it, as an outline over the photo
   const F = P.F, { id } = rim(p, im, P.q, P.S || shape, F); return simpler(trace((x, y) => id[y * F.w + x] >= 0, F.w, F.h), 1).map(([x, y]) => [F.at[0] + (x - .5) * F.step, F.at[1] + (y - .5) * F.step]);
@@ -240,7 +223,7 @@ export function edgeOf(p, im, shape, P) { // its edge as the camera would see it
 // ---- all of it, for the page. a: { p, dots }, an answer of solve(), shape: on its feet, line: its outline in the photo, view: from viewOf() when the shape was made from this very photo, else null, way: the bearing that someone chose out of several, or null
 const within = (r, x, y) => r.every((a, i) => { const b = r[(i + 1) % r.length]; return (b[0] - a[0]) * (y - a[1]) >= (b[1] - a[1]) * (x - a[0]); }); // in an outline that bends outwards everywhere, as footprint() gives it
 export function put(p, im, shape, q) { // a shape that somebody put there by hand. q: see stand(). -> the same as from match(), without a word on how well it fits: nothing in the photo says so. It has no edge there if the camera does not see it, or stood in it or within a metre of it, such as the person who took the photo: no camera is known so well that its edge would mean anything then
-  const W = stand(p, q, shape.at), s = sizes(p, q, footprint(shape.at), top(shape)), at = s.far < 1 || within(s.ring, p[0], p[1]); return { q, ...s, edge: !at && edgeAt(p, im, W, shape.tri) || [], ...solid(W, shape.tri) };
+  const W = stand(p, q, shape.at), s = sizes(p, q, footprint(shape.at), top(shape)), at = s.far < 1 || within(s.ring, p[0], p[1]); return { q, ...s, edge: !at && edgeAt(p, im, W, shape.tri) || [], ...solid(W, shape.tri, shape.tone) };
 }
 export function own(shape) { // what a shape measures in its own units: dims: length, width and height, long: the direction of its length, seen from above, print and high: see sizes(), ext: how far it reaches front to back, side to side and up
   const print = footprint(shape.at), high = top(shape), r = sizes([0, 0, 0], [0, 0, 0, 0, 0], print, high); return { dims: [r.l, r.w, r.h], long: -r.turn * RAD, print, high, ext: [...[0, 1].map(i => print.reduce((m, q) => Math.max(m, q[i]), -Infinity) - print.reduce((m, q) => Math.min(m, q[i]), Infinity)), high] };
@@ -253,13 +236,14 @@ export function match(a, im, shape, line, view = null, way = null) { // where it
   const P = place(a.p, im, shape, line, turns(view, im)(a.p)); if (!P) return null; const all = [P.q, ...P.other], q = way === null ? P.q : all.reduce((m, o) => apart(o[2], way) < apart(m[2], way) ? o : m), M = q === P.q ? P : { ...P, ...fitOf(a.p, im, q, P.S, P.F), q };
   return { q, ...sizes(a.p, q, footprint(shape.at), top(shape)), share: M.share, half: M.half, cut: P.F.cut, others: all.filter(o => o !== q).map(o => o[2]), edge: edgeOf(a.p, im, shape, M), ...parts(a.p, im, finer(shape, .036), M) };
 }
-export function spread(a, im, shape, line, view, q, known) { // how sure its place and its size are. q: from match(), known: see measured()
-  const F = field(line, im), S = lighter(shape), P = { q, S, F, s: slack(im, F) }; Object.assign(P, fitOf(a.p, im, q, S, F)); return measured(a, im, shape, P, places(a, im, P, turns(view, im)), known);
+export const spread = (...l) => atOnce(spreading(...l));
+export function* spreading(a, im, shape, line, view, q, known) { // how sure its place and its size are. q: from match(), known: see measured()
+  const F = field(line, im), S = lighter(shape), P = { q, S, F, s: slack(im, F) }; Object.assign(P, fitOf(a.p, im, q, S, F)); return measured(a, im, shape, P, yield* placing(a, im, P, turns(view, im)), known);
 }
 
 // ---- for the project file: corners as whole numbers from 0 to 65535 within its box
 const text = (b) => { const u = new Uint8Array(b.buffer, b.byteOffset, b.byteLength); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); }, bytes = (t) => Uint8Array.from(atob(t), c => c.charCodeAt(0)).buffer;
-export function pack({ at, tri }) { let a = Infinity, b = -Infinity; for (const v of at) { a = Math.min(a, v); b = Math.max(b, v); } const k = 65535 / (b - a || 1); return { low: a, high: b, at: text(Uint16Array.from(at, v => Math.round((v - a) * k))), tri: text(Uint32Array.from(tri)) }; }
-export function unpack({ low, high, at, tri }) { // null when it does not hold together
-  const A = new Uint16Array(bytes(at)), T = new Uint32Array(bytes(tri)), n = A.length / 3; if (!Number.isFinite(low) || !(high > low) || !n || n % 1 || !T.length || T.length % 3 || T.some(i => i >= n)) return null; return { at: Float32Array.from(A, v => low + v / 65535 * (high - low)), tri: T };
+export function pack({ at, tri }) { let a = Infinity, b = -Infinity; for (const v of at) { a = Math.min(a, v); b = Math.max(b, v); } const k = 65535 / (b - a || 1); return { low: a, high: b, at: text(Uint16Array.from(at, v => Math.round((v - a) * k))), ...(at.length / 3 < 65536 ? { few: text(Uint16Array.from(tri)) } : { tri: text(Uint32Array.from(tri)) }) }; } // few: two bytes for each corner of a triangle are enough
+export function unpack({ low, high, at, tri, few }) { // null when it does not hold together
+  const A = new Uint16Array(bytes(at)), T = few ? Uint32Array.from(new Uint16Array(bytes(few))) : new Uint32Array(bytes(tri)), n = A.length / 3; if (!Number.isFinite(low) || !(high > low) || !n || n % 1 || !T.length || T.length % 3 || T.some(i => i >= n)) return null; return { at: Float32Array.from(A, v => low + v / 65535 * (high - low)), tri: T };
 }

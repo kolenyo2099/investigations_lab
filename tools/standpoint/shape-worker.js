@@ -1,7 +1,8 @@
 // The three models, beside the page, so that it stays at hand while they work. They run on this device: only the models themselves are downloaded.
 // SAM 2.1 tiny traces the outline of what was clicked. TripoSR guesses the shape of a thing from one picture of it. BlazePose finds the joints of a person.
 import * as ort from '../censorama/vendor/ort.webgpu.min.mjs';
-import { anyCamera, cutOut, facing, looking, onFeet, planes as read, simpler, surface, tidy, trace, upright, viewOf } from './objects.js';
+import { anyCamera, cutOut, facing, looking, onFeet, planes as read, simpler, trace, upright, viewOf } from './objects.js';
+import { surface, thinner, tidy } from './surface.js';
 import { search } from './figure.js';
 // The large ones live on Hugging Face, and each address names one commit, so that everyone gets the files that were tested. The browser keeps them after the first time. The small one lies beside this file
 const HUB = 'https://huggingface.co/', SAM = `${HUB}kolenyo/censorama-2/resolve/de471df6c74a5cf048f7a13e172cf7884a40eabb/sam2.1-tiny/onnx/`, OWN = `${HUB}kolenyo/standpoint/resolve/2e53c242c95aeb743f2aff0efe80d25e50688774/triposr/`, FILES = { // name: [address, megabytes, and whether its numbers lie in a second file beside it]
@@ -35,7 +36,7 @@ const outline = ({ photo, key, taps, frame = null }, tell) => use(['eye', 'hand'
 const shape = ({ p, im, photo, line }, tell) => use(['picture', 'spots'], tell, async (picture, spots) => { // p: the camera, or nothing when it is not known. -> the shape on its feet, x towards the viewer, and where the model looked from
   const q = p || anyCamera(im), V = facing(q, im, line), t0 = performance.now(), { planes } = await picture.run({ picture: new ort.Tensor('float32', cutOut(q, im, photo, line, V), [1, 3, 512, 512]) }), D = sound(planes.data);
   const inner = async (at) => { const n = at.length / 3, out = new Float32Array(n), S = 32768; for (let i = 0; i < n; i += S) { const m = Math.min(S, n - i), r = await spots.run({ spots: new ort.Tensor('float32', read(D, at.subarray(3 * i, 3 * (i + m))), [m, 120]) }); out.set(r.inside.data, i); } return out; };
-  const mesh = tidy(await surface(inner)); if (!mesh.tri.length) fail('The model saw no thing with a shape in there.'); const view = viewOf(q, im, V), up = upright(mesh, looking(q, im, view).up), { at, tri } = onFeet(mesh, up.up); return { at, tri, view, lean: up.kept ? 0 : up.lean, took: (performance.now() - t0) / 1000, device };
+  const mesh = thinner(tidy(await surface(inner)), 2e4); if (!mesh.tri.length) fail('The model saw no thing with a shape in there.'); const view = viewOf(q, im, V), up = upright(mesh, looking(q, im, view).up), { at, tri } = onFeet(mesh, up.up); return { at, tri, view, lean: up.kept ? 0 : up.lean, took: (performance.now() - t0) / 1000, device };
 });
 // ---- the joints of a person in a box. frame: that box, in the photo
 const pose = ({ photo, frame }, tell) => use(['joints'], tell, async (joints) => { const J = await search(photo, frame, async (px) => { const r = await joints.run({ picture: new ort.Tensor('float32', px, [1, 256, 256, 3]) }); return { joints: sound(r.joints.data), person: r.person.data, space: r.space.data }; }); return J.agree < 2.5 ? null : J; }); // less came out for 84 of 97 boxes without a person, and for 3 of 176 people. Below 5 the page says that the model is not sure: that were the other 13 boxes, and 19 people

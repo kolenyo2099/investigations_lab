@@ -3,11 +3,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import * as O from '../objects.js';
+import * as objects from '../objects.js';
+import * as surfaces from '../surface.js';
 import { basis, ray, project, image, floor, random, solve, problem } from '../solver.js';
 import { shown, glb, inside } from '../model.js';
 import { readGlb } from '../glb.js';
-const RAD = Math.PI / 180, im = image(1600, 1066), street = [3.2, -15, 1.62, 8.5 * RAD, 4.2 * RAD, -1.1 * RAD, Math.log(1190), 0, 0, -.018, 0, 0, -.12], near = (a, b, d, what) => assert.ok(Math.abs(a - b) <= d, `${what}: ${a}, not ${b}`), within = (v, [a, , b], what) => assert.ok(a <= v && v <= b, `${what}: ${v} is not in ${a} to ${b}`);
+const O = { ...objects, ...surfaces }, RAD = Math.PI / 180, im = image(1600, 1066), street = [3.2, -15, 1.62, 8.5 * RAD, 4.2 * RAD, -1.1 * RAD, Math.log(1190), 0, 0, -.018, 0, 0, -.12], near = (a, b, d, what) => assert.ok(Math.abs(a - b) <= d, `${what}: ${a}, not ${b}`), within = (v, [a, , b], what) => assert.ok(a <= v && v <= b, `${what}: ${v} is not in ${a} to ${b}`);
 
 // ---- a car made of simple solids, 4.4 m long, 1.8 m wide, 1.49 m high: x ahead, y to its left, z up from the street. How far a spot is outside of it
 const box = (x, y, z, a, b, c, r) => { const p = Math.abs(x) - a + r, q = Math.abs(y) - b + r, s = Math.abs(z) - c + r; return Math.hypot(Math.max(p, 0), Math.max(q, 0), Math.max(s, 0)) + Math.min(0, Math.max(p, q, s)) - r; };
@@ -36,9 +37,10 @@ test('what the model gets to see: upright, not mirrored, in the middle, and as l
   const at = (x, y, z) => project(tilted, [x, y, z], im), quad = [[2.2, -3, .2], [4.6, -3, .2], [4.6, -3, 2], [2.2, -3, 2]].map(q => at(...q)), B = basis(tilted); // a wall of 2.4 by 1.8 m that faces the camera: red at its upper left, blue below, green to the right
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const r = ray(tilted, x + .5, y + .5, im, B), t = (-3 - tilted[1]) / r[1], X = tilted[0] + r[0] * t, Z = tilted[2] + r[2] * t, o = 4 * (y * W + x); data.set(X > 3.4 ? [20, 220, 20] : Z > 1.1 ? [220, 20, 20] : [20, 20, 220], o); }
   const line = quad.map(q => q.slice(0, 2)), V = O.facing(tilted, im, line), P = O.cutOut(tilted, im, { data, width: W, height: H }, line, V), dot = (x, y) => [0, 1, 2].map(c => P[c * 512 * 512 + y * 512 + x]), most = (x, y) => dot(x, y).indexOf(Math.max(...dot(x, y)));
-  assert.deepEqual([most(150, 180), most(150, 330), most(360, 180), most(360, 330)], [0, 2, 1, 1]); assert.deepEqual(dot(5, 5), [.5, .5, .5], 'grey around it'); let a = 512, b = 0, c = 512, d = 0; for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) if (dot(x, y).some(v => Math.abs(v - .5) > .1)) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, y); d = Math.max(d, y); }
-  near(b + 1 - a, O.FILL * 512, 3, 'how wide it is'); near((a + b + 1) / 2, 256, 2, 'middle'); near((c + d + 1) / 2, 256, 2, 'middle'); near((b - a) / (d - c), 2.4 / 1.8, .12, 'its sides');
+  assert.deepEqual([most(190, 205), most(190, 305), most(325, 205), most(325, 305)], [0, 2, 1, 1]); assert.deepEqual(dot(5, 5), [.5, .5, .5], 'grey around it'); let a = 512, b = 0, c = 512, d = 0; for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) if (dot(x, y).some(v => Math.abs(v - .5) > .1)) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, y); d = Math.max(d, y); }
+  near(Math.sqrt((b + 1 - a) * (d + 1 - c)), O.FILL * 512, 6, 'how much of the picture it covers'); near((a + b + 1) / 2, 256, 2, 'middle'); near((c + d + 1) / 2, 256, 2, 'middle'); near((b - a) / (d - c), 2.4 / 1.8, .12, 'its sides');
   const part = { data: data.slice(), width: W, height: H, box: [0, 0, W, H] }; assert.deepEqual(O.cutOut(tilted, im, part, line, V).slice(1e5, 1e5 + 50), P.slice(1e5, 1e5 + 50)); const v = O.viewOf(tilted, im, V), L = O.looking(tilted, im, v); for (const k of ['R', 'U', 'F']) for (let i = 0; i < 3; i++) near(L[k][i], V[k][i], 1e-3, `the view can be found again: ${k}`); near(L.bearing / RAD, 180 + Math.atan2(V.F[0], V.F[1]) / RAD - 360, .1, 'the side that faces the viewer');
+  const pole = O.facing(tilted, im, [[780, 100], [800, 100], [800, 900], [780, 900]]), tall = (q) => { const r = ray(tilted, ...q, im, B), z = pole.F.reduce((s, v, i) => s + v * r[i], 0); return pole.U.reduce((s, v, i) => s + v * r[i], 0) / z / pole.t; }; near(tall([790, 100]) - tall([790, 900]), 1.9, .06, 'something long and thin fills the picture from end to end, but is never cut off');
 });
 
 test('the three planes of the model are read as they were written', () => { // as torch.nn.functional.grid_sample does it: blended between places, and nothing beyond the edge
@@ -48,10 +50,12 @@ test('the three planes of the model are read as they were written', () => { // a
 });
 
 test('a surface is closed, smooth and the right way out, and crumbs go', async () => {
-  const S = await O.surface(each((x, y, z) => ball(x, y, z, .5))), R = []; for (let i = 0; i < S.at.length; i += 3) R.push(Math.hypot(S.at[i], S.at[i + 1], S.at[i + 2])); near(Math.min(...R), .5, .003, 'radius'); near(Math.max(...R), .5, .003, 'radius'); near(volume(S), 4 / 3 * Math.PI / 8, .003, 'volume');
+  const S = await O.surface(each((x, y, z) => ball(x, y, z, .5)), 128), R = []; for (let i = 0; i < S.at.length; i += 3) R.push(Math.hypot(S.at[i], S.at[i + 1], S.at[i + 2])); near(Math.min(...R), .5, .003, 'radius'); near(Math.max(...R), .5, .003, 'radius'); near(volume(S), 4 / 3 * Math.PI / 8, .003, 'volume');
   const edges = new Map(); for (let i = 0; i < S.tri.length; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const k = `${S.tri[i + a]},${S.tri[i + b]}`; edges.set(k, (edges.get(k) || 0) + 1); } assert.ok([...edges].every(([k, n]) => n === 1 && edges.get(k.split(',').reverse().join()) === 1), 'every edge belongs to two triangles');
   const cut = await O.surface(each((x, y, z) => .3 - Math.hypot(y, z)), 64); near(ends(cut.at, 0)[1], O.REACH, .03, 'something that goes on beyond what the model knows is closed there'); near(volume(cut), Math.PI * .09 * 2 * O.REACH, .02, 'and has a volume');
-  const two = await O.surface(each((x, y, z) => Math.max(ball(x, y, z, .4), ball(x, y, z, .05, [.7, .7, .7])))); near(volume(O.tidy(two)), 4 / 3 * Math.PI * .064, .003, 'without the crumb'); assert.ok(two.at.length > O.tidy(two).at.length); const l = O.lighter(two, 30); assert.ok(l.tri.length < two.tri.length / 3); near(volume(l), volume(two), .012, 'nearly the same with far fewer triangles'); const plain = { at: Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0), tri: Uint32Array.of(0, 1, 2) }; assert.deepEqual(O.lighter(plain), plain, 'a plain shape stays exact');
+  const two = await O.surface(each((x, y, z) => Math.max(ball(x, y, z, .4), ball(x, y, z, .05, [.7, .7, .7]))), 128); near(volume(O.tidy(two)), 4 / 3 * Math.PI * .064, .003, 'without the crumb'); assert.ok(two.at.length > O.tidy(two).at.length); const l = O.lighter(two, 30); assert.ok(l.tri.length < two.tri.length / 3); near(volume(l), volume(two), .012, 'nearly the same with far fewer triangles'); const plain = { at: Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0), tri: Uint32Array.of(0, 1, 2) }; assert.deepEqual(O.lighter(plain), plain, 'a plain shape stays exact');
+  const C = await O.surface(each((x, y, z) => .1 - Math.hypot(...[x, y, z].map(v => Math.max(0, Math.abs(v) - .4))) + Math.min(0, -Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) + .4)), 96), T = O.thinner(C, 1500), sides = new Map(); for (let i = 0; i < T.tri.length; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const k = `${T.tri[i + a]},${T.tri[i + b]}`; sides.set(k, (sides.get(k) || 0) + 1); }
+  assert.ok(T.tri.length <= 4500 && C.tri.length > 8e4, `${C.tri.length / 3} triangles became ${T.tri.length / 3}`); near(volume(T) / volume(C), 1, .002, 'the same volume'); for (const k of [0, 1, 2]) for (const i of [0, 1]) near(ends(T.at, k)[i], ends(C.at, k)[i], .004, 'the same size'); assert.ok([...sides].every(([k, n]) => n === 1 && sides.get(k.split(',').reverse().join()) === 1), 'still closed');
 });
 
 test('a shape is put on its feet, but a post is left as the camera saw it', async () => {
@@ -114,5 +118,5 @@ test('3D files from elsewhere: parts that are moved, turned and mirrored, strips
 });
 
 test('the project file keeps a shape, and refuses one that does not hold together', () => {
-  const s = { at: Float32Array.of(-.5, .25, 0, .5, -.25, .1, .2, .3, 1.2), tri: Uint32Array.of(0, 1, 2) }, k = JSON.parse(JSON.stringify(O.pack(s))), b = O.unpack(k); b.at.forEach((v, i) => near(v, s.at[i], 2e-5, 'corner')); assert.deepEqual(b.tri, s.tri); assert.deepEqual(O.unpack(O.pack(b)).at, b.at, 'saving it again changes nothing'); assert.equal(O.unpack({ ...k, tri: O.pack({ at: s.at, tri: [0, 1, 9] }).tri }), null); assert.equal(O.unpack({ ...k, low: null }), null);
+  const s = { at: Float32Array.of(-.5, .25, 0, .5, -.25, .1, .2, .3, 1.2), tri: Uint32Array.of(0, 1, 2) }, k = JSON.parse(JSON.stringify(O.pack(s))), b = O.unpack(k); b.at.forEach((v, i) => near(v, s.at[i], 2e-5, 'corner')); assert.deepEqual(b.tri, s.tri); assert.deepEqual(O.unpack(O.pack(b)).at, b.at, 'saving it again changes nothing'); const { few, ...older } = k; assert.deepEqual(O.unpack({ ...older, tri: Buffer.from(Uint32Array.of(0, 1, 2).buffer).toString('base64') }).tri, s.tri, 'an older file'); assert.equal(O.unpack({ ...k, few: O.pack({ at: s.at, tri: [0, 1, 9] }).few }), null); assert.equal(O.unpack({ ...k, low: null }), null);
 });
